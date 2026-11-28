@@ -329,6 +329,34 @@ class Site(unittest.TestCase):
         for need in ('id="flathub"', 'id="webapps"', 'id="arrange"', '/diceweb/?setup=1', 'webkitdirectory', 'dice-files.zip'):
             self.assertIn(need, page)
 
+    def test_axiom_calendars_come_through_but_nothing_else(self):
+        import io
+        code, h, body = call('/dice/ical?url=' + 'http%3A%2F%2F127.0.0.1%2Fx.ics')
+        self.assertEqual(code, 400)
+        self.assertIn('public', json.loads(body)['error'])
+        self.assertFalse(site_app.fetch_calendar('file:///etc/passwd', 't1')['ok'])
+        self.assertFalse(site_app.fetch_calendar('http://localhost:8080/cal.ics', 't1')['ok'])
+
+        class Opener:
+            def __init__(self, body):
+                self.body = body
+
+            def open(self, req, timeout=0):
+                return io.BytesIO(self.body)
+        real = site_app._public_host
+        site_app._public_host = lambda host, port: True
+        try:
+            ok = site_app.fetch_calendar('webcal://calendar.example.com/school.ics', 't2', Opener(b'BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'))
+            self.assertTrue(ok['ok'])
+            no = site_app.fetch_calendar('https://calendar.example.com/page', 't2', Opener(b'<html>hi</html>'))
+            self.assertFalse(no['ok'])
+            # only so often from one place
+            for _ in range(70):
+                last = site_app.fetch_calendar('https://calendar.example.com/school.ics', 't3', Opener(b'BEGIN:VCALENDAR'))
+            self.assertFalse(last['ok'])
+        finally:
+            site_app._public_host = real
+
     def test_dice_cloud_keeps_only_locked_boxes(self):
         box_id = 'ab' * 16
         code, h, _ = call('/dice/cloud/' + box_id, method='OPTIONS')

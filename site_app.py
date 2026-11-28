@@ -22,13 +22,18 @@ import glob
 import hashlib
 import html
 import importlib.util
+import ipaddress
 import json
 import os
 import re
 import secrets
 import shutil
+import socket
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APPS = os.path.join(HERE, 'apps')
@@ -993,6 +998,14 @@ def dice_routes(environ, start_response, path, method):
         if method != 'GET':
             return _cloud_send(start_response, '405 Method Not Allowed', {'error': 'Not that.'})
         return cloud_history(start_response, m.group(1), int(m.group(2)) if m.group(2) else None)
+    # Axiom (in DiceWeb) subscribing to a calendar: most calendar sites don't let web pages fetch them
+    if path == '/dice/ical':
+        if method != 'GET':
+            return _send(start_response, '405 Method Not Allowed', '{"error": "Not that."}', 'application/json')
+        q = dict(urllib.parse.parse_qsl(environ.get('QUERY_STRING', '')))
+        who = (environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or '?').split(',')[0].strip()
+        r = fetch_calendar(q.get('url', ''), who)
+        return _send(start_response, '200 OK' if r.get('ok') else '400 Bad Request', json.dumps(r), 'application/json')
     if path == '/dice/setup':
         if method != 'POST':
             return _send(start_response, '405 Method Not Allowed', '{"error": "Send settings with POST."}', 'application/json')
@@ -1014,6 +1027,70 @@ def dice_routes(environ, start_response, path, method):
         except OSError:
             return _send(start_response, '404 Not Found', '{"error": "No setup with that code. Codes last 30 days."}', 'application/json')
     return None
+
+
+# ---- a calendar for Axiom to subscribe to --------------------------------------------------------
+# Only public calendars (never this server or anyone's home network), only real calendars (it must start
+# like an .ics file), only so big, and only so often from one place. Pages on this site ask; others can't.
+ICAL_LIMIT = 6 * 1024 * 1024
+_ical_seen = {}
+
+
+def _public_host(host, port):
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split('%')[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            return False
+    return bool(infos)
+
+
+def fetch_calendar(url, who='?', opener=None):
+    now = time.time()
+    hits = [t for t in _ical_seen.get(who, []) if now - t < 3600]
+    if len(hits) >= 60:
+        return {'ok': False, 'error': 'That\'s a lot of calendars at once. Try again in a little while.'}
+    _ical_seen[who] = hits + [now]
+    url = str(url or '').strip()
+    if re.match(r'^webcals?://', url, re.I):
+        url = 'https://' + re.sub(r'^webcals?://', '', url, flags=re.I)
+    opener = opener or urllib.request.build_opener(_NoRedirect)
+    for _ in range(4):  # follows up to three moves, checking each address
+        try:
+            u = urllib.parse.urlsplit(url)
+            port = u.port or (443 if u.scheme == 'https' else 80)
+        except ValueError:
+            return {'ok': False, 'error': 'That isn\'t a web address.'}
+        if u.scheme not in ('http', 'https') or not u.hostname or not _public_host(u.hostname, port):
+            return {'ok': False, 'error': 'That isn\'t a public web address.'}
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'djp7 Axiom calendar', 'Accept': 'text/calendar, text/plain;q=0.8, */*;q=0.5'})
+            with opener.open(req, timeout=15) as r:
+                body = r.read(ICAL_LIMIT + 1)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (301, 302, 303, 307, 308) and e.headers.get('Location'):
+                url = urllib.parse.urljoin(url, e.headers['Location'])
+                continue
+            return {'ok': False, 'error': 'The calendar site said no (%d).' % e.code}
+        except (OSError, ValueError) as e:
+            return {'ok': False, 'error': 'Couldn\'t reach it (%s).' % (getattr(e, 'reason', None) or e)}
+    else:
+        return {'ok': False, 'error': 'It moved too many times.'}
+    if len(body) > ICAL_LIMIT:
+        return {'ok': False, 'error': 'That calendar is too big.'}
+    text = body.decode('utf-8', 'replace').lstrip('\ufeff')
+    if 'BEGIN:VCALENDAR' not in text[:4000].upper():
+        return {'ok': False, 'error': 'That address isn\'t a calendar. Look for a link ending in .ics, or one that starts with webcal://.'}
+    return {'ok': True, 'text': text}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
 
 
 def application(environ, start_response):
