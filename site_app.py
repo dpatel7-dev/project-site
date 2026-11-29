@@ -75,14 +75,15 @@ PROJECTS = [
     ('hum', '/hum', 'hum', '#f5c431'),
     ('usual', '/usual', 'usual', '#ff7a5c'),
     ('locket', '/locket', 'locket', '#ef6a1f'),
+    ('dicelink', '/dicelink', 'dicelink', '#8fb6ff'),
     ('pca', '/pca', 'pca', '#d9d4e8'),
 ]
 
 APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink')
 # newest news first: the order "what's new" lists the apps in (move an app up when it changes)
-NEWS_ORDER = ('locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'pca', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
+NEWS_ORDER = ('dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'pca', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
 NAMES = {'gossip': 'gossip', 'tot': 'Tree of Thought', 'pigeon': 'pigeon', 'pca': 'Project CLI Access', 'tidy': 'tidy',
-         'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket'}
+         'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink'}
 
 # pages with a look all their own (they still get the dock)
 OWN_LOOK = {'tot', 'tidy', 'den', 'pca'}  # (each has its own day and night colours)
@@ -208,6 +209,7 @@ def fill(page, environ, extra=None, here=''):
         'hum_version': version('hum'),
         'usual_version': version('usual'),
         'locket_version': version('locket'),
+        'dicelink_version': version('dicelink'),
         'art': _read('pages', 'art.js') or '',
     })
     raw = {'art'}
@@ -331,7 +333,8 @@ def _docked(app, environ, start_response, here, kind):
 MASCOTS = {'gossip': 'Pebble the penguin', 'tot': 'Rowan the tree', 'pigeon': 'Coo the pigeon', 'tidy': 'Hazel the squirrel', 'den': 'Ember the fox',
            'scout': 'Pip the owl', 'roomy': 'Shelly the hermit crab', 'hey': 'Biscuit the dog', 'morph': 'Luma the jellyfish', 'shoo': 'Bramble the hedgehog',
            'magpie': 'Pica the magpie', 'medic': 'Lotl the axolotl', 'flash': 'Blink the firefly',
-           'hum': 'Bumble the bumblebee', 'usual': 'Rocco the raccoon', 'locket': 'Bastion the armadillo'}
+           'hum': 'Bumble the bumblebee', 'usual': 'Rocco the raccoon', 'locket': 'Bastion the armadillo',
+           'dicelink': 'Ping the little die'}
 
 
 def check_page(environ, start_response, path):
@@ -1140,7 +1143,7 @@ def application(environ, start_response):
     pages = {'/apps': ('home', 'home'), '/apps/': ('home', 'home'), '/tot': ('tot', 'tot'), '/tot/': ('tot', 'tot'),
              '/pca': ('pca', 'pca'), '/pca/': ('pca', 'pca'), '/tidy': ('tidy', 'tidy'), '/tidy/': ('tidy', 'tidy'),
              '/den': ('den', 'den'), '/den/': ('den', 'den')}
-    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket'):
+    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink'):
         pages['/' + name] = pages['/%s/' % name] = (name, name)
     for p, name in (('/start', 'start'), ('/new', 'new')):
         pages[p] = pages[p + '/'] = (name, name)

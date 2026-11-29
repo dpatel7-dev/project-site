@@ -84,7 +84,7 @@ class Site(unittest.TestCase):
         self.assertIn(b'<nav class="dk"', body)
 
     def test_new_apps_and_guides(self):
-        for app, mascot in (('scout', 'Pip'), ('roomy', 'Shelly'), ('hey', 'Biscuit'), ('morph', 'Luma'), ('shoo', 'Bramble'), ('magpie', 'Pica'), ('medic', 'Lotl'), ('flash', 'Blink'), ('hum', 'Bumble'), ('usual', 'Rocco'), ('locket', 'Bastion')):
+        for app, mascot in (('scout', 'Pip'), ('roomy', 'Shelly'), ('hey', 'Biscuit'), ('morph', 'Luma'), ('shoo', 'Bramble'), ('magpie', 'Pica'), ('medic', 'Lotl'), ('flash', 'Blink'), ('hum', 'Bumble'), ('usual', 'Rocco'), ('locket', 'Bastion'), ('dicelink', 'Ping')):
             text = self.page('/' + app, app)
             self.assertIn('https://djp7.pythonanywhere.com/%s/install.sh' % app, text)
             self.assertIn('"%s":{"name":"%s"' % (app, mascot), text)
@@ -108,7 +108,7 @@ class Site(unittest.TestCase):
         self.assertIn('href="/new"', home)  # what's new is one click away, in the dock
         self.assertIn('rel="icon"', home)  # every page has its own picture in the tab
         v = json.loads(call('/versions.json')[2])
-        for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'tidy', 'pigeon'):
+        for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tidy', 'pigeon'):
             self.assertIn(app, v)
 
     def test_installers_remember_this_site(self):

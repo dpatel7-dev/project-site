@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dicelink - your Dice PC, from anywhere</title>
+<meta name="description" content="dicelink opens your Dice PC at home on your laptop, anywhere in the world: a sharp, smooth picture with sound, your keyboard and mouse, and it can wake the PC up first. Pair once with a code. Mac, Windows and Linux.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* dicelink: the site's plain white (or black at night) with dicelink's own blue and
+     typeface, and the two halves of it: the list in Terminal, and the PC in a window. */
+  .page { --c: #8fb6ff; --display: "Sora", system-ui, sans-serif; }
+  .screen { --bg: #12151d; --panel: #171b25; --ink: #e9ecf4; --muted: #9aa3b8; --line: #2c3344; --accent: #8fb6ff; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="ahero wrap">
+    <div>
+      <h1>dicelink</h1>
+      <p class="tagline">Your Dice PC, from anywhere.</p>
+      <p class="lede">Turn on <b>DiceLink</b> on your Dice PC at home, pair your laptop once, and from then on <code>dicelink</code> opens the PC in a window of its own, wherever you are: a <b>sharp, smooth picture with sound</b>, and your <b>keyboard and mouse</b> working on it as if you were sitting there. If the PC is asleep, dicelink wakes it up first. Ping, DiceLink's little die, keeps the list of your PCs.</p>
+      <p class="ahero-go"><a class="btn" href="#get">Get dicelink</a><span>Free. Version {{dicelink_version}}.</span></p>
+    </div>
+    <div class="stage" id="stage" role="img" aria-label="Ping the little die" style="--c:#8fb6ff"><canvas class="stage-bg"></canvas><canvas class="stage-who"></canvas></div>
+  </header>
+
+  <section class="wrap demo" aria-label="What dicelink looks like">
+    <div class="window"><div class="wbar" aria-hidden="true"><i></i><i></i><i></i><span>dicelink</span></div><div class="screen"><style>
+  .dl { display: grid; grid-template-columns: minmax(0, 250px) minmax(0, 1fr); gap: 22px; align-items: center; width: min(780px, 100%); }
+  .dl .tui { font: .84rem/1.75 var(--mono); color: var(--ink); background: #0d1017; border-radius: 14px; padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); white-space: pre; overflow: hidden; }
+  .dl .tui .h { color: #8fb6ff; font-weight: 700; }
+  .dl .tui .on { color: #7ee2a8; }
+  .dl .tui .off { color: #7d869a; }
+  .dl .tui .me { background: rgba(143,182,255,.16); border-radius: 5px; }
+  .dl .tui .k { color: #7d869a; font-size: .78rem; }
+  .dl .pc { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: linear-gradient(160deg, #ffcf9e 0%, #f59ab1 38%, #8c7cf0 72%, #3d5fd8 100%); box-shadow: 0 18px 40px -18px rgba(0,0,0,.8); }
+  .dl .pc .bar { position: absolute; top: 9px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 4px 5px 4px 10px; border-radius: 12px; max-width: calc(100% - 16px); background: rgba(20,24,36,.52); backdrop-filter: blur(14px) saturate(1.5); -webkit-backdrop-filter: blur(14px) saturate(1.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); color: #fff; font: 600 .68rem/1 var(--read); white-space: nowrap; }
+  .dl .pc .bar i { width: 7px; height: 7px; border-radius: 50%; background: #7ee2a8; margin-right: 4px; }
+  .dl .pc .bar span { padding: 5px 7px; border-radius: 8px; color: rgba(255,255,255,.78); }
+  .dl .pc .bar span.q { background: rgba(255,255,255,.2); color: #fff; }
+  .dl .pc .bar .sep { width: 1px; height: 14px; background: rgba(255,255,255,.22); margin: 0 3px; padding: 0; }
+  .dl .pc .w { position: absolute; border-radius: 9px; background: rgba(255,255,255,.86); box-shadow: 0 8px 20px -10px rgba(20,20,60,.6); }
+  .dl .pc .w::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 15%; border-radius: 9px 9px 0 0; background: rgba(255,255,255,.95); box-shadow: 0 1px 0 rgba(0,0,0,.06); }
+  .dl .pc .w.a { left: 8%; top: 22%; width: 46%; height: 52%; }
+  .dl .pc .w.b { left: 50%; top: 32%; width: 40%; height: 44%; background: rgba(28,32,46,.9); }
+  .dl .pc .w.b::before { background: rgba(40,46,64,.95); box-shadow: none; }
+  .dl .pc .w.b b { position: absolute; left: 9%; top: 26%; font: .62rem/1.6 var(--mono); color: #b9c4dc; font-weight: 400; white-space: pre; }
+  .dl .pc .w.a b { position: absolute; left: 8%; right: 8%; height: 7%; border-radius: 4px; background: rgba(60,70,110,.14); }
+  .dl .pc .dock { position: absolute; bottom: 7px; left: 50%; translate: -50% 0; display: flex; gap: 5px; padding: 5px; border-radius: 11px; background: rgba(255,255,255,.3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .dl .pc .dock u { width: 17px; height: 17px; border-radius: 5px; }
+  .dl .cap { margin: 10px 2px 0; font: .82rem var(--read); color: var(--muted); }
+  @media (max-width: 720px) { .dl { grid-template-columns: 1fr; } .dl .tui { font-size: .78rem; } }
+</style>
+<div class="mock dl">
+  <div>
+<div class="tui" aria-label="dicelink's list of your PCs in Terminal"><span class="h">YOUR DICE PCS</span>
+<span class="me">› <span class="on">●</span> Living room PC  <span class="on">on now</span> </span>
+  <span class="off">○</span> Desk PC         <span class="off">asleep</span>
+  + Pair a Dice PC
+
+<span class="k">enter connect · w wake · p pair</span></div>
+    <p class="cap">In Terminal on your laptop</p>
+  </div>
+  <div>
+    <div class="pc" aria-label="The Dice PC's screen in a window on the laptop">
+      <div class="w a"><b style="top:30%"></b><b style="top:44%;right:30%"></b><b style="top:58%"></b><b style="top:72%;right:44%"></b></div>
+      <div class="w b"><b>~ $ ls Projects
+den  notes  game
+~ $ █</b></div>
+      <div class="bar"><i></i>Living room PC<span class="sep"></span><span class="q">Sharp</span><span>Smooth</span><span>Saver</span></div>
+      <div class="dock"><u style="background:#5a6cf0"></u><u style="background:#2bc4b2"></u><u style="background:#f5c431"></u><u style="background:#e0753a"></u><u style="background:#1f2430"></u><u style="background:#4f7fe0"></u></div>
+    </div>
+    <p class="cap">…and your PC at home, in a window of its own</p>
+  </div>
+</div></div></div>
+  </section>
+
+  <section class="wrap" id="get" aria-labelledby="get-title">
+    <div class="gethead"><h2 id="get-title">Get dicelink</h2><div class="os" role="group" aria-label="Your computer"><button type="button" data-os="sh" aria-pressed="true">Mac or Linux</button><button type="button" data-os="ps1" aria-pressed="false">Windows</button></div></div>
+    <div class="getbox">
+    <ol class="steps3">
+      <li><b>On your laptop, open <span class="where">Terminal</span></b><p>Not sure how? <a href="/start">The picture guide shows you.</a></p></li>
+      <li><b>Copy the line below, paste it in, press Enter</b><p>No administrator password needed. Already have pca? Pick dicelink there instead.</p></li>
+      <li><b>Pair it with your Dice PC</b><p>On the PC, open DiceLink, turn it on and press <b>Pair a laptop</b>. Then type <code>dicelink pair</code> and the code it shows.</p></li>
+    </ol>
+    <div class="cmd"><code id="cmd">curl -fsSL {{origin}}/dicelink/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="use-title">
+    <h2 id="use-title">Using it</h2>
+    <dl class="uses">
+      <dt><code>dicelink pair DL-…</code></dt><dd>once for each PC, with the code DiceLink shows on it. Add <code>--name="Living room PC"</code> to give it a name</dd>
+      <dt><code>dicelink</code></dt><dd>your PCs, and which are on. Pick one and press Enter to connect, or <b>w</b> to wake it</dd>
+      <dt><code>dicelink connect</code></dt><dd>straight in, waking the PC first if it's asleep or off</dd>
+      <dt><code>dicelink wake</code></dt><dd>just turn it on</dd>
+      <dt><code>dicelink list</code></dt><dd>which of your PCs are on right now</dd>
+      <dt><code>dicelink forget</code></dt><dd>take a PC off the list</dd>
+      <dt>In the window</dt><dd>move the pointer to the top for the bar: <b>Sharp</b> for reading, <b>Smooth</b> for videos and games, <b>Saver</b> on slow Wi-Fi. The keyboard button sends the keys your laptop keeps for itself, like Ctrl+Alt+Del and Alt+Tab. Full screen sends every key to the PC. On a Mac, ⌘ works as Ctrl, so ⌘C copies on the PC</dd>
+    </dl>
+  </section>
+
+  <section class="wrap" aria-labelledby="wake-title">
+    <h2 id="wake-title">Turning it on from far away</h2>
+    <ul class="rules">
+      <li>A Dice PC in <b>standby</b> (off like a TV) wakes up by itself when you connect.</li>
+      <li>One that's <b>really off</b> needs a helper at home. Plug the PC into your router with a cable, and in its settings when it starts (the BIOS) turn on <b>Wake on LAN</b>. DiceLink does the rest of that setting for you.</li>
+      <li>Then, on another Dice device that stays on at home, like a Raspberry Pi, open DiceLink, choose <b>Help wake another Dice PC</b> and type the PC's code. When you run <code>dicelink wake</code>, it hears you and turns the PC on.</li>
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="safe-title">
+    <h2 id="safe-title">How it stays private</h2>
+    <ul class="rules">
+      <li>The pairing code is a long random secret (16 bytes), made on your PC. Only your PC and your laptop have it.</li>
+      <li>The two say hello through a mailbox on this website, and everything put in it is <b>sealed with the code</b> (AES-256-GCM). This website only ever sees scrambled bytes, kept for a few minutes, never the code.</li>
+      <li>After the hello, the picture and your keys go <b>straight between the PC and your laptop</b> (WebRTC, encrypted with DTLS-SRTP). On strict networks they pass through the same relay gossip's calls use, still encrypted from end to end.</li>
+      <li>On the PC, <b>Ask me first</b> makes it wait for someone there to say yes, and you can let people watch without using the keyboard and mouse. DiceLink shows who's connected, with a Disconnect button.</li>
+      <li>Your PCs and their codes stay on your laptop, in <code>~/.dicelink</code>, readable only by you. Works on Mac, Windows and Linux.</li>
+    </ul>
+  </section>
+
+  {{neighbours}}
+  <footer class="wrap foot"><a href="https://github.com/dpatel7-dev/dicelink">dicelink's source code</a><a href="/dice">DiceOS</a><a href="/new">What's new in every app</a></footer>
+</main>
+<script>
+{{art}}
+drawStage(document.getElementById('stage'), 'dicelink');
+setupGet('dicelink');
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>djp7 - little apps you open by typing one word</title>
-<meta name="description" content="Small, friendly apps that run in your computer's Terminal: ask anything (scout), chat (gossip), many AIs (Tree of Thought), your own drive (pigeon), tidy a folder (tidy), free up space (roomy), learn to code (den), get any command in plain words (hey), convert any file (morph), block ads (shoo), keep everything you copy (magpie), check up on your Mac (medic), study with cards (flash), play your music (hum), order the usual (usual) and keep your passwords (locket). One command installs them all.">
+<meta name="description" content="Small, friendly apps that run in your computer's Terminal: ask anything (scout), chat (gossip), many AIs (Tree of Thought), your own drive (pigeon), tidy a folder (tidy), free up space (roomy), learn to code (den), get any command in plain words (hey), convert any file (morph), block ads (shoo), keep everything you copy (magpie), check up on your Mac (medic), study with cards (flash), play your music (hum), order the usual (usual), keep your passwords (locket) and use your Dice PC from anywhere (dicelink). One command installs them all.">
 <style>
   /* The front door: a pixel world that's day when it's day and night when it's
      night, a few of the mascots out in it, and a glass Terminal floating in the
@@ -283,7 +283,7 @@
   }
   // it starts with a couple already typed, then types by itself until you click in it
   ['scout', 'hum'].forEach((w) => answer(w, false, true));
-  const DEMO = ['locket', 'flash', 'shoo', 'pigeon', 'medic', 'gossip', 'magpie', 'tidy', 'morph', 'usual', 'roomy', 'den', 'hey', 'tot', 'scout', 'hum'];
+  const DEMO = ['dicelink', 'locket', 'flash', 'shoo', 'pigeon', 'medic', 'gossip', 'magpie', 'tidy', 'morph', 'usual', 'roomy', 'den', 'hey', 'tot', 'scout', 'hum'];
   let demoOn = !still, timer = 0, n = 0;
   function stopDemo() { demoOn = false; clearTimeout(timer); }
   function demoStep() {
