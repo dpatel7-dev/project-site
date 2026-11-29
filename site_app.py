@@ -52,6 +52,7 @@ def _load(name, *parts):
 sys.path.insert(0, HERE)
 import site_check  # noqa: E402  (the quick "are you a person?" check)
 import site_shell  # noqa: E402  (the dock along the bottom of every page)
+import site_link  # noqa: E402  (DiceLink: a laptop anywhere finding a Dice PC at home)
 
 gossip = _load('gossip_hub', 'gossip', 'hub', 'gossip_hub.py')
 pigeon = _load('pigeon_server', 'pigeon', 'server', 'pigeon_server.py')
@@ -77,7 +78,7 @@ PROJECTS = [
     ('pca', '/pca', 'pca', '#d9d4e8'),
 ]
 
-APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket')
+APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink')
 # newest news first: the order "what's new" lists the apps in (move an app up when it changes)
 NEWS_ORDER = ('locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'pca', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
 NAMES = {'gossip': 'gossip', 'tot': 'Tree of Thought', 'pigeon': 'pigeon', 'pca': 'Project CLI Access', 'tidy': 'tidy',
@@ -249,7 +250,7 @@ def installer(app, kind, environ):
 # file in /var/www that points here.
 
 CODE = [os.path.join(HERE, 'site_app.py'), os.path.join(HERE, 'site_shell.py'), os.path.join(HERE, 'site_check.py'),
-        os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
+        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
 WSGI_FILES = '/var/www/*_wsgi.py'
 
 
@@ -1105,6 +1106,8 @@ def application(environ, start_response):
     if site_check.needs_check(environ, path):
         return check_page(environ, start_response, path)
 
+    if path.startswith('/dice/link/'):
+        return site_link.route(environ, start_response, path, method)
     if path.startswith('/dice'):
         answer = dice_routes(environ, start_response, path, method)
         if answer is not None:
@@ -1123,7 +1126,7 @@ def application(environ, start_response):
     if method not in ('GET', 'HEAD'):
         return _send(start_response, '405 Method Not Allowed', 'not allowed\n', 'text/plain; charset=utf-8')
 
-    for app in ('tot', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket'):
+    for app in ('tot', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink'):
         if path in ('/%s/install.sh' % app, '/%s/install.ps1' % app):
             text = installer(app, path.rsplit('.', 1)[1], environ)
             if text is not None:

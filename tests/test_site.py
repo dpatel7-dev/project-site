@@ -161,7 +161,7 @@ class Site(unittest.TestCase):
         self.assertEqual(code, 200)
         v = json.loads(body)
         # pca only looks at the apps it knows, so Dice and DiceWeb being here too is fine
-        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dice', 'diceweb'})
+        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'dice', 'diceweb'})
         self.assertTrue(all(isinstance(x, str) and x.count('.') == 2 for x in v.values()))
 
     def test_the_dock(self):
@@ -356,6 +356,41 @@ class Site(unittest.TestCase):
             self.assertFalse(last['ok'])
         finally:
             site_app._public_host = real
+
+    def test_dicelink_meets_and_wakes(self):
+        lid = 'ab' * 16
+        # nothing yet: not on
+        code, h, body = call('/dice/link/%s/state' % lid)
+        self.assertEqual(code, 200)
+        self.assertFalse(json.loads(body)['on'])
+        self.assertEqual(h['Access-Control-Allow-Origin'], '*')
+        # the PC says hello (by asking for its mail), and is then "on"
+        code, _, body = call('/dice/link/%s/recv?me=host' % lid)
+        self.assertEqual(json.loads(body)['msgs'], [])
+        self.assertTrue(json.loads(call('/dice/link/%s/state' % lid)[2])['on'])
+        # the laptop leaves a sealed message for the PC; the PC gets it, the laptop doesn't
+        msg = json.dumps({'to': 'host', 'from': 'viewer:lap123', 'box': 'c2VhbGVk'}).encode()
+        self.assertEqual(call('/dice/link/%s/send' % lid, 'POST', msg)[0], 200)
+        got = json.loads(call('/dice/link/%s/recv?me=host&after=0' % lid)[2])
+        self.assertEqual([(m['from'], m['box']) for m in got['msgs']], [('viewer:lap123', 'c2VhbGVk')])
+        self.assertEqual(json.loads(call('/dice/link/%s/recv?me=host&after=%d' % (lid, got['n']))[2])['msgs'], [])
+        self.assertEqual(json.loads(call('/dice/link/%s/recv?me=viewer:lap123' % lid)[2])['msgs'], [])
+        self.assertEqual(call('/dice/link/%s/recv?me=viewer%%3Alap123' % lid)[0], 200)  # as a browser writes it
+        # junk is turned away
+        self.assertEqual(call('/dice/link/%s/send' % lid, 'POST', b'{"to":"host","from":"x","box":"a"}')[0], 400)
+        self.assertEqual(call('/dice/link/%s/send' % lid, 'POST', json.dumps({'to': 'host', 'from': 'host', 'box': '<script>'}).encode())[0], 400)
+        self.assertEqual(call('/dice/link/nope/state')[0], 404)
+        # the doorbell: a helper at home sees it ring, and the PC turns it off when it's up
+        self.assertFalse(json.loads(call('/dice/link/%s/wake?helper=pi4home' % lid)[2])['wake'])
+        self.assertEqual(call('/dice/link/%s/wake' % lid, 'POST', b'{}')[0], 200)
+        self.assertTrue(json.loads(call('/dice/link/%s/wake?helper=pi4home' % lid)[2])['wake'])
+        self.assertEqual(json.loads(call('/dice/link/%s/state' % lid)[2])['helpers'], 1)
+        call('/dice/link/%s/recv?me=host&wake=seen' % lid)
+        self.assertFalse(json.loads(call('/dice/link/%s/wake?helper=pi4home' % lid)[2])['wake'])
+        # the servers that help them find each other
+        ice = json.loads(call('/dice/link/ice')[2])['ice']
+        self.assertTrue(any('stun:' in str(x['urls']) for x in ice))
+        self.assertEqual(call('/dice/link/%s/state' % lid, 'OPTIONS')[0], 204)
 
     def test_dice_cloud_keeps_only_locked_boxes(self):
         box_id = 'ab' * 16
