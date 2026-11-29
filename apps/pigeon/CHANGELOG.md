@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.3.1
+- On Windows, copying keeps every letter (accents and emoji used to come out garbled), pasting works, and opening links and files always works. `pigeon web` opens its window in Edge, Chrome or Brave directly.
+
 ## 3.3.0
 - **Light or dark, set once for every app:** press **L** in pca (or `pca look light`, `pca look dark`, `pca look auto`). The dashboard on your computer (`pigeon web`) follows it.
 

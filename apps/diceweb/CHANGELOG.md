@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.8.0
+
+- **DiceLink: your Dice PC, from anywhere in the world.** Turn it on in the new DiceLink app and it shows a pairing code. On your laptop (Mac, Windows or Linux) install the dicelink terminal app with one line, like the other terminal apps, and pair it. From then on, `dicelink` opens this PC in a window of its own: a sharp, smooth picture with sound, your keyboard and mouse (Mac's ⌘ works as Ctrl), Sharp, Smooth or Saver, full screen, and the keys a laptop can't send (Ctrl+Alt+Del and friends) from a menu. Everything that goes through the website is sealed with the pairing code, so only your PC and your laptop can read it; the picture goes straight between the two. A Dice PC in standby wakes up when you connect, and one that's really off is woken by another Dice device left on at home (Wake-on-LAN). Ask me first, keyboard and mouse on or off, and a list of who's connected with Disconnect.
+- **Inputs is an app of its own**: the KVM switch (the TV's other HDMI inputs, a PC screen's other inputs, Deskflow for the keyboard and mouse) has its own window, icon and place in the Dice menu and Search.
+- **The Terminal apps are the real ones now.** hum is exactly hum: its own panel, garden, Bumble and small player. magpie's picker and window, den's editor (run, preview, terminal, Ember), tidy and hey are their own pages and their own code, so they look and work just like on a Mac. gossip looks the way it does in a terminal: Arctic or Daylight, Pebble, PEOPLE and SERVERS, the menu on Tab, and /commands.
+- **A much more capable Terminal.** Each command and its output is a block you can fold, copy or run again, with how long it took. Commands are coloured as you type (red when there's no such command). A command palette (Ctrl+Shift+P), panes you drag to any size, zoom one pane, type into every pane at once, rename tabs, and Ctrl+click on a file, folder or web address. `edit notes.txt` opens a small editor right in the pane. The shell learns $VARIABLES, export, alias, ||, ~, * and ? in names, ls -l and -a, seq, type and more, and tidy, hey and the other suite apps run in a pane.
+- On DiceTV, hum's panel works with a controller or remote: the arrows move between its buttons, A presses one and B closes it.
+- Fixed: switches were hard to see in dark mode (a dark knob on a dark track).
+
 ## 2.7.0
 
 - **Axiom's calendar, rebuilt.** Day, Week, Month and a List, with your own events that repeat (every Tuesday, every other week, the second Thursday of the month, until a date), reminders, places and notes. Drag an event to move it, or its bottom edge to make it longer. Type it the way you'd say it: "Soccer every Tuesday at 5pm", "Dentist Friday 3pm for an hour at Main St Clinic", "Trip Dec 20 to Dec 27", and it shows you what it understood before you press Enter. More than one calendar, each with its own colour, and your classes and what's due are on it too.

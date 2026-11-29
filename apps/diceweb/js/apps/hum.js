@@ -75,6 +75,33 @@
   };
   HU.toggle = () => (shown ? HU.hide() : HU.show());
   HU.isOpen = () => shown;
+  // A controller or TV remote on DiceTV: while the panel is open, the arrows move between hum's buttons,
+  // A presses one and B closes the panel. (A keyboard goes straight into hum's page, as on a Mac.)
+  HU.action = function (a) {
+    if (!shown || !win) return false;
+    if (a === 'b') { HU.hide(); return true; }
+    let doc; try { doc = win.document; } catch (e) { return false; }
+    const all = [...doc.querySelectorAll('button, a[href], input, select, [tabindex]:not([tabindex="-1"]), li.track, [data-do], [data-menu]')]
+      .filter((el) => { if (el.disabled || el.closest('[hidden]')) return false; const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < win.innerHeight; });
+    const cur = all.includes(doc.activeElement) ? doc.activeElement : null;
+    if (a === 'a') { if (cur) { if (/^(INPUT|SELECT)$/.test(cur.tagName)) cur.focus(); else cur.click(); D.S.play('select'); } return true; }
+    if (!['up', 'down', 'left', 'right'].includes(a)) return a === 'x' || a === 'lb' || a === 'rb';
+    if (!cur) { const first = all.find((el) => el.id !== 'q') || all[0]; if (first) { first.focus({ preventScroll: false }); D.S.play('move'); } return true; }
+    const c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+    let best = null, score = Infinity;
+    for (const el of all) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const dx = x - cx, dy = y - cy;
+      const along = a === 'up' ? -dy : a === 'down' ? dy : a === 'left' ? -dx : dx;
+      const across = a === 'up' || a === 'down' ? Math.abs(dx) : Math.abs(dy);
+      if (along <= 4) continue;
+      const s = along + across * 2.2;
+      if (s < score) { score = s; best = el; }
+    }
+    if (best) { best.focus(); try { best.scrollIntoView({ block: 'nearest' }); } catch (e) { /* fine */ } D.S.play('move'); }
+    return true;
+  };
   function focus() { setTimeout(() => { try { frame.focus(); const q = win && win.document.getElementById('q'); if (q && !size.mini) q.focus({ preventScroll: true }); } catch (e) { /* fine */ } }, 60); }
 
   // what the rest of Dice can ask of hum (the same commands hum's command line sends: hum play, hum next…)

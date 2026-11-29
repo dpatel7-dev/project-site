@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+- **shoo works on Windows**, the browser way (no administrator): it blocks ads and trackers, and YouTube's ads,
+  in Chrome, Edge or Brave opened through shoo. Windows asks once (Yes or No) to trust the YouTube-only
+  certificate, for you only. **shoo** and **Chrome with shoo** go in your Start menu, and the background
+  helper starts when you sign in. Like on a Mac, shoo won't go around a proxy or filter someone set up, or
+  a browser whose network settings an organization controls.
+- Copying and opening things on Windows keep their letters and & intact.
+
 ## 1.3.0
 - **Light or dark, set once for every app:** press **L** in pca (or `pca look light`, `pca look dark`, `pca look auto`). shoo's window follows it.
 

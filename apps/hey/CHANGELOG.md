@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.1
+- On Windows, **c** (copy) keeps every letter: accents, emoji and other languages used to come out garbled.
+
 ## 1.0.0
 - hey is born. Say what you want (`hey find big files in my downloads`) and get the command, what it
   does in plain words, and how risky it is. Enter runs it; c copies it; e explains each part; t tells

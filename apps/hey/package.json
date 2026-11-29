@@ -1,6 +1,6 @@
 {
   "name": "hey",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Say what you want to do in plain words, and hey gives you the terminal command: what it does, how risky it is, and Enter runs it. hey explain <command> tells you what any command does.",
   "bin": { "hey": "bin/hey.js" },
   "scripts": { "test": "node --test", "start": "node bin/hey.js" },

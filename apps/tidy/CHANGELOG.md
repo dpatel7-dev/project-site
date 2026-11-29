@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1
+- On Windows, copying keeps every letter (accents and emoji used to come out garbled), and showing a folder opens File Explorer properly, even when the path has spaces or an `&` in it.
+
 ## 1.4.0
 - **Light or dark, set once for every app:** press **L** in pca (or `pca look light`, `pca look dark`, `pca look auto`). When it's light, tidy uses Linen; when it's dark, Walnut.
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- On Windows, opening a website or a file now always works, even when it has an `&` in it (most order links do).
+
 ## 1.1.0
 - **Light or dark, set once for every app:** press **L** in pca (or `pca look light`, `pca look dark`, `pca look auto`). usual's window follows it.
 

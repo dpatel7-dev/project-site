@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- **magpie works properly on Windows.** It notices new copies straight away with a small helper that asks Windows only when something was copied, instead of checking over and over. It keeps text, pictures and copied files, knows which app you copied from, and skips anything apps mark as secret (password managers) the same way it does on a Mac.
+- On Windows, copying from magpie keeps every letter (accents, emoji and other languages used to come out garbled), and opening links and files always works.
+- On Windows and Linux, magpie says Ctrl+V instead of ⌘V.
+
 ## 1.2.0
 - **Light or dark, set once for every app:** press **L** in pca (or `pca look light`, `pca look dark`, `pca look auto`). The picker panel and the window follow it.
 

@@ -2,6 +2,8 @@
 
 ## 1.13.0
 - New: **dicelink** (Ping, a little die with an antenna): your Dice PC at home, from anywhere. Turn it on from far away, and use it in a window of its own: a sharp, smooth picture with sound, your keyboard and mouse. Pair once with a code from the PC. Mac, Linux and Windows.
+- On Windows, copying keeps every letter (accents and emoji used to come out garbled), and opening links and folders always works, even when the path has spaces or an `&` in it.
+- roomy and shoo now work on Windows too.
 
 ## 1.12.0
 - **Delete everything:** `pca delete-everything` (or **X** in pca) removes every app from here, everything they saved, and every trace they left on this computer, and then pca itself. First each app's own uninstall runs (so shoo's certificate, the menu-bar helpers and background services are undone properly), then pca sweeps their folders, commands, background services, Mac app wrappers, magpie's Quick Action, macOS's settings and caches for them, the lines the installers added to your shell's start-up files, the commands in your Terminal history that mention them, and their temporary files. It shows the whole list (with sizes, and a warning about locket's password vault) and only goes ahead when you type `delete everything`. Nothing that isn't theirs is touched.

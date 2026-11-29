@@ -91,8 +91,10 @@
       const r1 = h('<div class="dl-row"><div><b>Ask me first</b><span>Someone at this PC says yes or no. Leave it off when you\'re the one far away.</span></div></div>');
       r1.appendChild(sw(!!c.ask, (on) => { c.ask = on; D.save(); }, 'dl:ask', 'Ask me first'));
       set.appendChild(r1);
-      const r2 = h('<div class="dl-row"><div><b>Let them use the keyboard and mouse</b><span>Off: they can only watch.</span></div></div>');
-      r2.appendChild(sw(c.control !== false, (on) => { c.control = on; D.save(); }, 'dl:ctl', 'Keyboard and mouse'));
+      const r2 = h('<div class="dl-row"><div><b>Let them use the keyboard and mouse</b><span></span></div></div>');
+      const ctlSay = () => { r2.querySelector('span').textContent = c.control !== false ? 'On: they can type and click, like sitting here.' : 'Off: they can only watch.'; };
+      ctlSay();
+      r2.appendChild(sw(c.control !== false, (on) => { c.control = on; D.save(); ctlSay(); }, 'dl:ctl', 'Keyboard and mouse'));
       set.appendChild(r2);
       const r3 = h('<div class="dl-row"><div><b>The picture</b><span>The laptop can change it while it\'s connected.</span></div><div class="seg" role="group" aria-label="The picture"></div></div>');
       [['sharp', 'Sharp'], ['smooth', 'Smooth'], ['saver', 'Saver']].forEach(([k, n]) => { const b = h('<button data-nav data-key="dl:q' + k + '" aria-pressed="' + (c.quality === k) + '">' + n + '</button>'); b.onclick = () => { c.quality = k; D.save(); paint(); }; r3.querySelector('.seg').appendChild(b); });

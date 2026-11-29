@@ -144,7 +144,12 @@
     if (S.shared && S.shared.getVideoTracks().some((t) => t.readyState === 'live')) return S.shared;
     const want = { video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 2560 }, height: { ideal: 1440 }, cursor: 'always' }, audio: { suppressLocalAudioPlayback: false },
       preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', systemAudio: 'include', monitorTypeSurfaces: 'include' };
-    const stream = await navigator.mediaDevices.getDisplayMedia(want);
+    let stream;
+    // with its sound if it can (some computers can't share sound: then just the picture)
+    try { stream = await navigator.mediaDevices.getDisplayMedia(want); } catch (e) {
+      if (e && e.name === 'NotAllowedError') throw e;
+      stream = await navigator.mediaDevices.getDisplayMedia(Object.assign({}, want, { audio: false, systemAudio: 'exclude' }));
+    }
     S.shared = stream;
     stream.getVideoTracks().forEach((t) => t.addEventListener('ended', () => { if (S.shared === stream) S.shared = null; if (S.session) end('Sharing this screen stopped.'); tell(); }));
     tell();
