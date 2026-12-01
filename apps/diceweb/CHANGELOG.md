@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.2
+
+- Fixed: on DiceOS, the screen reloaded every few seconds and never settled. DiceWeb was comparing DiceOS's version number with its own to spot an update, and when the two numbers differed it reloaded again and again. Now it reloads only when DiceOS really changes underneath it.
+
 ## 2.8.0
 
 - **DiceLink: your Dice PC, from anywhere in the world.** Turn it on in the new DiceLink app and it shows a pairing code. On your laptop (Mac, Windows or Linux) install the dicelink terminal app with one line, like the other terminal apps, and pair it. From then on, `dicelink` opens this PC in a window of its own: a sharp, smooth picture with sound, your keyboard and mouse (Mac's ⌘ works as Ctrl), Sharp, Smooth or Saver, full screen, and the keys a laptop can't send (Ctrl+Alt+Del and friends) from a menu. Everything that goes through the website is sealed with the pairing code, so only your PC and your laptop can read it; the picture goes straight between the two. A Dice PC in standby wakes up when you connect, and one that's really off is woken by another Dice device left on at home (Wake-on-LAN). Ask me first, keyboard and mouse on or off, and a list of who's connected with Disconnect.
