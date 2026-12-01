@@ -334,12 +334,12 @@
         <li><div><b>Download DiceOS</b><span>One file, about a gigabyte: dice-arm64.img.xz.</span><div style="margin-top:10px"><a class="btn main" href="https://github.com/dpatel7-dev/DiceOS/releases/latest/download/dice-arm64.img.xz">Download DiceOS</a></div></div></li>
         <li><div><b>Open Raspberry Pi Imager</b><span>Get it free from raspberrypi.com/software. On a Mac it asks for an administrator password to write cards.</span></div></li>
         <li><div><b>Choose your Pi, then the DiceOS file</b><span>Under Operating System, scroll to the bottom, choose Use custom, and pick the file you downloaded.</span></div></li>
-        <li><div><b>Choose where it goes</b><span>The microSD card, or the NVMe drive in a USB adapter. When it asks about OS customisation, choose No: your dice.json does that.</span></div></li>
+        <li><div><b>Choose where it goes</b><span>The microSD card, or the NVMe drive in a USB adapter. OS customisation is up to you: DiceOS uses its Wi-Fi, time zone, keyboard and password, and a dice.json does all that and more.</span></div></li>
         <li><div><b>Write, then add your settings</b><span>When it's finished, the card shows up as a drive called bootfs. Drag your dice.json onto it (and dice-files.zip, if you made one), then eject it. bootfs has room for about 400 MB of files; for more, put both on a USB stick instead.</span></div></li>
-        <li><div><b>Switch the Pi on</b><span>The first start says Setting up under the turning die and takes a minute or two. There's nothing to press. Then DiceOS says hello by name.</span></div></li>
+        <li><div><b>Switch the Pi on</b><span>The first start is black for a moment, then says Setting up under the turning die and takes a minute or two. There's nothing to press. Then DiceOS says hello by name.</span></div></li>
       </ol>
       <div class="aside"><h3>NVMe drives</h3><p>On a Pi 5 with an NVMe drive, write DiceOS onto the drive through a USB adapter, or use the Pi itself (the next tab). With no microSD card in, the Pi 5 starts from the NVMe drive.</p></div>
-      <div class="aside"><h3>If it doesn't start</h3><p>DiceOS says so on the screen, tries to fix it and restarts by itself. If it still can't, put the card in your computer and open the bootfs drive: DICE-PROBLEM.txt says what went wrong. Writing DiceOS onto the card again fixes almost anything.</p></div>
+      <div class="aside"><h3>If it doesn't start</h3><p>DiceOS says so on the screen, tries to fix it and restarts by itself. If it still can't, put the card in your computer and open the bootfs drive: DICE-PROBLEM.txt says what went wrong. DICE-LAST-START.txt, there after every start, says whether the desktop came up. Writing DiceOS onto the card again fixes almost anything.</p></div>
     </div>
 
     <div class="route" data-route="pi" role="tabpanel">
