@@ -84,10 +84,10 @@ class Site(unittest.TestCase):
         self.assertIn(b'<nav class="dk"', body)
 
     def test_new_apps_and_guides(self):
-        for app, mascot in (('scout', 'Pip'), ('roomy', 'Shelly'), ('hey', 'Biscuit'), ('morph', 'Luma'), ('shoo', 'Bramble'), ('magpie', 'Pica'), ('medic', 'Lotl'), ('flash', 'Blink'), ('hum', 'Bumble'), ('usual', 'Rocco'), ('locket', 'Bastion'), ('dicelink', 'Ping')):
+        for app, mascot in (('scout', 'Pip'), ('roomy', 'Shelly'), ('hey', 'Biscuit'), ('morph', 'Luma'), ('shoo', 'Bramble'), ('magpie', 'Pica'), ('medic', 'Lotl'), ('flash', 'Blink'), ('hum', 'Bumble'), ('usual', 'Rocco'), ('locket', 'Bastion'), ('dicelink', 'Ping'), ('tinted', 'Rosé')):
             text = self.page('/' + app, app)
             self.assertIn('https://djp7.pythonanywhere.com/%s/install.sh' % app, text)
-            self.assertIn('"%s":{"name":"%s"' % (app, mascot), text)
+            self.assertIn('"%s":{"name":%s' % (app, json.dumps(mascot)), text)  # (as the art writes it: é is \u00e9)
             self.page('/%s/' % app, app)
             self.assertIn('class="getbox"', text, app)
             self.assertIn('<nav class="wrap pn"', text, app)  # the apps before and after this one
@@ -108,7 +108,7 @@ class Site(unittest.TestCase):
         self.assertIn('href="/new"', home)  # what's new is one click away, in the dock
         self.assertIn('rel="icon"', home)  # every page has its own picture in the tab
         v = json.loads(call('/versions.json')[2])
-        for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tidy', 'pigeon'):
+        for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'tidy', 'pigeon'):
             self.assertIn(app, v)
 
     def test_installers_remember_this_site(self):
@@ -161,7 +161,7 @@ class Site(unittest.TestCase):
         self.assertEqual(code, 200)
         v = json.loads(body)
         # pca only looks at the apps it knows, so Dice and DiceWeb being here too is fine
-        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'dice', 'diceweb'})
+        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'dice', 'diceweb'})
         self.assertTrue(all(isinstance(x, str) and x.count('.') == 2 for x in v.values()))
 
     def test_the_dock(self):

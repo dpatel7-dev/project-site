@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.0
+- New: **tinted** (Rosé, a chameleon who changes colour now and then): Windows apps on your Mac. Give it an installer or the app itself and it runs it with Wine, in a bottle of its own, with the app's real icon in Launchpad, Spotlight and the Dock. Getting Wine is one button and needs no password.
+
 ## 1.13.0
 - New: **dicelink** (Ping, a little die with an antenna): your Dice PC at home, from anywhere. Turn it on from far away, and use it in a window of its own: a sharp, smooth picture with sound, your keyboard and mouse. Pair once with a code from the PC. Mac, Linux and Windows.
 - On Windows, copying keeps every letter (accents and emoji used to come out garbled), and opening links and folders always works, even when the path has spaces or an `&` in it.

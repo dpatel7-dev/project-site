@@ -76,14 +76,15 @@ PROJECTS = [
     ('usual', '/usual', 'usual', '#ff7a5c'),
     ('locket', '/locket', 'locket', '#ef6a1f'),
     ('dicelink', '/dicelink', 'dicelink', '#8fb6ff'),
+    ('tinted', '/tinted', 'tinted', '#ec6f97'),
     ('pca', '/pca', 'pca', '#d9d4e8'),
 ]
 
-APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink')
+APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted')
 # newest news first: the order "what's new" lists the apps in (move an app up when it changes)
-NEWS_ORDER = ('dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'pca', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
+NEWS_ORDER = ('tinted', 'dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'pca', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
 NAMES = {'gossip': 'gossip', 'tot': 'Tree of Thought', 'pigeon': 'pigeon', 'pca': 'Project CLI Access', 'tidy': 'tidy',
-         'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink'}
+         'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink', 'tinted': 'tinted'}
 
 # pages with a look all their own (they still get the dock)
 OWN_LOOK = {'tot', 'tidy', 'den', 'pca'}  # (each has its own day and night colours)
@@ -210,6 +211,7 @@ def fill(page, environ, extra=None, here=''):
         'usual_version': version('usual'),
         'locket_version': version('locket'),
         'dicelink_version': version('dicelink'),
+        'tinted_version': version('tinted'),
         'art': _read('pages', 'art.js') or '',
     })
     raw = {'art'}
@@ -334,7 +336,7 @@ MASCOTS = {'gossip': 'Pebble the penguin', 'tot': 'Rowan the tree', 'pigeon': 'C
            'scout': 'Pip the owl', 'roomy': 'Shelly the hermit crab', 'hey': 'Biscuit the dog', 'morph': 'Luma the jellyfish', 'shoo': 'Bramble the hedgehog',
            'magpie': 'Pica the magpie', 'medic': 'Lotl the axolotl', 'flash': 'Blink the firefly',
            'hum': 'Bumble the bumblebee', 'usual': 'Rocco the raccoon', 'locket': 'Bastion the armadillo',
-           'dicelink': 'Ping the little die'}
+           'dicelink': 'Ping the little die', 'tinted': 'Rosé the chameleon'}
 
 
 def check_page(environ, start_response, path):
@@ -1129,7 +1131,7 @@ def application(environ, start_response):
     if method not in ('GET', 'HEAD'):
         return _send(start_response, '405 Method Not Allowed', 'not allowed\n', 'text/plain; charset=utf-8')
 
-    for app in ('tot', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink'):
+    for app in ('tot', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted'):
         if path in ('/%s/install.sh' % app, '/%s/install.ps1' % app):
             text = installer(app, path.rsplit('.', 1)[1], environ)
             if text is not None:
@@ -1143,7 +1145,7 @@ def application(environ, start_response):
     pages = {'/apps': ('home', 'home'), '/apps/': ('home', 'home'), '/tot': ('tot', 'tot'), '/tot/': ('tot', 'tot'),
              '/pca': ('pca', 'pca'), '/pca/': ('pca', 'pca'), '/tidy': ('tidy', 'tidy'), '/tidy/': ('tidy', 'tidy'),
              '/den': ('den', 'den'), '/den/': ('den', 'den')}
-    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink'):
+    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted'):
         pages['/' + name] = pages['/%s/' % name] = (name, name)
     for p, name in (('/start', 'start'), ('/new', 'new')):
         pages[p] = pages[p + '/'] = (name, name)

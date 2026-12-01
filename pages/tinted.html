@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tinted - Windows apps on your Mac</title>
+<meta name="description" content="tinted runs Windows apps on your Mac with Wine. Give it an installer or the app itself: each app gets a bottle of its own and its real icon in Launchpad, Spotlight and the Dock. Getting Wine is one button and needs no password.">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* tinted: the site's plain white (or black at night), with tinted's rose and a
+     serif that looks like lettering on a shop window. The picture is tinted's own
+     window: frosted glass in front of a stained-glass one. */
+  .page { --c: #ec6f97; --display: "Instrument Serif", Georgia, serif; }
+  .page h1, .page h2 { font-weight: 400; letter-spacing: -0.01em; }
+  .screen { --bg: #1a1320; --panel: #221a29; --ink: #f2edf5; --muted: #b0a6b8; --line: #3a3042; --accent: #f59ab3; }
+  .note { margin: 18px 20px 0; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, #f2b35b 12%, transparent); border: 1px solid color-mix(in srgb, #f2b35b 35%, transparent); font-size: .95rem; }
+  .note code { white-space: nowrap; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="ahero wrap">
+    <div>
+      <h1>tinted</h1>
+      <p class="tagline">Windows apps on your Mac.</p>
+      <p class="lede">Give tinted a Windows program, its <b>installer</b> or the <b>app itself</b>, and it runs it with <b>Wine</b>, in a bottle of its own: a pretend Windows computer, so apps can't upset each other. Each app keeps its real icon and name, and can sit in <b>Launchpad, Spotlight and the Dock</b> like any Mac app. Rosé the chameleon keeps them, and changes colour now and then.</p>
+      <p class="ahero-go"><a class="btn" href="#get">Get tinted</a><span>Free. Version {{tinted_version}}.</span></p>
+    </div>
+    <div class="stage" id="stage" role="img" aria-label="Rosé the chameleon" style="--c:#ec6f97"><canvas class="stage-bg"></canvas><canvas class="stage-who"></canvas></div>
+  </header>
+
+  <section class="wrap demo" aria-label="What tinted looks like">
+    <div class="window"><div class="wbar" aria-hidden="true"><i></i><i></i><i></i><span>tinted</span></div><div class="screen"><style>
+  .tw { position: relative; width: min(820px, calc(100vw - 48px)); aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #140f19; font: 13px/1.4 var(--read); color: #f2edf5; }
+  /* the stained-glass window behind it all, and its light on the floor */
+  .tw .arch { position: absolute; left: 5%; top: 21%; width: 28%; height: 71%; border-radius: 999px 999px 6px 6px; padding: 8px; background: #3b2a44; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tw .arch i { border-radius: 2px; opacity: .9; }
+  .tw .pool { position: absolute; border-radius: 50%; filter: blur(34px); opacity: .55; }
+  .tw .glass { position: absolute; background: rgba(28, 20, 34, .58); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+  .tw .top { left: 3%; right: 3%; top: 4%; height: 10%; border-radius: 12px; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+  .tw .top b { font: 700 15px/1 var(--read); letter-spacing: -.02em; }
+  .tw .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 99px; background: rgba(0,0,0,.3); color: #b0a6b8; font-size: 11px; font-weight: 700; }
+  .tw .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #6fdcb8; }
+  .tw .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: rgba(255,255,255,.06); font-size: 11px; font-weight: 700; color: #b0a6b8; }
+  .tw .seg span { padding: 3px 9px; border-radius: 6px; }
+  .tw .seg span:first-child { background: rgba(255,255,255,.12); color: #fff; }
+  .tw .add { margin-left: auto; padding: 6px 10px; border-radius: 9px; background: #f59ab3; color: #2a0f1c; font-size: 11px; font-weight: 700; }
+  .tw .sheet { left: 3%; right: 3%; top: 18%; bottom: 6%; border-radius: 18px; padding: 4% 3%; display: grid; grid-template-columns: repeat(6, 1fr); align-content: start; gap: 6px; }
+  .tw .app { display: grid; justify-items: center; gap: 7px; font-size: 11px; font-weight: 700; text-align: center; position: relative; }
+  .tw .plate { width: 62%; aspect-ratio: 1; border-radius: 24%; display: grid; place-items: center; background: radial-gradient(120% 100% at 30% 15%, color-mix(in srgb, var(--t) 42%, white), color-mix(in srgb, var(--t) 70%, black 8%)); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 10px 18px -12px var(--t); }
+  .tw .plate svg { width: 66%; height: 66%; }
+  .tw .plate { position: relative; }
+  .tw .app.on .plate::after { content: ""; position: absolute; bottom: -7px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #f2edf5; }
+  .tw .app.on .plate { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 0 0 4px color-mix(in srgb, var(--t) 30%, transparent); }
+  .tw .job { left: 50%; bottom: 9%; width: 52%; transform: translateX(-50%); border-radius: 12px; padding: 9px 12px; background: rgba(36, 27, 44, .86); font-size: 11px; display: grid; gap: 3px; }
+  .tw .job b { font-size: 12px; }
+  .tw .job span { color: #b0a6b8; }
+  .tw .job i { display: block; height: 4px; border-radius: 9px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 3px; }
+  .tw .job i::before { content: ""; display: block; width: 47%; height: 100%; border-radius: 9px; background: linear-gradient(90deg, #f59ab3, #ad99ff, #63d3c3); }
+  @media (max-width: 720px) { .tw { aspect-ratio: 4 / 5; width: calc(100vw - 36px); } .tw .job { width: 84%; } .tw .sheet { grid-template-columns: repeat(3, 1fr); row-gap: 14px; } .tw .seg { display: none; } }
+</style>
+<div class="tw" role="img" aria-label="tinted's window: six Windows apps on tiles the colour of their icons, in front of a stained-glass window">
+  <div class="arch" aria-hidden="true">
+    <i style="background:#f2b35b"></i><i style="background:#ee7f9c"></i><i style="background:#9d86f0"></i><i style="background:#4fc3b4"></i>
+    <i style="background:#9d86f0"></i><i style="background:#ffe9c9"></i><i style="background:#ee7f9c"></i><i style="background:#f2b35b"></i>
+    <i style="background:#4fc3b4"></i><i style="background:#ee7f9c"></i><i style="background:#ffe9c9"></i><i style="background:#9d86f0"></i>
+    <i style="background:#f2b35b"></i><i style="background:#4fc3b4"></i><i style="background:#9d86f0"></i><i style="background:#ee7f9c"></i>
+    <i style="background:#ee7f9c"></i><i style="background:#9d86f0"></i><i style="background:#f2b35b"></i><i style="background:#4fc3b4"></i>
+  </div>
+  <span class="pool" style="left:30%;top:58%;width:30%;height:30%;background:#ee7f9c"></span>
+  <span class="pool" style="left:52%;top:66%;width:26%;height:26%;background:#9d86f0"></span>
+  <span class="pool" style="left:70%;top:60%;width:22%;height:28%;background:#4fc3b4"></span>
+  <div class="glass top"><b>tinted</b><span class="pill">Wine 10.0</span><span class="seg"><span>Apps</span><span>Bottles</span></span><span class="add">+ Add a Windows app</span></div>
+  <div class="glass sheet">
+    <span class="app" style="--t:#e8d9c4"><span class="plate"><svg viewBox="0 0 48 48"><ellipse cx="24" cy="25" rx="19" ry="16" fill="#f4ead9"/><circle cx="32" cy="31" r="4" fill="#cdbfa8"/><circle cx="15" cy="22" r="3.4" fill="#e5484d"/><circle cx="22" cy="15" r="3.4" fill="#fab428"/><circle cx="31" cy="17" r="3.4" fill="#3caa6e"/><circle cx="15" cy="31" r="3.4" fill="#466ee6"/></svg></span>Lantern Paint</span>
+    <span class="app" style="--t:#8d8f96"><span class="plate"><svg viewBox="0 0 48 48"><rect x="12" y="5" width="24" height="38" rx="5" fill="#464a54"/><rect x="16" y="9" width="16" height="8" rx="1.5" fill="#c8e6be"/><g fill="#dcdee4"><rect x="16" y="21" width="4" height="4" rx="1"/><rect x="22" y="21" width="4" height="4" rx="1"/><rect x="16" y="27" width="4" height="4" rx="1"/><rect x="22" y="27" width="4" height="4" rx="1"/><rect x="16" y="33" width="4" height="4" rx="1"/><rect x="22" y="33" width="4" height="4" rx="1"/></g><g fill="#f0963c"><rect x="28" y="21" width="4" height="4" rx="1"/><rect x="28" y="27" width="4" height="4" rx="1"/><rect x="28" y="33" width="4" height="4" rx="1"/></g></svg></span>Ledger 98</span>
+    <span class="app" style="--t:#7cc9a3"><span class="plate"><svg viewBox="0 0 48 48"><path d="M5 12l13-5 12 5 13-5v30l-13 5-12-5-13 5z" fill="#78c8a0"/><path d="M18 7v30M30 12v30" stroke="#509678" stroke-width="1.6"/><path d="M24 30c-5-6-7-9-7-12a7 7 0 0114 0c0 3-2 6-7 12z" fill="#e6465a"/><circle cx="24" cy="18" r="2.6" fill="#fff"/></svg></span>Maple Maps</span>
+    <span class="app on" style="--t:#a596c4"><span class="plate"><svg viewBox="0 0 48 48"><g fill="#efe2c6"><rect x="6" y="6" width="36" height="36" rx="3"/></g><g fill="#3c3028"><rect x="15" y="6" width="9" height="9"/><rect x="33" y="6" width="9" height="9"/><rect x="6" y="15" width="9" height="9"/><rect x="24" y="15" width="9" height="9"/><rect x="15" y="24" width="9" height="9"/><rect x="33" y="24" width="9" height="9"/><rect x="6" y="33" width="9" height="9"/><rect x="24" y="33" width="9" height="9"/></g><path d="M16 40h16l-1-5-2-11 3-4-5-6h-6l-3 7h6l-6 8z" fill="#7a5ae6" stroke="#fff" stroke-width="1.2"/></svg></span>Orbit Chess</span>
+    <span class="app" style="--t:#f0c27a"><span class="plate"><svg viewBox="0 0 48 48"><rect x="10" y="5" width="28" height="38" rx="4" fill="#ffd666"/><rect x="10" y="5" width="28" height="8" rx="2" fill="#ef6c56"/><g stroke="#aa7828" stroke-width="1.8"><path d="M15 20h18M15 26h18M15 32h18M15 38h12"/></g></svg></span>Pebble Notes</span>
+    <span class="app" style="--t:#5b7490"><span class="plate"><svg viewBox="0 0 48 48"><rect x="5" y="5" width="38" height="38" rx="9" fill="#1e2846"/><path d="M8 24c3 0 3-9 6-9s3 18 6 18 3-14 6-14 3 10 6 10 3-5 6-5 2 0 3 0" fill="none" stroke="#5ad2f0" stroke-width="2.6" stroke-linecap="round"/></svg></span>Sonar Audio Editor</span>
+  </div>
+  <div class="glass job"><b>Getting Wine</b><span>Downloading Wine 10.0 · 47% (93 of 196 MB)</span><i></i></div>
+</div></div></div>
+  </section>
+
+  <section class="wrap" id="get" aria-labelledby="get-title">
+    <div class="gethead"><h2 id="get-title">Get tinted</h2></div>
+    <div class="getbox">
+    <ol class="steps3">
+      <li><b>On your Mac, open <span class="where">Terminal</span></b><p>Press ⌘ Space, type <b>Terminal</b>, press Return. <a href="/start">The picture guide shows you.</a></p></li>
+      <li><b>Copy the line below, paste it in, press Return</b><p>No administrator password: everything goes in your home folder. Already have pca? Pick tinted there instead.</p></li>
+      <li><b>Open it and press Get Wine</b><p>Type <code>tinted</code>, or open <b>Tinted</b> from Launchpad. Getting Wine takes a few minutes (about 200&nbsp;MB), once.</p></li>
+    </ol>
+    <div class="cmd"><code id="cmd">curl -fsSL {{origin}}/tinted/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+    <p class="note"><b>A Mac with an Apple chip</b> (M1 and newer) also needs Apple's <b>Rosetta 2</b>, because Wine for Mac is made for Intel chips. Installing Rosetta needs an administrator, once. If it isn't there, tinted says so and shows the line for whoever looks after the Mac: <code>softwareupdate --install-rosetta --agree-to-license</code></p>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="add-title">
+    <h2 id="add-title">Adding an app</h2>
+    <ul class="rules">
+      <li>Press <b>Add a Windows app</b> and choose the file, or drop it on tinted's window: an <code>.exe</code> or an <code>.msi</code>. tinted reads its icon and real name without running it ("Notepad++", not "npp.8.6.Installer.x64").</li>
+      <li><b>An installer:</b> tinted runs it in a new bottle. Click through its steps in the window that opens, like on Windows; tinted then finds the app it installed (and leaves its uninstaller and read-me off your list).</li>
+      <li><b>The app itself:</b> tinted keeps a copy in a bottle, with the files next to it, so it still works if you move or delete the original.</li>
+      <li>Click its icon to open it. Turn on <b>In Launchpad, Spotlight and the Dock</b> in its info, and it gets a little Mac app of its own with its own icon.</li>
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="bottle-title">
+    <h2 id="bottle-title">Bottles</h2>
+    <ul class="rules">
+      <li>A <b>bottle</b> is a pretend Windows computer: a folder with its own <b>C:</b> drive, settings and programs. One for each app, so one app's settings or add-ons can't break another.</li>
+      <li>For each bottle choose the Windows it <b>acts like</b> (11, 10, 8.1, 7 or XP), <b>Sharp text</b> on Retina screens, <b>⌘ as Ctrl</b> (⌘C copies, ⌘V pastes) and <b>⌥ as Alt</b>.</li>
+      <li>Its <b>More</b> menu opens Windows' own tools inside it: settings, Task Manager, Registry Editor, Command Prompt, File Explorer, Control Panel, <i>Add or remove programs</i>. It also installs something else into the bottle, and shows what Wine said when an app won't start.</li>
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="use-title">
+    <h2 id="use-title">In the terminal</h2>
+    <dl class="uses">
+      <dt><code>tinted</code></dt><dd>open tinted's window (<code>tinted tui</code>: the same, in the terminal)</dd>
+      <dt><code>tinted add ~/Downloads/setup.exe</code></dt><dd>add a Windows app. <code>--open</code> if it's the app itself</dd>
+      <dt><code>tinted open "Pebble Notes"</code></dt><dd>open one (the start of its name is enough)</dd>
+      <dt><code>tinted launchpad "Pebble Notes"</code></dt><dd>put it in Launchpad, Spotlight and the Dock</dd>
+      <dt><code>tinted set pebble-notes windows=win7 sharp=on</code></dt><dd>change a bottle</dd>
+      <dt><code>tinted doctor</code></dt><dd>is everything ready? (Wine, Rosetta, your apps)</dd>
+    </dl>
+  </section>
+
+  <section class="wrap" aria-labelledby="works-title">
+    <h2 id="works-title">What works</h2>
+    <ul class="rules">
+      <li>Wine runs a lot of Windows software well: most everyday apps, older games, and tools that only come for Windows.</li>
+      <li>It isn't Windows, so some things don't: games with anti-cheat, apps that need special drivers, and some of the newest 3D games. <a href="https://appdb.winehq.org">Wine's app database</a> says how others got on with an app.</li>
+      <li>Your Mac stays yours. Everything is in <code>~/.tinted</code>, and tinted never tries to get around what a school or work Mac's settings say no to: if a managed Mac only allows approved apps, tinted says so plainly.</li>
+      <li>Wine comes from <a href="https://github.com/Gcenx/macOS_Wine_builds">Gcenx's macOS builds</a>, the same ones Homebrew uses. Wine is free software, made by the Wine project; tinted doesn't change it.</li>
+    </ul>
+  </section>
+
+  {{neighbours}}
+  <footer class="wrap foot"><a href="https://github.com/dpatel7-dev/tinted">tinted's source code</a><a href="/pca">pca, for all the apps</a><a href="/new">What's new in every app</a></footer>
+</main>
+<script>
+{{art}}
+drawStage(document.getElementById('stage'), 'tinted');
+setupGet('tinted');
+// tinted is for Macs: the Terminal line, whatever computer is reading this
+document.getElementById('cmd').textContent = 'curl -fsSL ' + location.origin + '/tinted/install.sh | sh';
+document.querySelectorAll('.where').forEach((w) => { w.textContent = 'Terminal'; });
+</script>
+</body>
+</html>

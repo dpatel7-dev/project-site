@@ -62,6 +62,8 @@ APPS = [
          words='passwords password login logins vault security keys sign in autofill'),
     dict(id='usual', blurb='Order the usual, quickly', name='usual', c='#ff7a5c', group='day', line='Order the usual: your details, who it\'s for, what to say, and who owes what.',
          words='food order restaurant pizza lunch dinner takeout delivery'),
+    dict(id='tinted', blurb='Windows apps on your Mac', name='tinted', c='#ec6f97', group='mac', line='Runs Windows apps on your Mac with Wine: a bottle each, and their own icons in Launchpad.',
+         words='windows wine exe msi install run program game crossover whisky parallels bottle pc app mac'),
     # your Dice PC
     dict(id='dicelink', blurb='Your Dice PC, from anywhere', name='dicelink', c='#8fb6ff', group='dice', line='Use your Dice PC at home from your laptop, anywhere: a sharp picture, sound, keyboard and mouse.',
          words='remote desktop dice diceos pc computer home control screen share wake vnc teamviewer anywhere link'),
@@ -72,7 +74,7 @@ APPS = [
 GROUPS = [
     ('learn', 'Ask and learn', 'Answers from the web, lots of AIs, studying, and learning to code.'),
     ('talk', 'Talk and share', 'Messages, calls and files, kept between you and the people you choose.'),
-    ('mac', 'Files and your Mac', 'Tidy folders, free up space, convert files, fix a slow Mac and block ads.'),
+    ('mac', 'Files and your Mac', 'Tidy folders, free up space, convert files, fix a slow Mac, block ads and run Windows apps.'),
     ('day', 'Every day', 'Your music, what you copied, your passwords, and food.'),
     ('dice', 'Your Dice PC', 'Use the Dice PC at home from your laptop, wherever you are.'),
     ('menu', 'One menu for all of them', 'Installs every app here, opens them, and keeps them up to date.'),
