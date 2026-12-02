@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.4
+
+- **Check now never looks stuck.** On DiceOS, Settings, Power and updates shows what the updater is doing from the first second ("Looking for a newer DiceOS…"), and how long it's been going until it's finished.
+
 ## 2.9.3
 
 - **The desktop always comes up.** On DiceOS it now tells the computer it's up, and that it has drawn something, every 20 seconds. If it never does after starting (a black screen with only the pointer on it), DiceOS starts it again by itself, and after two tries it starts it without the graphics chip and says so in a note.
