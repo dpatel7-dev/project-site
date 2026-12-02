@@ -173,7 +173,7 @@
   .st-end .go { justify-content: center; }
   .st-hint { left: 50%; top: clamp(76px, 12vh, 120px); transform: translateX(-50%); font: 700 .88rem/1 var(--read); color: #8a8a96; padding: 9px 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); opacity: 0; pointer-events: none; white-space: nowrap; }
   /* everything DiceOS is made of: plates, stacked in 3D, from the computer up */
-  .st-layers { inset: 0; perspective: 1800px; perspective-origin: 40% 40%; pointer-events: none; }
+  .st-layers { inset: 0; perspective: 1800px; perspective-origin: 55% 40%; pointer-events: none; }
   .st-stack { position: absolute; left: 36%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(60deg) rotateZ(-36deg); }
   .plate { position: absolute; left: calc(var(--ps) / -2); top: calc(var(--ps) / -2); width: var(--ps); height: var(--ps); border-radius: calc(var(--ps) * .13); transform-style: preserve-3d;
     background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .22) 1px, transparent 1.6px) 0 0 / 14px 14px, linear-gradient(150deg, color-mix(in srgb, var(--pc) 92%, #fff), color-mix(in srgb, var(--pc) 55%, #000) 80%);
@@ -183,7 +183,9 @@
   .plate .tag b { display: flex; align-items: center; gap: 10px; font: 700 clamp(1.15rem, 1.7vw, 1.6rem)/1 var(--pixel); color: #fff; }
   .plate .tag b::before { content: ""; width: 34px; height: 1px; background: var(--pc); }
   .plate .tag span { display: block; margin: 6px 0 0 44px; font-size: clamp(.82rem, 1.05vw, .98rem); line-height: 1.4; color: #a7a7b3; max-height: 0; opacity: 0; overflow: hidden; transition: opacity .25s, max-height .25s; }
-  .plate .tag.now span { max-height: 6em; opacity: 1; }
+  .plate .tag.now span { display: none; }
+  #c-layer { max-width: min(24em, 36vw); }
+  #c-layer h2 { color: var(--lc, #fff); font-size: clamp(2rem, 4vw, 3.4rem); }
   .plate .tag:not(.now) b { color: #8b8b97; font-size: clamp(.95rem, 1.3vw, 1.2rem); }
   .plate .tag:not(.now) b::before { width: 22px; }
   /* and everything it does: a ring of them, turning as you scroll */
@@ -219,6 +221,8 @@
     .plate .tag { max-width: 52vw; }
     .plate .tag span { display: none; }
     .st-copy { bottom: 110px; }
+    #c-layer { max-width: 84vw; top: 84px; bottom: auto; }
+    #c-layer h2 { font-size: 1.9rem; }
   }
   @media (prefers-reduced-motion: reduce) { .plain { box-shadow: none; } }
 </style>
@@ -240,6 +244,7 @@
     <div class="st-hint" id="hint">Drag the die to turn it</div>
     <div class="st-copy" id="c-hero"><h1>DiceOS</h1><p>An operating system for your <b>Raspberry Pi</b> or <b>PC</b>, made of pixel worlds. Keep scrolling to open it up.</p></div>
     <div class="st-copy" id="c-open"><h2>Open it up.</h2><p>Everything DiceOS is made of, from the computer up.</p></div>
+    <div class="st-copy" id="c-layer"><h2 id="c-layer-n"></h2><p id="c-layer-p"></p></div>
     <div class="st-copy" id="c-ring"><h2>And everything it does.</h2><p id="c-ring-n">All of it already inside, the first time you switch it on.</p></div>
     <div class="st-copy st-end" id="c-end"><h2>Yours from the first start.</h2><p>Pick your world, your Wi-Fi and your apps on this page, put DiceOS on a card, a drive or a USB stick, and switch it on.</p>
       <div class="go"><a class="btn main" href="#make">Make it yours</a><a class="btn soft" href="/diceweb/">Try it in your browser</a></div></div>
@@ -1131,7 +1136,8 @@
 
   // ---- where everything is, for how far down the page you are ----
   let scrolled = 0, hintSeen = false, revealed = false;
-  const copies = { hero: $('c-hero'), open: $('c-open'), ring: $('c-ring'), end: $('c-end') };
+  const copies = { hero: $('c-hero'), open: $('c-open'), ring: $('c-ring'), end: $('c-end'), layer: $('c-layer') };
+  let saying = -1;
   const show = (el, a, dy) => { el.style.opacity = a.toFixed(3); el.style.transform = (el === copies.end ? 'translateX(-50%) ' : '') + 'translateY(' + ((1 - a) * (dy || 24)).toFixed(1) + 'px)'; el.style.visibility = a > 0.01 ? 'visible' : 'hidden'; };
   function layout() {
     const r = story.getBoundingClientRect(), w = innerWidth, h = innerHeight;
@@ -1150,7 +1156,7 @@
     const e = (open + drift * 0.55) * (1 - close);
     const faint = seg(s, 2.6, 2.95) * (1 - seg(s, 6.0, 6.4));
     const zoom = (0.62 + 0.38 * outE(seg(s, 0.2, 1.1))) * (1 - 0.2 * open + 0.2 * close) * Math.min(1, (w / h) * 1.25) * (w < h ? 1 - 0.32 * close : 1); // (a phone: by its width)
-    die.set({ explode: e, core: seg(s, 1.95, 2.5) * (1 - close), zoom, shift: [0, -h * (w < h ? 0.24 : 0.1) * close] });
+    die.set({ explode: e, core: seg(s, 1.95, 2.5) * (1 - close), zoom, shift: [0, -h * (w < h ? 0.24 : 0.1) * close - h * 0.07 * open * (1 - close)] });
     if (Q) die.extra = Q.mul(Q.axis([1, 0, 0], 0.32 * open * (1 - close)), Q.axis([0, 1, 0], s * 0.55));
     canvas.style.opacity = (1 - 0.82 * faint).toFixed(3);
     const c = die.project([0, 0, 0], true);
@@ -1171,7 +1177,7 @@
     const ps = clamp(Math.min(w * 0.2, h * 0.28), 110, 250), gap = clamp(h * 0.072, 34, 74);
     stack.style.setProperty('--ps', ps + 'px');
     const into = outE(seg(L, 0, 0.3));
-    stack.style.left = (50 + ((w < 760 ? 30 : 36) - 50) * into).toFixed(2) + '%';
+    stack.style.left = (50 + ((w < 760 ? 30 : 57) - 50) * into).toFixed(2) + '%';
     stack.style.top = (52 + (58 - 52) * into).toFixed(2) + '%';
     // (one at a time says what it is, the newest; the rest just their names)
     let newest = -1;
@@ -1187,6 +1193,12 @@
       pl.tag.style.opacity = (seg(k, 0.65, 1) * seg(gone, 0.6, 1)).toFixed(3);
       pl.tag.classList.toggle('now', pl.i === newest);
     }
+    if (newest !== saying && newest >= 0) {
+      saying = newest;
+      $('c-layer-n').textContent = LAYERS[newest][0]; $('c-layer-p').textContent = LAYERS[newest][3];
+      copies.layer.style.setProperty('--lc', LAYERS[newest][1]);
+    }
+    show(copies.layer, newest >= 0 ? seg(L, 0.08, 0.2) * gone : 0);
     // the ring of everything it does, turning
     const R = seg(s, 4.7, 6.25), ringIn = seg(s, 4.7, 5.05) * (1 - seg(s, 5.95, 6.3));
     const n = cards.length, half = Math.ceil(n / 2), rad = clamp(w * 0.44, 300, 780), rowY = w < 700 ? 104 : 118;
