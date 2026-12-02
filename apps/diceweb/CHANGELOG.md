@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.9.0
+
+- **Smooth.** Blurring what's behind every glass panel, again on every frame, was most of what a Raspberry Pi spent its time on (about 7 frames a second, and typing that lagged behind). Smooth keeps the glass's colour and its rim of light without the live blur, and the world behind moves gently and stands still while you type. It's on by itself on DiceOS on a Raspberry Pi, and on anything whose screen falls behind; Settings, Performance, Glass changes it. In our tests on a slowed-down computer: 30 frames a second became 60, and a key took 29 ms to show instead of 76.
+- **Sizes.** Settings, Desktop, Sizes makes the bar on top, the dock and the widgets each bigger or smaller (70% to 200%). 100% is the size they were made at, and it still fits itself to the screen. Right-click the desktop for "Sizes of the bar, dock and widgets…".
+- **SereneTab shows nearly every site in its own tabs on DiceOS.** Shield takes off the headers that kept big sites (Google, GitHub, Reddit…) out of other pages, in the desktop's own tab only, so they open in a tab straight away instead of starting a slow second browser. Signing in, and films and music, still get a window of their own, and now it comes from the desktop itself: it's there at once, and Super + Esc (or Home on the remote) closes it.
+- **DiceLink's doorbell works.** Ringing a PC that's "off" like a TV used to do nothing: the laptop saw that it was still saying hello and called it "already on". Now the PC says it's asleep, the laptop rings, and the PC wakes up, goes ding-dong and says so. DiceOS's helper listens for the doorbell too, so Chromium slowing the page down while the screen is off doesn't matter, and a Raspberry Pi left on at home wakes a PC that's really off even with its screen off. DiceLink has a Try it button for the doorbell.
+- **This Dice**, in Settings, About: the die in 3D. Turn it with the pointer, and open it up to see everything this Dice is made of, as it is right now, from the computer up to Dice Cloud.
+- On DiceOS: Settings, Performance can turn off drawing with the graphics chip (if a screen ever draws wrong with it), and Settings, Screen has Full resolution on a 4K TV (a Raspberry Pi draws at 1080p otherwise).
+- The Store says what went wrong when an app stops straight away, instead of "Opening…" and then nothing.
+
 ## 2.8.2
 
 - Fixed: on DiceOS, the screen reloaded every few seconds and never settled. DiceWeb was comparing DiceOS's version number with its own to spot an update, and when the two numbers differed it reloaded again and again. Now it reloads only when DiceOS really changes underneath it.

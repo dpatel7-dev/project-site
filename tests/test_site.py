@@ -387,6 +387,12 @@ class Site(unittest.TestCase):
         self.assertEqual(json.loads(call('/dice/link/%s/state' % lid)[2])['helpers'], 1)
         call('/dice/link/%s/recv?me=host&wake=seen' % lid)
         self.assertFalse(json.loads(call('/dice/link/%s/wake?helper=pi4home' % lid)[2])['wake'])
+        # "off" like a TV: on, but asleep, so a laptop still rings the doorbell
+        call('/dice/link/%s/recv?me=host&asleep=1' % lid)
+        st = json.loads(call('/dice/link/%s/state' % lid)[2])
+        self.assertTrue(st['on'] and st['asleep'])
+        call('/dice/link/%s/recv?me=host' % lid)
+        self.assertFalse(json.loads(call('/dice/link/%s/state' % lid)[2])['asleep'])
         # the servers that help them find each other
         ice = json.loads(call('/dice/link/ice')[2])['ice']
         self.assertTrue(any('stun:' in str(x['urls']) for x in ice))

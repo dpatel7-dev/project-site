@@ -11,7 +11,7 @@ the pairing code). This site only ever stores scrambled bytes, under an address 
     /dice/link/ice                      the servers that help the two find each other (STUN, TURN)
     /dice/link/<id>/send     POST       {to, from, box}: leave a sealed message
     /dice/link/<id>/recv     GET        ?me=host|viewer:<v>&after=<n>: messages for me (and, for the host, "I'm on")
-    /dice/link/<id>/state    GET        is the PC on? is a wake waiting?
+    /dice/link/<id>/state    GET        is the PC on (and awake, or "off" like a TV)? is a wake waiting?
     /dice/link/<id>/wake     POST       ring the doorbell;  GET (a helper at home): is it ringing?
 """
 import base64
@@ -163,21 +163,24 @@ def route(environ, start_response, path, method):
             d = box.data
             if me == 'host':
                 d['host'] = now
+                d['asleep'] = q.get('asleep') == '1'  # on, but "off" like a TV (standby): the doorbell wakes it
                 if q.get('wake') == 'seen':
                     d['wake'] = 0
                 box.save()
             mine = [{'n': x['n'], 'from': x['from'], 'box': x['box']} for x in d['msgs'] if x['n'] > after and (x['to'] == me or (me == 'host' and x['to'] == 'host'))]
             host_ago = now - d.get('host', 0) if d.get('host') else None
             out = {'msgs': mine, 'n': d['n'], 'on': host_ago is not None and host_ago < ONLINE,
-                   'wake': bool(d.get('wake') and now - d['wake'] < WAKE_FOR)}
+                   'wake': bool(d.get('wake') and now - d['wake'] < WAKE_FOR), 'at': int(d.get('wake') or 0)}
         return _send(start_response, '200 OK', out)
 
     if what == 'state':
         with _Box(link_id) as box:
             d = box.data
             host_ago = now - d.get('host', 0) if d.get('host') else None
-            return _send(start_response, '200 OK', {'on': host_ago is not None and host_ago < ONLINE, 'seen': int(host_ago) if host_ago is not None else None,
-                                                    'wake': bool(d.get('wake') and now - d['wake'] < WAKE_FOR), 'helpers': len([1 for t in d.get('helpers', {}).values() if now - t < 120])})
+            on = host_ago is not None and host_ago < ONLINE
+            return _send(start_response, '200 OK', {'on': on, 'asleep': bool(on and d.get('asleep')), 'seen': int(host_ago) if host_ago is not None else None,
+                                                    'wake': bool(d.get('wake') and now - d['wake'] < WAKE_FOR), 'at': int(d.get('wake') or 0),
+                                                    'helpers': len([1 for t in d.get('helpers', {}).values() if now - t < 120])})
 
     # the doorbell
     if method == 'POST':
@@ -194,5 +197,6 @@ def route(environ, start_response, path, method):
             d['helpers'] = {k: v for k, v in d['helpers'].items() if now - v < 3600}
             box.save()
         ringing = bool(d.get('wake') and now - d['wake'] < WAKE_FOR)
-        return _send(start_response, '200 OK', {'wake': ringing, 'at': int(d.get('wake') or 0), 'on': bool(d.get('host') and now - d['host'] < ONLINE)})
+        on = bool(d.get('host') and now - d['host'] < ONLINE)
+        return _send(start_response, '200 OK', {'wake': ringing, 'at': int(d.get('wake') or 0), 'on': on, 'asleep': bool(on and d.get('asleep'))})
 

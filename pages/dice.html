@@ -15,18 +15,11 @@
   .dtop nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
   .dtop nav a { padding: 9px 13px; border-radius: 11px; text-decoration: none; font-weight: 700; font-size: .95rem; color: var(--muted); }
   .dtop nav a:hover { color: var(--ink); background: var(--soft); }
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 34px; align-items: center; padding-top: clamp(30px, 6vh, 70px); padding-bottom: 30px; }
-  .hero h1 { font: 700 clamp(3.6rem, 9vw, 7rem)/.88 var(--pixel); margin: 0 0 18px; letter-spacing: -.02em; }
-  .hero p { font-size: 1.2rem; color: var(--muted); margin: 0; max-width: 32em; }
-  .hero p b { color: var(--ink); }
-  .hero .go { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
   .btn.main { background: var(--c); color: #141416; }
   .btn.main:hover { background: color-mix(in oklab, var(--c) 86%, #fff); }
   .btn.soft { background: var(--soft); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
   .btn.soft:hover { background: var(--bg); }
   .go2 { display: flex; flex-wrap: wrap; gap: 8px; }
-  .stage { border-radius: 30px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); aspect-ratio: 16 / 10; background: var(--soft); }
-  .stage canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   .fam { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
   .prod { display: grid; grid-template-rows: auto auto 1fr auto; gap: 6px; padding: 18px; border-radius: 20px; text-decoration: none; color: var(--ink); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .15s; }
   .prod:hover { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -150,27 +143,116 @@
   footer { padding: 30px clamp(18px, 3vw, 34px) 120px; color: var(--muted); }
   footer a { color: inherit; }
   @media (max-width: 960px) {
-    .hero, .make, .route.on { grid-template-columns: 1fr; }
+    .make, .route.on { grid-template-columns: 1fr; }
     .side { position: static; }
     .dtop nav a:not(.keep) { display: none; }
   }
   @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+
+  /* ---------- the story at the top (js below): it starts as a plain old web page, which slides away
+     to show the die. Turn it with the pointer; scrolling opens it up into everything DiceOS is made of,
+     then everything it does, and closes it again. Always on black, whatever the time of day. ---------- */
+  #story { position: relative; height: 900vh; background: #000; color: #f3f3f5; }
+  .st-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .st-pin.grabbing { cursor: grabbing; }
+  .st-pin > * { position: absolute; }
+  .st-glow { inset: 0; background: radial-gradient(42vmax 34vmax at var(--gx, 50%) var(--gy, 52%), rgba(120, 140, 255, .13), transparent 70%); }
+  .st-dots, #die { inset: 0; width: 100%; height: 100%; display: block; }
+  .st-word { left: 0; right: 0; top: 50%; transform: translateY(-54%); text-align: center; font: 700 clamp(6rem, 25vw, 26rem)/.8 var(--pixel); letter-spacing: -.03em; color: #16161b; white-space: nowrap; pointer-events: none; }
+  .st-copy { left: clamp(20px, 6vw, 96px); bottom: clamp(96px, 14vh, 150px); max-width: min(34em, 84vw); pointer-events: none; opacity: 0; }
+  .st-copy h1, .st-copy h2 { font: 700 clamp(2.4rem, 5.4vw, 4.6rem)/.95 var(--pixel); margin: 0 0 14px; letter-spacing: -.02em; color: #fff; }
+  .st-copy p { margin: 0; font-size: clamp(1.05rem, 1.5vw, 1.3rem); line-height: 1.45; color: #a7a7b3; }
+  .st-copy p b { color: #fff; font-weight: 700; }
+  .st-copy .go { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; pointer-events: auto; }
+  .st-copy .btn.main { background: #fff; color: #000; }
+  .st-copy .btn.main:hover { background: #dcdce4; }
+  .st-copy .btn.soft { background: rgba(255, 255, 255, .1); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+  .st-copy .btn.soft:hover { background: rgba(255, 255, 255, .18); }
+  #c-ring { bottom: auto; top: clamp(86px, 13vh, 130px); }
+  .st-end { left: 50%; bottom: clamp(70px, 10vh, 120px); transform: translateX(-50%); text-align: center; }
+  .st-end .go { justify-content: center; }
+  .st-hint { left: 50%; top: clamp(76px, 12vh, 120px); transform: translateX(-50%); font: 700 .88rem/1 var(--read); color: #8a8a96; padding: 9px 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); opacity: 0; pointer-events: none; white-space: nowrap; }
+  /* everything DiceOS is made of: plates, stacked in 3D, from the computer up */
+  .st-layers { inset: 0; perspective: 1800px; perspective-origin: 40% 40%; pointer-events: none; }
+  .st-stack { position: absolute; left: 36%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(60deg) rotateZ(-36deg); }
+  .plate { position: absolute; left: calc(var(--ps) / -2); top: calc(var(--ps) / -2); width: var(--ps); height: var(--ps); border-radius: calc(var(--ps) * .13); transform-style: preserve-3d;
+    background: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .22) 1px, transparent 1.6px) 0 0 / 14px 14px, linear-gradient(150deg, color-mix(in srgb, var(--pc) 92%, #fff), color-mix(in srgb, var(--pc) 55%, #000) 80%);
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .38), inset 0 -10px 24px rgba(0, 0, 0, .25), 0 0 80px -16px var(--pc); opacity: 0; }
+  .plate > canvas, .plate > img { position: absolute; left: 50%; top: 50%; width: 34%; height: 34%; transform: translate(-50%, -50%); image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .18)); border-radius: 22%; }
+  .plate .tag { position: absolute; left: 100%; top: 50%; width: max-content; max-width: min(30vw, 340px); transform-origin: 0 0; transform: rotateZ(36deg) rotateX(-60deg) translate(calc(var(--ps) * .22), -50%); pointer-events: none; }
+  .plate .tag b { display: flex; align-items: center; gap: 10px; font: 700 clamp(1.15rem, 1.7vw, 1.6rem)/1 var(--pixel); color: #fff; }
+  .plate .tag b::before { content: ""; width: 34px; height: 1px; background: var(--pc); }
+  .plate .tag span { display: block; margin: 6px 0 0 44px; font-size: clamp(.82rem, 1.05vw, .98rem); line-height: 1.4; color: #a7a7b3; max-height: 0; opacity: 0; overflow: hidden; transition: opacity .25s, max-height .25s; }
+  .plate .tag.now span { max-height: 6em; opacity: 1; }
+  .plate .tag:not(.now) b { color: #8b8b97; font-size: clamp(.95rem, 1.3vw, 1.2rem); }
+  .plate .tag:not(.now) b::before { width: 22px; }
+  /* and everything it does: a ring of them, turning as you scroll */
+  .st-ring { inset: 0; perspective: 1700px; pointer-events: none; }
+  .st-ring-in { position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; }
+  .fcard { position: absolute; left: -78px; top: -92px; width: 156px; height: 184px; padding: 16px 14px; border-radius: 26px; display: grid; align-content: start; gap: 8px; backface-visibility: hidden;
+    background: linear-gradient(170deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .03)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .18); }
+  .fcard canvas, .fcard .gtile { width: 52px; height: 52px; border-radius: 13px; display: grid; place-items: center; }
+  .fcard .gtile img { width: 30px; height: 30px; image-rendering: pixelated; }
+  .fcard b { font: 700 1.05rem/1.1 var(--pixel); color: #fff; }
+  .fcard span { font-size: .8rem; line-height: 1.35; color: #9d9daa; }
+  /* the plain old page it starts as */
+  .plain { inset: 0; z-index: 5; background: #fff; color: #000; font: 16px/1.25 "Times New Roman", Times, serif; padding: 8px; cursor: auto; user-select: text; -webkit-user-select: text; transform-origin: 0 50%;
+    box-shadow: 30px 0 80px rgba(0, 0, 0, .5); will-change: transform; }
+  .plain .pl-h { font: bold 2em/1.1 "Times New Roman", Times, serif; margin: .67em 0; }
+  .plain p { margin: 1em 0; }
+  .plain a { color: #0000ee; text-decoration: underline; }
+  .plain a:visited { color: #551a8b; }
+  .plain input, .plain button { all: revert; }
+  .plain input { font: 13.33px Arial, sans-serif; padding: 1px 2px; border: 2px inset #e0e0e0; width: 220px; background: #fff; color: #000; border-radius: 0; box-shadow: none; }
+  .plain button { font: 13.33px Arial, sans-serif; padding: 1px 6px; color: #000; background: #efefef; border: 2px outset #e0e0e0; border-radius: 0; }
+  .plain hr { margin: 1em 0; }
+  .plain small { font-size: 13px; }
+  body.plain-on .dtop, body.plain-on .dk { opacity: 0; pointer-events: none; }
+  .dtop, .dk { transition: opacity .3s; }
+  body.on-story .dtop { color: #f3f3f5; }
+  body.on-story .dtop::before { background: rgba(0, 0, 0, .55); box-shadow: 0 1px 0 rgba(255, 255, 255, .08); }
+  body.on-story .dtop nav a { color: #a7a7b3; }
+  body.on-story .dtop nav a:hover { color: #fff; background: rgba(255, 255, 255, .1); }
+  .st-fallback #die { image-rendering: pixelated; }
+  @media (max-width: 760px) {
+    .st-stack { left: 30%; top: 60%; }
+    .plate .tag { max-width: 52vw; }
+    .plate .tag span { display: none; }
+    .st-copy { bottom: 110px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .plain { box-shadow: none; } }
 </style>
 </head>
-<body style="--c:#ff707a">
+<body style="--c:#ff707a" class="plain-on">
 <header class="dtop">
   <a class="brand" href="/" aria-label="Back to the start"><canvas id="logo" width="32" height="32" aria-hidden="true"></canvas>DiceOS</a>
   <nav aria-label="On this page"><a href="#make" class="keep">Make it yours</a><a href="#card">Put it on your computer</a><a href="#family">The Dice family</a><a href="/diceweb/">Try it in your browser</a><a href="/apps">The Terminal apps</a></nav>
 </header>
 
-<section class="wrap hero">
-  <div>
-    <h1>DiceOS</h1>
-    <p>An operating system for your <b>Raspberry Pi</b> or <b>PC</b>, made of the same pixel worlds as everything else here. Set it up on this page, write it onto a microSD card, an NVMe drive or a USB stick, and switch it on. It starts already yours.</p>
-    <div class="go"><a class="btn main" href="#make">Make it yours</a><a class="btn soft" href="/diceweb/">Try it in your browser first</a></div>
+<div id="story">
+  <div class="st-pin" id="pin">
+    <div class="st-glow" aria-hidden="true"></div>
+    <canvas class="st-dots" id="dots" aria-hidden="true"></canvas>
+    <div class="st-word" aria-hidden="true">DiceOS</div>
+    <canvas id="die" role="img" aria-label="The Dice die: black, with white dots. Drag it to turn it."></canvas>
+    <div class="st-layers" aria-hidden="true"><div class="st-stack" id="stack"></div></div>
+    <div class="st-ring" aria-hidden="true"><div class="st-ring-in" id="ring"></div></div>
+    <div class="st-hint" id="hint">Drag the die to turn it</div>
+    <div class="st-copy" id="c-hero"><h1>DiceOS</h1><p>An operating system for your <b>Raspberry Pi</b> or <b>PC</b>, made of pixel worlds. Keep scrolling to open it up.</p></div>
+    <div class="st-copy" id="c-open"><h2>Open it up.</h2><p>Everything DiceOS is made of, from the computer up.</p></div>
+    <div class="st-copy" id="c-ring"><h2>And everything it does.</h2><p id="c-ring-n">All of it already inside, the first time you switch it on.</p></div>
+    <div class="st-copy st-end" id="c-end"><h2>Yours from the first start.</h2><p>Pick your world, your Wi-Fi and your apps on this page, put DiceOS on a card, a drive or a USB stick, and switch it on.</p>
+      <div class="go"><a class="btn main" href="#make">Make it yours</a><a class="btn soft" href="/diceweb/">Try it in your browser</a></div></div>
+    <div class="plain" id="plain">
+      <div class="pl-h">DiceOS</div>
+      <p>An operating system for the Raspberry Pi and PCs.</p>
+      <form id="pl-form"><input type="text" id="pl-in" aria-label="Search this page" autocomplete="off"> <button type="submit">Go</button></form>
+      <p><a href="#make">Download</a></p>
+      <hr>
+      <small>Last updated <span id="pl-date"></span>. Keep scrolling.</small>
+    </div>
   </div>
-  <div class="stage"><canvas id="hero" aria-label="A Raspberry Pi running DiceOS, with the Dice die floating beside it"></canvas></div>
-</section>
+</div>
 
 <section class="wrap make" id="make">
   <div>
@@ -866,55 +948,6 @@
   document.querySelectorAll('.devices button').forEach((b) => b.addEventListener('click', () => pickDev(b.dataset.dev)));
   pickDev((() => { try { return localStorage.getItem('dice-dev'); } catch (e) { return null; } })() || 'pi');
 
-  // ---- the hero: a Pi on a desk, its screen showing DiceOS, the die beside it ----
-  const BOARD = ['gggggggggggggggggggggggg', 'gYgYgYgYgYgYgYgYgYgYgYgg', 'gYgYgYgYgYgYgYgYgYgYgYgg', 'gGGGGGGGGGGGGGGGGGGGGGgS', 'gGGGGGGGGGGGGGGGGGGGGGSS',
-    'gGGGKKKKKKGGGGGGGGGGGSSS', 'gGGGKMMMMKGGGGkkGGGGGSSS', 'gGGGKMMMMKGGGGkkGGGGGGGg', 'gGGGKMMMMKGGGGGGGGGGGSSS', 'gGGGKKKKKKGGGGGGGGGGGSSS', 'gGGGGGGGGGGGGGGGGGGGGSSS', 'goGGGGGGGGGGGGGGGGGGGGog', 'gggggggggggggggggggggggg'];
-  const BINK = { g: '#1f6b42', G: '#2f9a5d', Y: '#e8b83a', K: '#26262c', M: '#b8bcc8', k: '#3a3d4a', S: '#c9ced6', o: '#8a8f99' };
-  const hero = $('#hero'), hg = hero.getContext('2d');
-  let hw = null, inner = null, hLast = 0;
-  function heroSize() {
-    const r = hero.getBoundingClientRect();
-    const cell = Math.max(4, Math.round(r.width / 150));
-    const W = Math.round(r.width / cell), H = Math.round(r.height / cell);
-    hero.width = W; hero.height = H;
-    hw = new G.World({ land: 'hills', c: '#ff707a', who: null, night: isNight(), W, H, layout: 'wide', seed: 'dice-hero' });
-    // the screen's own world has finer pixels than the world around it
-    const iw = Math.round(W * 0.42), ih = Math.round(W * 0.42 * 0.6);
-    inner = new G.Scape({ world: 'mountains', night: isNight(), W: iw * 2, H: ih * 2, seed: 'dice-mini' });
-    inner.sw = iw; inner.sh = ih;
-    inner.canvas = G.canvas(iw * 2, ih * 2);
-  }
-  function heroDraw(now) {
-    if (!hw) return;
-    const t = now / 1000, W = hw.W, gy = hw.gy;
-    hw.draw(hg, t, still);
-    // the screen
-    const sw = inner.sw, sh = inner.sh, sx = Math.round(W * 0.12), sy = gy - sh - 9;
-    hg.fillStyle = '#1b1b1f'; hg.fillRect(sx - 2, sy - 2, sw + 4, sh + 4);
-    hg.fillStyle = '#2a2a32'; hg.fillRect(sx + (sw >> 1) - 2, sy + sh + 2, 5, 6); hg.fillRect(sx + (sw >> 1) - 9, gy - 2, 19, 2);
-    inner.draw(inner.canvas.getContext('2d'), t, still);
-    hg.imageSmoothingEnabled = false;
-    hg.drawImage(inner.canvas, sx, sy, sw, sh);
-    // the shelf on that screen
-    const n = 6, bw = n * 4 + 3, bx = sx + Math.round((sw - bw) / 2), by = sy + sh - 6;
-    hg.fillStyle = isNight() ? 'rgba(30,30,36,.75)' : 'rgba(255,255,255,.8)'; hg.fillRect(bx, by, bw, 5);
-    ['#ff707a', '#5aa9e6', '#7c9cff', '#8fd16a', '#e8913a', '#d39cf5'].forEach((c, i) => { hg.fillStyle = c; hg.fillRect(bx + 2 + i * 4, by + 1, 3, 3); });
-    // a window on that screen
-    hg.fillStyle = isNight() ? 'rgba(30,30,36,.8)' : 'rgba(255,255,255,.85)'; hg.fillRect(sx + 4, sy + 4, Math.round(sw * 0.45), Math.round(sh * 0.32));
-    hg.fillStyle = '#ff707a'; hg.fillRect(sx + 6, sy + 6, 4, 4);
-    hg.fillStyle = isNight() ? '#a3a3ad' : '#5f5f69'; hg.fillRect(sx + 12, sy + 7, Math.round(sw * 0.25), 1); hg.fillRect(sx + 12, sy + 9, Math.round(sw * 0.18), 1);
-    // the Pi, and the Dice die floating beside it, its shadow on the grass
-    const b = G.sprite(BOARD, BINK, 'pi-board');
-    hg.drawImage(b, sx + sw + 8, gy - b.height + 2);
-    const die = G.die(24, null, { key: 'mascot' }); // the logo die, floating
-    const lift = 5 + (still ? 0 : Math.sin(t * 1.6) * 2), dx = sx + sw + 36;
-    const shw = Math.round(die.width * (0.62 - lift * 0.02));
-    hg.fillStyle = 'rgba(0,0,0,.16)'; hg.fillRect(dx + Math.round((die.width - shw) / 2), gy + 1, shw, 1);
-    hg.fillStyle = 'rgba(0,0,0,.08)'; hg.fillRect(dx + Math.round((die.width - shw) / 2) - 2, gy + 2, shw + 4, 1);
-    hg.drawImage(die, dx, Math.round(gy - die.height - lift));
-  }
-  new ResizeObserver(() => { clearTimeout(heroSize.t); heroSize.t = setTimeout(() => { heroSize(); heroDraw(performance.now()); }, 60); }).observe(hero);
-  heroSize();
 
   // the Dice family's marks
   document.querySelectorAll('.prod').forEach((a) => a.querySelector('.pi').appendChild(G.productIcon(a.dataset.p, 52)));
@@ -930,14 +963,258 @@
   paintApps(); paintWeb(); paintLayout();
   changed();
   preview();
-  heroDraw(performance.now());
   const loop = (now) => {
-    if (now - hLast > 60) { hLast = now; heroDraw(now); }
     paintWall(now);
     requestAnimationFrame(loop);
   };
   if (!still) requestAnimationFrame(loop);
   setInterval(() => { $('#pv-time').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, ''); }, 30000);
+})();
+</script>
+<script src="/diceweb/js/diegl.js"></script>
+<script>
+// The story at the top: a plain old web page that slides away, the die (turn it with the pointer),
+// then scrolling opens it into everything DiceOS is made of and everything it does, and closes it.
+(function () {
+  'use strict';
+  const G = window.DiceGfx, $ = (id) => document.getElementById(id);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const story = $('story'), pin = $('pin'), plain = $('plain'), canvas = $('die'), dotsEl = $('dots');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const seg = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const outE = (t) => 1 - Math.pow(1 - t, 3);
+
+  // ---- the plain old page ----
+  $('pl-date').textContent = new Date().toLocaleDateString('en-US');
+  $('pl-form').addEventListener('submit', (e) => { e.preventDefault(); scrollTo({ top: story.offsetTop + innerHeight * 1.2, behavior: still ? 'auto' : 'smooth' }); });
+
+  // ---- what DiceOS is made of, from the computer up (the same colours as the die's core) ----
+  const LAYERS = [
+    ['Your computer', '#f06b1f', 'desktop', 'A Raspberry Pi 5 or 4, or a 64-bit PC. It starts from a microSD card, an NVMe drive or a USB stick.'],
+    ['Linux', '#e5544a', 'box', 'Debian underneath (Raspberry Pi OS on a Pi): the drivers, Wi-Fi, Bluetooth and sound.'],
+    ['diced', '#f5c431', 'gear', 'DiceOS\'s helper. It does the real things: Wi-Fi, sound, files, power, updates, and apps from Flathub.'],
+    ['The screen', '#8fd16a', 'bright', 'Drawn by the graphics chip, so it moves smoothly. On a 4K TV a Pi draws at 1080p, and the TV makes it big.'],
+    ['DiceWeb', '#2bc4b2', 'die', 'The desktop and DiceTV: windows that snap, four desktops, the dock, widgets and the Dice Bar.'],
+    ['Shield', '#3a9be8', 'shield', 'No ads, pop-ups or trackers, in every website and every app. YouTube\'s too.'],
+    ['Deuce', '#4b7bec', 'spark', 'Ask anything, or tell it what to do. It listens and thinks on the computer itself.'],
+    ['DiceLink', '#d39cf5', 'link', 'Your Dice PC on your laptop, from anywhere. Ring its doorbell and it wakes up.'],
+    ['Dice Cloud', '#ff707a', 'cloud', 'Notes, Axiom and more, the same on every computer, locked with your own code.'],
+  ];
+  // ---- and everything it does ----
+  const FEATURES = [
+    ['app', 'browser', 'SereneTab', 'The web, with its tabs down the side'], ['app', 'store', 'Store', 'Apps from Flathub, in one click'],
+    ['app', 'terminal', 'Terminal', 'A real one, and Dhruv\'s apps'], ['glyph', 'loop', 'Oops', 'Undo anything: a setting, a window, a file', '#ef5f74'],
+    ['app', 'files', 'Files', 'Your files, the Trash, USB sticks'], ['glyph', 'search', 'Dice Bar', 'Ctrl + Space: apps, sums, timers', '#5a6cf0'],
+    ['app', 'music', 'Music', 'Your songs, playing everywhere'], ['glyph', 'tv', 'DiceTV', 'Your world, full screen, for the sofa', '#7a4fd8'],
+    ['app', 'notes', 'Notes', 'Notes that follow you round'], ['glyph', 'desktop', 'Four desktops', 'Room for everything you\'re doing', '#2f9e6e'],
+    ['app', 'calendar', 'Axiom', 'Classes, homework, what\'s due'], ['glyph', 'bell', 'Lookouts', 'Keeps watch, and tells you when', '#e9a23b'],
+    ['app', 'weather', 'Weather', 'Today, the hours, the week'], ['glyph', 'home', 'Dice Home', 'A clock and your lights, on the wall', '#2f9e6e'],
+    ['app', 'channels', 'Live TV', 'Antenna channels, and the news live'], ['glyph', 'pad', 'Controllers', 'Xbox, PlayStation and Switch pads', '#3f6fd6'],
+    ['app', 'gaming', 'Dice Gaming', 'Games from your own PC, streamed'], ['glyph', 'spark', 'Traced mode', 'Your world, painted by hand', '#c99a10'],
+    ['app', 'photos', 'Photos', 'Your pictures, in albums'], ['glyph', 'warm', 'Night light', 'Warmer colours in the evening', '#ef6a1f'],
+    ['app', 'sketch', 'Sketch', 'Draw, pixel by pixel'], ['glyph', 'chart', 'Smooth', 'Full speed, even on a Raspberry Pi', '#3a9d68'],
+    ['app', 'code', 'Code', 'Write your own apps for Dice'], ['glyph', 'link', 'Dice Drop', 'Send a link to the TV', '#4f7fe0'],
+    ['app', 'inputs', 'Inputs', 'Switch the TV to your PlayStation'], ['glyph', 'friends', 'gossip', 'Chat with friends, in the Terminal', '#d45d9a'],
+    ['app', 'clock', 'Clock', 'Alarms, timers, the world\'s time'], ['glyph', 'keys', 'Shortcuts', 'A key for everything you do', '#66789c'],
+    ['app', 'calculator', 'Calculator', 'Sums, units and money'], ['app', 'settings', 'Settings', 'Everything, in plain words'],
+  ];
+  const stack = $('stack'), ring = $('ring');
+  const glyphImg = (name, scale) => { const i = G.icon(name, '#ffffff', null, scale); const img = new Image(); img.src = i.url; img.alt = ''; return img; };
+  const plates = LAYERS.map(([name, c, icon, line], i) => {
+    const el = document.createElement('div');
+    el.className = 'plate';
+    el.style.setProperty('--pc', c);
+    el.appendChild(glyphImg(icon, 6));
+    const tag = document.createElement('div');
+    tag.className = 'tag';
+    tag.innerHTML = '<b></b><span></span>';
+    tag.querySelector('b').textContent = name; tag.querySelector('span').textContent = line;
+    el.appendChild(tag);
+    stack.appendChild(el);
+    return { el, tag, i };
+  });
+  const cards = FEATURES.map(([kind, id, name, line, c], i) => {
+    const el = document.createElement('div');
+    el.className = 'fcard';
+    if (kind === 'app') el.appendChild(G.appIconEl(id, 52));
+    else { const t = document.createElement('div'); t.className = 'gtile'; t.style.background = 'linear-gradient(180deg, color-mix(in srgb, ' + c + ' 84%, #fff), ' + c + ')'; t.appendChild(glyphImg(id, 3)); el.appendChild(t); }
+    const b = document.createElement('b'); b.textContent = name;
+    const sp = document.createElement('span'); sp.textContent = line;
+    el.append(b, sp);
+    ring.appendChild(el);
+    return { el, i };
+  });
+  $('c-ring-n').textContent = FEATURES.length + ' things, all of them inside the first time you switch it on.';
+
+  // ---- the die ----
+  let die = window.DiceGL ? DiceGL.create(canvas, { still, maxDpr: 1.5 }) : null;
+  if (!die) {
+    // no WebGL: the pixel-art die, still and smaller (the rest of the story works the same)
+    pin.classList.add('st-fallback');
+    const g = canvas.getContext('2d');
+    die = { explode: 0, core: 0, zoom: 1, shift: [0, 0], extra: [0, 0, 0, 1], spin: [0, 0], set(o) { Object.assign(die, o); }, drag() {}, release() {},
+      project: () => [canvas.clientWidth / 2 + die.shift[0], canvas.clientHeight / 2 + die.shift[1]],
+      frame() {
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        g.clearRect(0, 0, w, h);
+        const n = Math.round(Math.min(w, h) * 0.32 * die.zoom / 64) * 64 || 64, img = G.die(64, null, { key: 'story' });
+        g.imageSmoothingEnabled = false;
+        g.globalAlpha = 1 - clamp(die.explode, 0, 1);
+        g.drawImage(img, Math.round((w - n) / 2 + die.shift[0]), Math.round((h - n) / 2 + die.shift[1]), n, n);
+        g.globalAlpha = 1;
+      } };
+  }
+  const Q = window.DiceGL ? DiceGL.Q : null;
+
+  // ---- the dots behind (they ripple out from the die when you throw it, one after another) ----
+  const dg = dotsEl.getContext('2d');
+  const ripples = [];
+  const PAL = LAYERS.map((l) => l[1]);
+  let dotsDirty = true;
+  function ripple(strength) {
+    if (still) return;
+    const c = die.project([0, 0, 0], true);
+    ripples.push({ x: c[0], y: c[1], at: performance.now(), k: strength || 1 });
+    if (ripples.length > 3) ripples.shift();
+  }
+  function drawDots(now) {
+    const w = dotsEl.clientWidth, h = dotsEl.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    if (dotsEl.width !== Math.round(w * dpr)) { dotsEl.width = Math.round(w * dpr); dotsEl.height = Math.round(h * dpr); dotsDirty = true; }
+    while (ripples.length && now - ripples[0].at > 3200) ripples.shift();
+    if (!dotsDirty && !ripples.length) return;
+    dotsDirty = !!ripples.length;
+    dg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dg.clearRect(0, 0, w, h);
+    const step = w < 700 ? 22 : 28;
+    for (let y = step / 2; y < h; y += step) {
+      for (let x = step / 2; x < w; x += step) {
+        let amp = 0, col = null;
+        for (const r of ripples) {
+          const d = Math.hypot(x - r.x, y - r.y), ph = (now - r.at) / 1000 * 700 - d;
+          const a = Math.exp(-(ph * ph) / 9000) * r.k * Math.max(0, 1 - (now - r.at) / 3200);
+          if (a > amp) { amp = a; col = PAL[Math.floor(((Math.atan2(y - r.y, x - r.x) / Math.PI + 1) / 2) * PAL.length) % PAL.length]; }
+        }
+        if (amp > 0.06) { dg.fillStyle = col; dg.globalAlpha = Math.min(1, 0.25 + amp); dg.beginPath(); dg.arc(x, y, 1.3 + amp * 2.6, 0, 6.3); dg.fill(); }
+        else { dg.fillStyle = '#ffffff'; dg.globalAlpha = 0.1; dg.fillRect(x - 1, y - 1, 2, 2); }
+      }
+    }
+    dg.globalAlpha = 1;
+  }
+
+  // ---- turning it by hand ----
+  let drag = null;
+  pin.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('a, button, input, form, .plain') || scrolled < 0.6) return;
+    drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
+    try { pin.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+    pin.classList.add('grabbing');
+  });
+  pin.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    die.drag(dx, dy);
+    hintSeen = true;
+  });
+  const end = (e) => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    die.release();
+    if (drag.moved < 5) { die.spin = [0.09, 0.03]; ripple(1); } // a tap: it hops round
+    else if (Math.hypot(die.spin[0], die.spin[1]) > 0.03) ripple(Math.min(1.2, Math.hypot(die.spin[0], die.spin[1]) * 8));
+    drag = null;
+    pin.classList.remove('grabbing');
+  };
+  pin.addEventListener('pointerup', end);
+  pin.addEventListener('pointercancel', end);
+
+  // ---- where everything is, for how far down the page you are ----
+  let scrolled = 0, hintSeen = false, revealed = false;
+  const copies = { hero: $('c-hero'), open: $('c-open'), ring: $('c-ring'), end: $('c-end') };
+  const show = (el, a, dy) => { el.style.opacity = a.toFixed(3); el.style.transform = (el === copies.end ? 'translateX(-50%) ' : '') + 'translateY(' + ((1 - a) * (dy || 24)).toFixed(1) + 'px)'; el.style.visibility = a > 0.01 ? 'visible' : 'hidden'; };
+  function layout() {
+    const r = story.getBoundingClientRect(), w = innerWidth, h = innerHeight;
+    const s = scrolled = clamp(-r.top / h, 0, 8);
+    // the plain old page slides away (and the real header and dock come in)
+    const p0 = ease(seg(s, 0.03, 0.9));
+    plain.style.transform = p0 ? 'perspective(1600px) translateX(' + (-p0 * 106).toFixed(2) + 'vw) rotateY(' + (p0 * 24).toFixed(2) + 'deg)' : '';
+    plain.style.visibility = p0 >= 1 ? 'hidden' : 'visible';
+    plain.setAttribute('aria-hidden', p0 >= 1 ? 'true' : 'false');
+    document.body.classList.toggle('plain-on', s < 0.55);
+    document.body.classList.toggle('on-story', s >= 0.55 && r.bottom > 70);
+    if (!revealed && s > 0.85) { revealed = true; ripple(1.1); }
+    // the die: comes up behind the old page, opens, its sides drift away while the layers are out,
+    // then it closes again at the end
+    const open = ease(seg(s, 1.85, 2.8)), drift = outE(seg(s, 2.8, 3.6)), close = ease(seg(s, 6.15, 7.05));
+    const e = (open + drift * 0.55) * (1 - close);
+    const faint = seg(s, 2.6, 2.95) * (1 - seg(s, 6.0, 6.4));
+    const zoom = (0.62 + 0.38 * outE(seg(s, 0.2, 1.1))) * (1 - 0.2 * open + 0.2 * close) * Math.min(1, (w / h) * 1.25) * (w < h ? 1 - 0.32 * close : 1); // (a phone: by its width)
+    die.set({ explode: e, core: seg(s, 1.95, 2.5) * (1 - close), zoom, shift: [0, -h * (w < h ? 0.24 : 0.1) * close] });
+    if (Q) die.extra = Q.mul(Q.axis([1, 0, 0], 0.32 * open * (1 - close)), Q.axis([0, 1, 0], s * 0.55));
+    canvas.style.opacity = (1 - 0.82 * faint).toFixed(3);
+    const c = die.project([0, 0, 0], true);
+    pin.style.setProperty('--gx', (c[0] / w * 100).toFixed(1) + '%'); pin.style.setProperty('--gy', (c[1] / h * 100).toFixed(1) + '%');
+    // the big word behind the die
+    const word = pin.querySelector('.st-word');
+    word.style.opacity = (seg(s, 0.35, 1.05) * (1 - seg(s, 1.6, 2.1))).toFixed(3);
+    word.style.transform = 'translateY(' + (-54 - (s - 1) * 6).toFixed(2) + '%)';
+    // the words
+    show(copies.hero, seg(s, 0.8, 1.15) * (1 - seg(s, 1.55, 1.85)));
+    show(copies.open, seg(s, 2.0, 2.3) * (1 - seg(s, 2.75, 3.0)));
+    show(copies.ring, seg(s, 4.85, 5.15) * (1 - seg(s, 5.85, 6.1)));
+    show(copies.end, seg(s, 6.45, 6.85), 30);
+    const hint = $('hint');
+    hint.style.opacity = (hintSeen ? 0 : seg(s, 0.95, 1.2) * (1 - seg(s, 1.7, 1.9))).toFixed(3);
+    // the layers: each one rises out of the core, from the computer up, its name beside it
+    const L = seg(s, 2.6, 4.55), gone = 1 - seg(s, 4.55, 4.85);
+    const ps = clamp(Math.min(w * 0.2, h * 0.28), 110, 250), gap = clamp(h * 0.072, 34, 74);
+    stack.style.setProperty('--ps', ps + 'px');
+    const into = outE(seg(L, 0, 0.3));
+    stack.style.left = (50 + ((w < 760 ? 30 : 36) - 50) * into).toFixed(2) + '%';
+    stack.style.top = (52 + (58 - 52) * into).toFixed(2) + '%';
+    // (one at a time says what it is, the newest; the rest just their names)
+    let newest = -1;
+    for (const pl of plates) {
+      const start = pl.i / plates.length * 0.55, k = ease(seg(L, start, start + 0.42));
+      pl.k = k;
+      if (k > 0.85) newest = pl.i;
+    }
+    for (const pl of plates) {
+      const k = pl.k, z = (pl.i - (plates.length - 1) / 2) * gap * k + (pl.i - (plates.length - 1) / 2) * gap * 0.12;
+      pl.el.style.transform = 'translateZ(' + z.toFixed(1) + 'px) scale(' + (0.35 + 0.65 * k).toFixed(3) + ')';
+      pl.el.style.opacity = (Math.min(1, k * 2.5) * gone).toFixed(3);
+      pl.tag.style.opacity = (seg(k, 0.65, 1) * seg(gone, 0.6, 1)).toFixed(3);
+      pl.tag.classList.toggle('now', pl.i === newest);
+    }
+    // the ring of everything it does, turning
+    const R = seg(s, 4.7, 6.25), ringIn = seg(s, 4.7, 5.05) * (1 - seg(s, 5.95, 6.3));
+    const n = cards.length, half = Math.ceil(n / 2), rad = clamp(w * 0.44, 300, 780), rowY = w < 700 ? 104 : 118;
+    const turn = -R * 250 - 30;
+    ring.style.transform = 'translateZ(' + (-rad * 0.95).toFixed(0) + 'px) rotateX(-7deg) rotateY(' + turn.toFixed(2) + 'deg)';
+    ring.parentNode.style.opacity = ringIn.toFixed(3);
+    ring.parentNode.style.visibility = ringIn > 0.01 ? 'visible' : 'hidden';
+    for (const cd of cards) {
+      const row = cd.i % 2, a = Math.floor(cd.i / 2) * (360 / half) + row * (180 / half);
+      cd.el.style.transform = 'rotateY(' + a.toFixed(2) + 'deg) translateZ(' + rad.toFixed(0) + 'px) translateY(' + ((row ? 1 : -1) * rowY) + 'px)';
+      const facing = Math.cos((a + turn) * Math.PI / 180);
+      cd.el.style.opacity = (0.2 + 0.8 * Math.max(0, facing)).toFixed(3);
+    }
+  }
+
+  // ---- running only while the story is on the screen ----
+  let on = false, raf = 0;
+  function loop(now) {
+    raf = 0;
+    if (!on) return;
+    layout();
+    die.frame(now);
+    drawDots(now);
+    raf = requestAnimationFrame(loop);
+  }
+  new IntersectionObserver((es) => { on = es[0].isIntersecting; if (on && !raf) raf = requestAnimationFrame(loop); }).observe(story);
+  addEventListener('resize', () => { dotsDirty = true; });
+  layout();
 })();
 </script>
 </body>
