@@ -3,6 +3,7 @@
 ## 2.9.4
 
 - **Check now never looks stuck.** On DiceOS, Settings, Power and updates shows what the updater is doing from the first second ("Looking for a newer DiceOS…"), and how long it's been going until it's finished.
+- The Terminal on DiceOS says when it couldn't reach DiceOS's helper at all, instead of "The shell has closed".
 
 ## 2.9.3
 
