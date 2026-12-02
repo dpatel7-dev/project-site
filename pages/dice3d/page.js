@@ -40,8 +40,8 @@
   // ---------------------------------------------------------------- the pieces, and what's on each
   // (the points are on each thing, in its own space: y up from the face it stands on, about 1 high)
   const FEAT = [
-    { name: 'Linux and diced', line: 'The engine', text: 'Debian underneath (Raspberry Pi OS on a Pi), with the drivers, Wi-Fi, Bluetooth and sound. On top, diced, DiceOS\'s helper, does the real things: Wi-Fi, sound, files, power, updates and apps.',
-      pts: [[[0.5, 0.62, 0.2], 'Debian underneath'], [[0.2, 0.32, 0.06], 'Drivers, Wi-Fi, Bluetooth, sound'], [[0, 1.0, 0], 'diced, its helper']] },
+    { name: 'Linux and Prism', line: 'The engine', text: 'Debian underneath (Raspberry Pi OS on a Pi), with the drivers, Wi-Fi, Bluetooth and sound. On top, Prism, DiceOS\'s helper, does the real things: Wi-Fi, sound, files, power, updates and apps.',
+      pts: [[[0.5, 0.62, 0.2], 'Debian underneath'], [[0.2, 0.32, 0.06], 'Drivers, Wi-Fi, Bluetooth, sound'], [[0, 1.0, 0], 'Prism, its helper']] },
     { name: 'The desktop', line: 'DiceWeb', text: 'Windows that snap, four desktops, the dock, widgets and the Dice Bar. On a TV it\'s DiceTV, made for the sofa.',
       pts: [[[-0.42, 0.98, 0.16], 'Windows that snap'], [[0.62, 0.86, -0.13], 'Four desktops'], [[0.26, 0.19, 0.5], 'The dock and widgets']] },
     { name: 'SereneTab', line: 'The browser', text: 'The web, with its tabs down the side. Big sites open straight in a tab, not in a slow second browser.',
@@ -388,7 +388,7 @@
             ['0.4 s', ['soc', 'sd'], ['sd'], 'The processor wakes up and reads the microSD card', { act: 1 }],
             ['2.1 s', ['soc', 'ram'], ['ram', 'sd'], 'Linux starts, in the memory', { tv: 'boot', act: 1 }],
             ['4.8 s', ['soc', 'wifi', 'usb1', 'usb2'], ['wifi', 'usb', 'usb2'], 'Linux finds the Wi-Fi, the USB ports and the screen', { tv: 'boot' }],
-            ['9.5 s', ['soc', 'ram'], ['ram'], 'diced, DiceOS\'s helper, starts', { tv: 'boot', act: 1 }],
+            ['9.5 s', ['soc', 'ram'], ['ram'], 'Prism, DiceOS\'s helper, starts', { tv: 'boot', act: 1 }],
             ['14 s', ['soc', 'hdmi0'], ['hdmi'], 'The graphics part of the processor draws the desktop', { tv: 'desk' }],
             ['19 s', ['hdmi0'], ['hdmi'], 'DiceWeb is on the TV', { tv: 'desk' }]] },
           { key: 'key', name: 'Press a key', c: '#2f8fe0', steps: [
@@ -411,13 +411,13 @@
             ['0.2 s', ['hdmi0', 'audio'], ['hdmi', 'audio'], 'The sound goes with them, down the same cable', { tv: 'video' }]] },
           { key: 'bell', name: 'Ring the doorbell', c: '#f2607a', steps: [
             ['0 s', ['wifi'], ['wifi'], 'Your laptop rings DiceLink\'s doorbell, from far away', { tv: 'off', win: '' }],
-            ['2 s', ['wifi', 'soc'], ['wifi'], 'diced hears it, even with the screen off', {}],
+            ['2 s', ['wifi', 'soc'], ['wifi'], 'Prism hears it, even with the screen off', {}],
             ['2.1 s', ['soc', 'hdmi0'], ['hdmi'], 'It wakes the TV, over the HDMI cable', { tv: 'desk' }],
             ['3 s', ['soc', 'hdmi0'], ['hdmi'], 'Ding-dong: "someone rang the doorbell"', { toast: 'DiceLink: someone rang the doorbell. You\'ll be asked before it connects.' }],
             ['9 s', ['wifi', 'soc'], ['wifi'], 'You say yes, and your laptop shows this screen', { toast: '' }]] },
           { key: 'app', name: 'Install an app', c: '#1fb5a5', steps: [
             ['0 s', ['kb', 'usb1', 'soc'], ['usb'], 'You pick an app in the Store', { tv: 'desk', win: 'store', prog: 0 }],
-            ['0.3 s', ['wifi', 'soc'], ['wifi'], 'diced asks Flathub for it', { prog: 12 }],
+            ['0.3 s', ['wifi', 'soc'], ['wifi'], 'Prism asks Flathub for it', { prog: 12 }],
             ['4 s', ['wifi', 'soc', 'ram'], ['wifi', 'ram'], 'It comes down over Wi-Fi', { prog: 55 }],
             ['31 s', ['soc', 'sd'], ['sd'], 'And goes onto the microSD card', { prog: 90, act: 1 }],
             ['38 s', ['soc', 'hdmi0'], ['hdmi'], 'Installed. It\'s with your apps', { prog: 100 }]] },
@@ -446,7 +446,7 @@
             ['0.3 s', ['fans', 'cooler'], ['pwr'], 'The fans and the pump spin up, and the lights come on', { on: 1 }],
             ['1 s', ['cpu', 'ram'], ['ram'], 'The board checks the processor and the 32 GB of memory', {}],
             ['6 s', ['cpu', 'ssd'], ['m2'], 'It finds DiceOS on the NVMe drive, and starts it', { tv: 'boot' }],
-            ['8 s', ['cpu', 'ram'], ['ram'], 'Linux starts in the memory, then diced, DiceOS\'s helper', { tv: 'boot' }],
+            ['8 s', ['cpu', 'ram'], ['ram'], 'Linux starts in the memory, then Prism, DiceOS\'s helper', { tv: 'boot' }],
             ['11 s', ['cpu', 'gpu'], ['pcie'], 'The RTX 5080 draws the desktop', { tv: 'desk' }],
             ['12 s', ['gpu', 'out'], ['pcie'], 'DiceWeb is on the screen', { tv: 'desk' }]] },
           { key: 'game', name: 'Play a game', c: '#e5544a', steps: [
@@ -470,7 +470,7 @@
             ['24 s', ['io', 'cpu'], ['net'], 'You say yes, and your laptop shows this screen', { toast: '' }]] },
           { key: 'app', name: 'Install an app', c: '#1fb5a5', steps: [
             ['0 s', ['io', 'cpu'], ['usb'], 'You pick an app in the Store', { tv: 'desk', win: 'store', prog: 0 }],
-            ['0.2 s', ['io', 'cpu'], ['net', 'chip'], 'diced asks Flathub for it', { prog: 12 }],
+            ['0.2 s', ['io', 'cpu'], ['net', 'chip'], 'Prism asks Flathub for it', { prog: 12 }],
             ['2 s', ['io', 'ram'], ['net', 'ram'], 'It comes down over Ethernet', { prog: 60 }],
             ['6 s', ['cpu', 'ssd'], ['m2'], 'And goes onto the NVMe drive', { prog: 92 }],
             ['7 s', ['gpu', 'out'], ['pcie'], 'Installed. It\'s with your apps', { prog: 100 }]] },

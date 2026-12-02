@@ -438,7 +438,7 @@ def dice_tarball():
                 info = tar.gettarinfo(path, name)
                 info.uid = info.gid = 0
                 info.uname = info.gname = 'root'
-                info.mode = 0o755 if (name.startswith('dice/bin/') or name.endswith('.sh') or name.endswith('diced.py')) else 0o644
+                info.mode = 0o755 if (name.startswith('dice/bin/') or name.endswith('.sh') or (name.startswith('dice/daemon/') and name.endswith('.py'))) else 0o644
                 with open(path, 'rb') as f:
                     tar.addfile(info, f)
         _tarball.update(stamp=stamp, data=buf.getvalue())

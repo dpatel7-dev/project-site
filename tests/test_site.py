@@ -299,7 +299,7 @@ class Site(unittest.TestCase):
         self.assertEqual((code, h['Content-Type']), (200, 'application/gzip'))
         with tarfile.open(fileobj=io.BytesIO(body)) as tar:
             names = {m.name: m for m in tar.getmembers()}
-        for need in ('dice/daemon/diced.py', 'dice/bin/dice-boot', 'dice/bin/dice-session', 'dice/system/dice.service', 'dice/plymouth/dice/die6.png', 'dice/diceweb/index.html', 'dice/diceweb/js/sys.js', 'dice/VERSION'):
+        for need in ('dice/daemon/prism.py', 'dice/daemon/diced.py', 'dice/bin/dice-boot', 'dice/bin/dice-session', 'dice/system/dice.service', 'dice/plymouth/dice/die6.png', 'dice/diceweb/index.html', 'dice/diceweb/js/sys.js', 'dice/VERSION'):
             self.assertIn(need, names)
         self.assertTrue(names['dice/bin/dice-boot'].mode & 0o111)
         self.assertFalse(any('test' in n for n in names))

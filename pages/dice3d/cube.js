@@ -1,6 +1,6 @@
 // The Dice die, solid, drawn by the graphics chip: glossy black, rounded, with white dots. Scrolling, one
 // piece of it at a time (a slice, a corner, a column) slides out, turns to face you, and the part of
-// DiceOS it holds rises out of it, in its own colours: Linux and diced (an engine), the desktop, SereneTab,
+// DiceOS it holds rises out of it, in its own colours: Linux and Prism (an engine), the desktop, SereneTab,
 // Shield, Deuce, DiceLink, the Store and Dice Cloud. Then it sinks back, the piece slides home, and the
 // next one comes out. At the end it bursts into its 27 little cubes and snaps back together.
 //
@@ -64,8 +64,8 @@ float die(vec3 p){ return sdRB(p, vec3(1.), .3); }
 // ---------------- the things that come out, each in its own space: y up from the face it stands on,
 // z towards you, about 1.6 across and 1 high ----------------
 
-// Linux and diced: an engine. A core that glows, in a cage, with cooling fins round it; a cap bolted on,
-// pipes down to the base, and diced on top (a little die).
+// Linux and Prism: an engine. A core that glows, in a cage, with cooling fins round it; a cap bolted on,
+// pipes down to the base, and Prism on top (a little die).
 vec2 fEngine(vec3 o){
   vec2 r = vec2(sdRB(o - vec3(0., .04, 0.), vec3(.6, .04, .6), .03), 12.);
   vec3 b = vec3(abs(o.x) - .5, o.y - .09, abs(o.z) - .5);

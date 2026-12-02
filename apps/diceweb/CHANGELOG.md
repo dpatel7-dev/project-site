@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.3
+
+- **The desktop always comes up.** On DiceOS it now tells the computer it's up, and that it has drawn something, every 20 seconds. If it never does after starting (a black screen with only the pointer on it), DiceOS starts it again by itself, and after two tries it starts it without the graphics chip and says so in a note.
+- DiceOS's helper is called **Prism** now (it was diced): in This Dice, and everywhere it's mentioned.
+
 ## 2.9.2
 
 - **This Dice has everything inside it now, not gears.** Open it up and there are the things themselves: the computer at the bottom (a little circuit board), diced up the middle as a column, and round it Linux (an engine with cooling fins), the screen (with the desktop on it), DiceWeb's windows, Shield, Deuce in its two rings, DiceLink's laptop sending its signal and Dice Cloud, each wired to diced with light running along the cable. Open it further and they rise right up out of the box into a tower, and the lid lies back out of the way.
