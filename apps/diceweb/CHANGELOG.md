@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1
+
+- **This Dice opens like a cabinet now**, instead of its sides falling off: the lid lifts and two sides swing out on hinges, and inside is a machine, nine geared plates turning on a shaft (one for each part of this Dice, from the computer up), with brass gear trains, pillars and chips with lights on. The same die as on the DiceOS page, drawn sharper (as many dots as the screen has).
+
 ## 2.9.0
 
 - **Smooth.** Blurring what's behind every glass panel, again on every frame, was most of what a Raspberry Pi spent its time on (about 7 frames a second, and typing that lagged behind). Smooth keeps the glass's colour and its rim of light without the live blur, and the world behind moves gently and stands still while you type. It's on by itself on DiceOS on a Raspberry Pi, and on anything whose screen falls behind; Settings, Performance, Glass changes it. In our tests on a slowed-down computer: 30 frames a second became 60, and a key took 29 ms to show instead of 76.
