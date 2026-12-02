@@ -44,8 +44,8 @@
       pts: [[[0.5, 0.62, 0.2], 'Debian underneath'], [[0.2, 0.32, 0.06], 'Drivers, Wi-Fi, Bluetooth, sound'], [[0, 1.0, 0], 'Prism, its helper']] },
     { name: 'The desktop', line: 'DiceWeb', text: 'Windows that snap, four desktops, the dock, widgets and the Dice Bar. On a TV it\'s DiceTV, made for the sofa.',
       pts: [[[-0.42, 0.98, 0.16], 'Windows that snap'], [[0.62, 0.86, -0.13], 'Four desktops'], [[0.26, 0.19, 0.5], 'The dock and widgets']] },
-    { name: 'SereneTab', line: 'The browser', text: 'The web, with its tabs down the side. Big sites open straight in a tab, not in a slow second browser.',
-      pts: [[[-0.48, 0.84, 0.05], 'Tabs down the side'], [[0.62, 0.32, 0.04], 'Big sites in their own tab'], [[0.95, 0.95, 0.3], 'Signing in gets a window']] },
+    { name: 'Lens', line: 'The browser', text: 'A real browser, in Dice\'s colours. Every site works, signing in and videos too, and every new tab is Dice\'s start page. Hold Esc and you\'re back.',
+      pts: [[[-0.48, 0.84, 0.05], 'Every site works'], [[0.62, 0.32, 0.04], 'Dice\'s start page'], [[0.95, 0.95, 0.3], 'Hold Esc to come back']] },
     { name: 'Shield', line: 'Blocks what you don\'t want', text: 'No ads, pop-ups or trackers, in every website and every app. YouTube\'s too.',
       pts: [[[0, 0.62, 0.08], 'No ads, no pop-ups'], [[0.6, 0.55, 0.42], 'No trackers'], [[0, 0.86, 0], 'In every app']] },
     { name: 'Deuce', line: 'Your assistant', text: 'Ask anything, or tell it what to do. It listens and thinks on the computer itself.',
@@ -61,7 +61,7 @@
   const FCOL = COLS.map((c) => hex(c[0]));
   // and everything it does: the ring round it when it bursts
   const FEATURES = [
-    ['app', 'browser', 'SereneTab', 'The web, with its tabs down the side'], ['app', 'store', 'Store', 'Apps from Flathub, in one click'],
+    ['app', 'browser', 'Lens', 'A real browser, in Dice\'s colours'], ['app', 'store', 'Store', 'Apps from Flathub, in one click'],
     ['app', 'terminal', 'Terminal', 'A real one, and Dhruv\'s apps'], ['glyph', 'loop', 'Oops', 'Undo anything: a setting, a window, a file', '#ef5f74'],
     ['app', 'files', 'Files', 'Your files, the Trash, USB sticks'], ['glyph', 'search', 'Dice Bar', 'Ctrl + Space: apps, sums, timers', '#5a6cf0'],
     ['app', 'music', 'Music', 'Your songs, playing everywhere'], ['glyph', 'tv', 'DiceTV', 'Your world, full screen, for the sofa', '#7a4fd8'],
@@ -399,10 +399,10 @@
             ['11 ms', ['soc', 'hdmi0'], ['hdmi'], 'The graphics part draws it', { text: 'D' }],
             ['16 ms', ['hdmi0'], ['hdmi'], 'It\'s on the TV, one frame after you pressed it', { text: 'D' }]] },
           { key: 'web', name: 'Open a website', c: '#6fbf4a', steps: [
-            ['0 ms', ['kb', 'usb1', 'soc'], ['usb'], 'You type an address into SereneTab', { tv: 'desk', win: 'web0' }],
+            ['0 ms', ['kb', 'usb1', 'soc'], ['usb'], 'You type an address into Lens', { tv: 'desk', win: 'web0' }],
             ['20 ms', ['soc', 'wifi'], ['wifi'], 'The Wi-Fi asks the website for its page', {}],
             ['180 ms', ['wifi', 'soc', 'ram'], ['wifi', 'ram'], 'The page comes back, and Shield takes out the ads and trackers', {}],
-            ['260 ms', ['soc', 'ram'], ['ram'], 'Chromium lays it out, in a SereneTab tab', {}],
+            ['260 ms', ['soc', 'ram'], ['ram'], 'Chromium lays it out, in a Lens tab', {}],
             ['300 ms', ['soc', 'hdmi0'], ['hdmi'], 'And draws it', { win: 'web' }]] },
           { key: 'video', name: 'Play a video', c: '#b07de8', steps: [
             ['0 s', ['wifi', 'soc'], ['wifi'], 'The video streams in over Wi-Fi, a few seconds ahead', { tv: 'desk', win: '' }],
@@ -456,10 +456,10 @@
             ['4 ms', ['gpu'], ['pcie'], '10,752 cores draw it, lights, shadows and all', {}],
             ['7 ms', ['gpu', 'out'], [], 'It goes out to the screen, and the next one\'s already on its way', { tv: 'game' }]] },
           { key: 'web', name: 'Open a website', c: '#6fbf4a', steps: [
-            ['0 ms', ['io', 'cpu'], ['usb'], 'You type an address into SereneTab', { tv: 'desk', win: 'web0' }],
+            ['0 ms', ['io', 'cpu'], ['usb'], 'You type an address into Lens', { tv: 'desk', win: 'web0' }],
             ['15 ms', ['cpu', 'io'], ['net'], 'Ethernet asks the website for its page', {}],
             ['120 ms', ['io', 'cpu', 'ram'], ['net', 'ram'], 'The page comes back, and Shield takes out the ads and trackers', {}],
-            ['150 ms', ['cpu', 'ram'], ['ram'], 'Chromium lays it out, in a SereneTab tab', {}],
+            ['150 ms', ['cpu', 'ram'], ['ram'], 'Chromium lays it out, in a Lens tab', {}],
             ['170 ms', ['gpu', 'out'], ['pcie'], 'And the graphics card draws it', { win: 'web' }]] },
           { key: 'bell', name: 'Ring the doorbell', c: '#f2607a', steps: [
             ['0 s', [], [], 'The PC is off. Your laptop rings DiceLink\'s doorbell, from far away', { tv: 'off', win: '', on: 0 }],

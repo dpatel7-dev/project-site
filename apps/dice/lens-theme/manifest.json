@@ -1,0 +1,91 @@
+{
+  "manifest_version": 3,
+  "name": "Lens colours",
+  "version": "1.0.0",
+  "description": "Lens's colours, for DiceOS's browser windows.",
+  "theme": {
+    "images": {
+      "theme_frame": "frame.png",
+      "theme_frame_inactive": "frame.png"
+    },
+    "colors": {
+      "frame": [
+        234,
+        222,
+        242
+      ],
+      "frame_inactive": [
+        240,
+        236,
+        246
+      ],
+      "toolbar": [
+        251,
+        250,
+        253
+      ],
+      "tab_text": [
+        26,
+        30,
+        44
+      ],
+      "tab_background_text": [
+        68,
+        74,
+        98
+      ],
+      "tab_background_text_inactive": [
+        106,
+        110,
+        128
+      ],
+      "bookmark_text": [
+        40,
+        44,
+        58
+      ],
+      "toolbar_button_icon": [
+        62,
+        70,
+        104
+      ],
+      "toolbar_text": [
+        26,
+        30,
+        44
+      ],
+      "omnibox_background": [
+        255,
+        255,
+        255
+      ],
+      "omnibox_text": [
+        22,
+        26,
+        40
+      ],
+      "ntp_background": [
+        236,
+        238,
+        248
+      ],
+      "ntp_text": [
+        26,
+        30,
+        44
+      ],
+      "ntp_link": [
+        84,
+        92,
+        196
+      ]
+    },
+    "tints": {
+      "buttons": [
+        0.64,
+        0.4,
+        0.42
+      ]
+    }
+  }
+}

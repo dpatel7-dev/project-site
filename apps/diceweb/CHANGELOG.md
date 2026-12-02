@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.10.0
+
+- **SereneTab is now Lens, and on DiceOS it's a real browser.** SereneTab showed websites inside the desktop, which lots of sites refuse, so signing in, films and music were sent to a full-screen window with no way out but a key you had to know. On DiceOS, Lens is now Chromium itself, on top of Dice, in Dice's colours: every site works, signing in and videos too, and Dice's start page is in every new tab. To come back to Dice, close the last tab, press Back to Dice (on Lens's bar, or at the bottom of the start page), or hold Esc. Your tabs are there next time.
+- Links from Deuce, Dice Cloud and other apps open in Lens too. A question for Deuce opens as a search.
+- Lens's mark: a round glass lens with the spectrum around its rim.
+- On the website and in the emulator, Lens is still the browser inside the page, with its tabs down the side.
+- Fixed: pressing Esc on the start page showed Dice's home screen inside the tab.
+
 ## 2.9.4
 
 - **Check now never looks stuck.** On DiceOS, Settings, Power and updates shows what the updater is doing from the first second ("Looking for a newer DiceOS…"), and how long it's been going until it's finished.

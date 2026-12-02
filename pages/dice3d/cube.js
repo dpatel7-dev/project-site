@@ -1,6 +1,6 @@
 // The Dice die, solid, drawn by the graphics chip: glossy black, rounded, with white dots. Scrolling, one
 // piece of it at a time (a slice, a corner, a column) slides out, turns to face you, and the part of
-// DiceOS it holds rises out of it, in its own colours: Linux and Prism (an engine), the desktop, SereneTab,
+// DiceOS it holds rises out of it, in its own colours: Linux and Prism (an engine), the desktop, Lens,
 // Shield, Deuce, DiceLink, the Store and Dice Cloud. Then it sinks back, the piece slides home, and the
 // next one comes out. At the end it bursts into its 27 little cubes and snaps back together.
 //
@@ -112,7 +112,7 @@ vec2 fDesk(vec3 o){
   return r;
 }
 
-// SereneTab: a browser as a slab of glass on a stand, its tabs down the side, new tabs flying in
+// Lens: a browser as a slab of glass on a stand, its tabs along it, new tabs flying in
 vec2 fTab(vec3 o){
   vec2 r = vec2(sdRB(o - vec3(0., .02, 0.), vec3(.32, .02, .16), .02), 12.);
   r = U(r, vec2(sdRB(o - vec3(0., .1, 0.), vec3(.07, .09, .025), .02), 12.));
