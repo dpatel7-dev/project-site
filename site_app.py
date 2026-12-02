@@ -370,6 +370,7 @@ def check_answer(environ, start_response):
 # ---- Dice: the front door, DiceWeb's files, the installer, setup codes ----
 DICEWEB = os.path.join(HERE, 'apps', 'diceweb')
 DICE = os.path.join(HERE, 'apps', 'dice')
+DICE3D = os.path.join(HERE, 'pages', 'dice3d')   # the DiceOS page's 3D (the die, the Pi, the PC)
 STATIC_TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json',
                 '.png': 'image/png', '.svg': 'image/svg+xml', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8'}
 CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # no 0/O or 1/I to mix up
@@ -949,6 +950,8 @@ def dice_routes(environ, start_response, path, method):
         return [b'']
     if path.startswith('/diceweb/'):
         return _static(start_response, DICEWEB, path[len('/diceweb/'):])
+    if path.startswith('/dice/3d/'):
+        return _static(start_response, DICE3D, path[len('/dice/3d/'):])
     if path == '/dice/install.sh':
         text = _read('apps', 'dice', 'install.sh')
         if text is None:

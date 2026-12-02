@@ -149,51 +149,69 @@
   }
   @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
 
-  /* ---------- paper, always (day and night), like a sheet of drawing paper: the die, black and glossy,
-     sits on it, and opens into a machine (js below). Hairlines are 1px and black; nothing glows. ---------- */
+  /* ---------- paper, always (day and night), like a sheet of drawing paper. The die, black and glossy,
+     sits on it; one piece of it at a time comes out with a part of DiceOS on it, in that part's colours.
+     All the 3D is on one canvas (#gl), fixed behind the words: see /dice/3d/. ---------- */
   html { background: #f1f0ec; }
   body { color-scheme: light; --bg: #f1f0ec; --ink: #111113; --muted: #56565e; --faint: #8b8b93; --line: rgba(17, 17, 19, .14); --soft: #e8e6e0;
     --glass: rgba(241, 240, 236, .74); --rim: rgba(255, 255, 255, .9); --rim-2: rgba(255, 255, 255, .3); --shadow: 0 16px 34px -26px rgba(20, 20, 30, .4), 0 1px 2px rgba(20, 20, 30, .06);
     --term: #17171c; --term-ink: #ececf1; --term-dim: #8e8e9a; }
   :root[data-look] body[style*="--c:"], :root[data-look] body [style*="--c:"], :root body[style*="--c:"] { --c-ink: color-mix(in oklab, var(--c) 56%, #000); --c-soft: color-mix(in oklab, var(--c) 16%, #f1f0ec); }
   .dtop::before { background: rgba(241, 240, 236, .84); box-shadow: 0 1px 0 rgba(17, 17, 19, .1); }
-  #story { position: relative; height: 1000vh; color: #111113; }
-  .st-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+  /* the paper's grid, its dots and the big word: fixed, under the 3D, only while the story is on */
+  .st-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; --fc: #ff707a; }
+  .st-bg > * { position: absolute; }
+  .st-grid { inset: 0; background-image: linear-gradient(rgba(17, 17, 19, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(17, 17, 19, .045) 1px, transparent 1px); background-size: 48px 48px; background-position: 50% 50%; }
+  .st-dots { inset: 0; width: 100%; height: 100%; display: block; }
+  .st-word { left: 0; right: 0; top: 50%; transform: translateY(-54%); text-align: center; font: 700 clamp(6rem, 25vw, 26rem)/.8 var(--pixel); letter-spacing: -.03em; color: #e3e1da; white-space: nowrap; }
+  .st-glow { left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+  .st-glow::before { content: ""; position: absolute; left: -38vmin; top: -38vmin; width: 76vmin; height: 76vmin; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--fc) 30%, transparent), color-mix(in srgb, var(--fc) 8%, transparent) 60%, transparent); }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
+  #story { position: relative; z-index: 2; height: 1300vh; color: #111113; }
+  .st-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; --fc: #ff707a; --fc-ink: color-mix(in oklab, var(--fc) 62%, #000); }
   .st-pin.grabbing { cursor: grabbing; }
   .st-pin > * { position: absolute; }
-  .st-grid { inset: 0; background-image: linear-gradient(rgba(17, 17, 19, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(17, 17, 19, .045) 1px, transparent 1px); background-size: 48px 48px; background-position: 50% 50%; }
-  .st-dots, #die, .st-leads { inset: 0; width: 100%; height: 100%; display: block; }
-  .st-shadow { left: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; transform-origin: 0 0;
-    background: radial-gradient(closest-side, rgba(17, 17, 22, .34), rgba(17, 17, 22, .14) 55%, rgba(17, 17, 22, 0)); }
-  .st-word { left: 0; right: 0; top: 50%; transform: translateY(-54%); text-align: center; font: 700 clamp(6rem, 25vw, 26rem)/.8 var(--pixel); letter-spacing: -.03em; color: #e3e1da; white-space: nowrap; pointer-events: none; }
+  .st-pixdie { left: 50%; top: 50%; width: 30vmin; height: 30vmin; transform: translate(-50%, -50%); image-rendering: pixelated; }
+  .st-leads { inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; overflow: visible; transition: opacity .2s; }
+  .st-leads path { fill: none; stroke: #111113; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .st-leads path.halo { stroke: #f1f0ec; stroke-width: 4; stroke-linecap: round; }
+  .st-leads circle { fill: #f1f0ec; stroke: #111113; stroke-width: 1; }
   .st-copy { left: clamp(20px, 6vw, 96px); bottom: clamp(96px, 14vh, 150px); max-width: min(30em, 84vw); pointer-events: none; opacity: 0; }
   .st-copy h1, .st-copy h2 { font: 700 clamp(2.4rem, 5.4vw, 4.6rem)/.95 var(--pixel); margin: 0 0 14px; letter-spacing: -.02em; color: #111113; }
   .st-copy p { margin: 0; font-size: clamp(1.05rem, 1.5vw, 1.25rem); line-height: 1.45; color: #56565e; }
   .st-copy p b { color: #111113; font-weight: 700; }
   .st-copy .go { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; pointer-events: auto; }
-  .st-copy .btn.main, .work .btn.main { background: #111113; color: #fff; }
-  .st-copy .btn.main:hover, .work .btn.main:hover { background: #2c2c33; }
+  .st-copy .btn.main, .work .btn.main, .tryit .btn.main { background: #111113; color: #fff; }
+  .st-copy .btn.main:hover, .work .btn.main:hover, .tryit .btn.main:hover { background: #2c2c33; }
   .st-copy .btn.soft { background: #fff; color: #111113; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .16); }
-  .st-end { left: 50%; bottom: clamp(70px, 10vh, 120px); transform: translateX(-50%); text-align: center; }
+  .st-end { left: 50%; bottom: auto; top: clamp(90px, 13vh, 140px); text-align: center; max-width: min(34em, 90vw); }
   .st-end .go { justify-content: center; }
-  #c-ring, #c-open { bottom: auto; top: clamp(86px, 13vh, 130px); }
-  #c-open { max-width: min(23em, 84vw); }
-  /* the plate being named: a card in the corner, like the key on a drawing */
-  #c-layer { max-width: min(24em, 36vw); padding: 18px 20px 20px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .14), 0 18px 30px -24px rgba(17, 17, 22, .45); }
-  #c-layer h2 { color: var(--lc, #111113); font-size: clamp(1.7rem, 3vw, 2.6rem); margin-bottom: 8px; }
-  #c-layer p { font-size: 1rem; }
+  #c-ring, #c-intro { bottom: auto; top: clamp(86px, 13vh, 130px); }
+  #c-intro { max-width: min(22em, 84vw); }
+  /* the piece that's out: what it is, in its colour */
+  #c-feat { top: 50%; bottom: auto; max-width: min(21em, 27vw); }
+  #c-feat h2 { font-size: clamp(2.2rem, 4.4vw, 3.9rem); }
+  #c-feat .no { display: block; margin: 0 0 14px; font: 700 .86rem/1 var(--read); color: var(--fc-ink); }
+  #c-feat .no::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; background: var(--fc); }
+  #c-feat h2 { color: var(--fc-ink); margin-bottom: 6px; }
+  #c-feat .line { display: block; font: 700 1.05rem/1.2 var(--read); color: #111113; margin-bottom: 12px; }
+  #c-feat .chips { display: none; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  #c-feat .chips span { font: 700 .78rem/1 var(--read); padding: 6px 9px; border-radius: 7px; background: color-mix(in srgb, var(--fc) 14%, #fff); color: var(--fc-ink); }
   .st-hint { left: 50%; top: clamp(76px, 12vh, 120px); transform: translateX(-50%); font: 700 .88rem/1 var(--read); color: #56565e; padding: 9px 14px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .14); opacity: 0; pointer-events: none; white-space: nowrap; }
-  /* the machine's parts, named in the margin, like a drawing */
-  .st-leads { pointer-events: none; overflow: visible; }
-  .st-leads path { fill: none; stroke: #111113; stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .st-leads path.halo { stroke: #f1f0ec; stroke-width: 4; stroke-linecap: round; }
-  .st-leads circle { fill: #f1f0ec; stroke: #111113; stroke-width: 1; }
+  /* the names on the thing that's out, like the key on a drawing */
   .st-labs { inset: 0; pointer-events: none; }
-  .st-lab { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 700 .9rem/1 var(--read); color: #5d5d66; opacity: 0; will-change: transform;
-    background: #fff; padding: 6px 9px 6px 7px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .16); }
-  .st-lab i { width: 10px; height: 10px; border-radius: 2px; background: var(--pc); box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .25); }
-  .st-lab.now { color: #fff; background: #111113; box-shadow: none; font-size: 1.05rem; }
-  /* and everything it does: a ring of cards round the open die, turning as you scroll */
+  .st-lab { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 700 .92rem/1 var(--read); color: #111113; opacity: 0; will-change: transform;
+    background: #fff; padding: 7px 10px 7px 8px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .16); }
+  .st-lab i { width: 10px; height: 10px; border-radius: 3px; background: var(--pc); }
+  /* the rail: one stop for each piece */
+  .st-rail { right: clamp(10px, 2vw, 26px); top: 50%; transform: translateY(-50%); display: grid; gap: 4px; pointer-events: auto; opacity: 0; }
+  .st-rail button { display: flex; align-items: center; justify-content: flex-end; gap: 9px; border: 0; background: none; padding: 5px 2px; font: 700 .8rem/1 var(--read); color: #6a6a72; cursor: pointer; }
+  .st-rail button i { width: 9px; height: 9px; border-radius: 3px; background: #cfccc4; transition: background .25s, transform .25s; }
+  .st-rail button span { opacity: 0; transition: opacity .2s; }
+  .st-rail button[aria-current=true] { color: #111113; }
+  .st-rail button[aria-current=true] i { background: var(--fc); transform: scale(1.4); }
+  .st-rail button[aria-current=true] span, .st-rail:hover span, .st-rail button:focus-visible span { opacity: 1; }
+  /* and everything it does: a ring of cards round it as it bursts */
   .st-ring { inset: 0; perspective: 1700px; pointer-events: none; }
   .st-ring-in { position: absolute; left: 50%; top: 60%; width: 0; height: 0; transform-style: preserve-3d; }
   .fcard { position: absolute; left: -76px; top: -88px; width: 152px; height: 176px; padding: 15px 14px; border-radius: 16px; display: grid; align-content: start; gap: 8px; backface-visibility: hidden;
@@ -216,28 +234,39 @@
   .plain small { font-size: 13px; }
   body.plain-on .dtop, body.plain-on .dk { opacity: 0; pointer-events: none; }
   .dtop, .dk { transition: opacity .3s; }
-  .st-fallback #die { image-rendering: pixelated; }
 
-  /* ---------- watch it work: a Raspberry Pi, and what happens on it when you use DiceOS ---------- */
+  /* ---------- watch it work: a Raspberry Pi or a gaming PC, and what happens in it when you use DiceOS ---------- */
   .work { padding: clamp(70px, 10vh, 120px) 24px 60px; }
   .work-head { max-width: 1240px; margin: 0 auto 8px; }
-  .work-head p { color: var(--muted); font-size: 1.1rem; margin: 0; max-width: 40em; }
-  .scen { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 0; }
+  .work-head p { color: var(--muted); font-size: 1.1rem; margin: 0; max-width: 42em; }
+  .work-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 20px 0 0; }
+  .seg { display: inline-flex; padding: 4px; gap: 2px; border-radius: 12px; background: #e4e2db; box-shadow: inset 0 1px 2px rgba(17, 17, 19, .08); }
+  .seg button { border: 0; background: none; padding: 9px 14px; border-radius: 9px; font: 700 .92rem/1 var(--read); color: #56565e; cursor: pointer; }
+  .seg button[aria-pressed=true] { background: #fff; color: #111113; box-shadow: 0 1px 2px rgba(17, 17, 19, .16), inset 0 0 0 1px rgba(17, 17, 19, .06); }
+  .scen { display: flex; flex-wrap: wrap; gap: 6px; }
   .scen button { font: 700 .92rem/1 var(--read); padding: 10px 14px; border-radius: 10px; border: 0; background: #fff; color: #111113; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .14); }
   .scen button:hover { box-shadow: inset 0 0 0 1px #111113; }
   .scen button[aria-pressed=true] { background: #111113; color: #fff; box-shadow: none; }
   .work-in { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, .85fr); gap: 20px; align-items: center; }
-  .bstage { position: relative; height: clamp(360px, 38vw, 540px); }
-  .bstage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
-  .bstage.grabbing canvas { cursor: grabbing; }
-  .bstage.nogl canvas { display: none; }
-  #pilines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-  #pilines path { fill: none; stroke: #111113; stroke-width: 1; transition: opacity .2s; }
-  #pitags { position: absolute; inset: 0; pointer-events: none; }
+  .bstage { position: relative; z-index: 2; height: clamp(380px, 40vw, 580px); cursor: grab; touch-action: pan-y; }
+  .bstage.grabbing { cursor: grabbing; }
+  .bstage.nogl::after { content: "The 3D needs WebGL, which this browser has turned off."; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-weight: 700; }
+  #rlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #rlines path { fill: none; stroke: #111113; stroke-width: 1; transition: opacity .2s; }
+  #rtags { position: absolute; inset: 0; pointer-events: none; }
   .ptag { position: absolute; left: 0; top: 0; padding: 6px 9px; border-radius: 7px; background: #111113; color: #fff; font: 700 .82rem/1 var(--read); white-space: nowrap; opacity: 0; transition: opacity .2s; }
   .ptag.on { opacity: 1; }
   .ptag::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; background: var(--pc, #fff); vertical-align: 0; }
-  .pihint { position: absolute; left: 0; bottom: 4px; margin: 0; font: 700 .82rem/1 var(--read); color: var(--faint); }
+  .pihint { position: absolute; left: 0; bottom: 4px; margin: 0; font: 700 .82rem/1 var(--read); color: var(--faint); pointer-events: none; }
+  .pcctl { max-width: 1240px; margin: 12px auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .pcctl[hidden] { display: none; }
+  .pcctl .lbl { font: 700 .86rem/1 var(--read); color: var(--muted); }
+  .swatches { display: inline-flex; gap: 6px; }
+  .swatches[hidden] { display: none; }
+  .swatches button { width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+  .swatches button[aria-pressed=true] { box-shadow: 0 0 0 2px #f1f0ec, 0 0 0 4px #111113; }
+  .apart { font: 700 .92rem/1 var(--read); padding: 10px 14px; border-radius: 10px; border: 0; background: #111113; color: #fff; cursor: pointer; }
+  .apart[aria-pressed=true] { background: #fff; color: #111113; box-shadow: inset 0 0 0 1px #111113; }
   .side { display: grid; gap: 12px; }
   .tv { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; background: #0d0d10; padding: 9px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 22px 36px -26px rgba(0, 0, 0, .55); }
   .tv-s { position: relative; height: 100%; border-radius: 5px; overflow: hidden; background: #000; }
@@ -262,6 +291,14 @@
   .sc-video .frame { position: absolute; inset: 0; background: linear-gradient(120deg, #ff707a, #f5c431, #2bc4b2, #3a9be8); background-size: 300% 300%; animation: film 6s linear infinite; }
   .sc-video .bar { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .35); }
   .sc-video .bar i { display: block; height: 100%; width: 0; background: #fff; animation: fill 12s linear infinite; }
+  /* a game: dusk, hills, a road rushing at you */
+  .sc-game { background: linear-gradient(180deg, #241a4f 0%, #7b3a8c 38%, #f07a5a 58%, #ffc66e 62%); }
+  .sc-game .sun { position: absolute; left: 50%; top: 30%; width: 26%; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: linear-gradient(180deg, #ffe27a, #ff8a5c); -webkit-mask: repeating-linear-gradient(180deg, #000 0 10%, transparent 10% 13%); mask: repeating-linear-gradient(180deg, #000 0 10%, transparent 10% 13%); }
+  .sc-game .hills { position: absolute; left: 0; right: 0; top: 50%; height: 14%; background: #3b1f5e; clip-path: polygon(0 100%, 0 55%, 12% 20%, 24% 60%, 38% 10%, 52% 55%, 66% 25%, 80% 60%, 92% 15%, 100% 45%, 100% 100%); }
+  .sc-game .road { position: absolute; left: 0; right: 0; bottom: 0; top: 62%; background: #1a1230; overflow: hidden; perspective: 140px; }
+  .sc-game .road i { position: absolute; left: 50%; top: -60%; width: 40%; height: 260%; transform: translateX(-50%) rotateX(62deg); transform-origin: 50% 0; background: repeating-linear-gradient(180deg, #ff5ac8 0 3px, transparent 3px 22px), linear-gradient(90deg, transparent 49%, #ffd36b 49% 51%, transparent 51%); background-size: 100% 22px, 100% 100%; animation: road .5s linear infinite; }
+  .sc-game .car { position: absolute; left: 50%; bottom: 8%; width: 14%; height: 9%; transform: translateX(-50%); border-radius: 4px 4px 2px 2px; background: linear-gradient(180deg, #2bd3b4, #10806d); box-shadow: 0 3px 0 #0a0a10; }
+  @keyframes road { to { background-position: 0 22px, 0 0; } }
   @keyframes film { to { background-position: 300% 0; } }
   @keyframes fill { to { width: 100%; } }
   @keyframes blink { 50% { opacity: 0; } }
@@ -270,43 +307,76 @@
   .log time { color: #85858f; }
   .log b { color: var(--pc, #fff); font-weight: 700; }
   @keyframes logIn { from { opacity: 0; transform: translateY(6px); } }
+  /* the spec sheet: one strip, its numbers in the part's colour */
+  .specs { max-width: 1240px; margin: 26px auto 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .12); overflow: hidden; }
+  .spec { padding: 20px 20px 22px; display: grid; align-content: start; gap: 6px; border-left: 1px solid rgba(17, 17, 19, .1); }
+  .spec:first-child { border-left: 0; }
+  .spec b { font: 700 clamp(2rem, 3.4vw, 3rem)/1 var(--pixel); color: color-mix(in oklab, var(--sc) 78%, #000); letter-spacing: -.02em; }
+  .spec b small { font: 700 .9rem/1 var(--read); color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .spec .what { font-weight: 700; margin-top: 6px; }
+  .spec .more { color: var(--muted); font-size: .9rem; line-height: 1.4; }
+  /* ---------- feel the speed ---------- */
+  .speed .race { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0 14px; }
+  .lane { border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .12); padding: 16px; display: grid; gap: 10px; }
+  .lane-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .lane-h b { font: 700 1.3rem/1 var(--pixel); }
+  .lane-h span { color: var(--muted); font-size: .9rem; }
+  .lane canvas { width: 100%; height: 150px; display: block; border-radius: 10px; background: #f6f5f1; }
+  .lane .echo { min-height: 2.2em; padding: 8px 10px; border-radius: 9px; background: #111113; color: #ececf1; font: 1rem/1.4 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .lane.on .lane-h b { color: #10806d; }
+  #speedin { width: 100%; font: 1.05rem/1.2 var(--read); padding: 14px 16px; border-radius: 12px; border: 0; background: #fff; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .2); }
+  #speedin:focus-visible { outline: 2px solid #111113; outline-offset: 2px; }
+  /* ---------- try it right here ---------- */
+  .tryit .mon { margin: 22px auto 0; max-width: 1080px; padding: 12px; border-radius: 20px; background: #16161a; box-shadow: 0 30px 60px -36px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  .tryit .mon-s { position: relative; aspect-ratio: 16 / 10; border-radius: 9px; overflow: hidden; background: linear-gradient(180deg, #7fb2ff, #b9d6ff 55%, #8ccf7e 56%, #5fae5c); display: grid; place-items: center; }
+  .tryit iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+  .tryit .mon-s .btn { position: relative; font-size: 1.05rem; padding: 14px 20px; }
+  .tryit .mon-s .btn[hidden], .tryit iframe[hidden] { display: none; }
+  .tryit .note { text-align: center; color: var(--muted); margin: 12px 0 0; }
   @media (max-width: 900px) {
     .work-in { grid-template-columns: 1fr; }
     .bstage { height: 72vw; min-height: 300px; }
+    .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .spec:nth-child(3) { border-left: 0; }
+    .spec:nth-child(n+3) { border-top: 1px solid rgba(17, 17, 19, .1); }
   }
   @media (max-width: 760px) {
     .st-copy { bottom: 110px; }
-    #c-layer { max-width: calc(100vw - 40px); bottom: 96px; padding: 14px 16px; }
-    #c-layer h2 { font-size: 1.6rem; }
-    .st-lab span { display: none; }
-    .st-lab { padding: 6px; }
+    #c-feat { top: auto; bottom: 20px; left: 16px; right: 16px; max-width: none; padding: 16px 18px; border-radius: 16px; background: rgba(255, 255, 255, .92); box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .1), 0 16px 30px -22px rgba(17, 17, 22, .45); }
+    #c-feat h2 { font-size: 2rem; }
+    #c-feat p { font-size: .98rem; }
+    #c-feat .chips { display: flex; }
+    .st-rail { display: none; }
+    .speed .race { grid-template-columns: 1fr; }
   }
-  @media (prefers-reduced-motion: reduce) { .sc-video .frame, .sc-video .bar i, .sc-desk .box::after { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .sc-video .frame, .sc-video .bar i, .sc-desk .box::after, .sc-game .road i { animation: none; } }
 </style>
 </head>
 <body style="--c:#ff707a" class="plain-on">
 <header class="dtop">
   <a class="brand" href="/" aria-label="Back to the start"><canvas id="logo" width="32" height="32" aria-hidden="true"></canvas>DiceOS</a>
-  <nav aria-label="On this page"><a href="#make" class="keep">Make it yours</a><a href="#work">Watch it work</a><a href="#card">Put it on your computer</a><a href="#family">The Dice family</a><a href="/diceweb/">Try it in your browser</a><a href="/apps">The Terminal apps</a></nav>
+  <nav aria-label="On this page"><a href="#make" class="keep">Make it yours</a><a href="#work">Watch it work</a><a href="#card">Put it on your computer</a><a href="#family">The Dice family</a><a href="#tryit">Try it here</a><a href="/apps">The Terminal apps</a></nav>
 </header>
 
+<div class="st-bg" id="stbg" aria-hidden="true">
+  <div class="st-grid"></div>
+  <canvas class="st-dots" id="dots"></canvas>
+  <div class="st-word" id="stword">DiceOS</div>
+  <div class="st-glow" id="stglow"></div>
+</div>
 <div id="story">
   <div class="st-pin" id="pin">
-    <div class="st-grid" aria-hidden="true"></div>
-    <canvas class="st-dots" id="dots" aria-hidden="true"></canvas>
-    <div class="st-word" aria-hidden="true">DiceOS</div>
-    <div class="st-shadow" id="shadow" aria-hidden="true"></div>
-    <canvas id="die" role="img" aria-label="The Dice die: black, with white dots. Drag it to turn it."></canvas>
+    <canvas id="gl" role="img" aria-label="The Dice die: black, with white dots. Drag it to turn it. As you scroll, one piece of it at a time comes out with a part of DiceOS on it."></canvas>
     <svg class="st-leads" id="leads" aria-hidden="true"></svg>
     <div class="st-labs" id="labs" aria-hidden="true"></div>
     <div class="st-ring" aria-hidden="true"><div class="st-ring-in" id="ring"></div></div>
     <div class="st-hint" id="hint">Drag the die to turn it</div>
-    <div class="st-copy" id="c-hero"><h1>DiceOS</h1><p>An operating system for your <b>Raspberry Pi</b> or <b>PC</b>, made of pixel worlds. Keep scrolling to open it up.</p></div>
-    <div class="st-copy" id="c-open"><h2>Open it up.</h2><p>Inside is everything DiceOS is made of: the computer, Linux, the screen, the desktop, Shield, Deuce, DiceLink and Dice Cloud, all wired to diced, its helper, up the middle.</p></div>
-    <div class="st-copy" id="c-layer"><h2 id="c-layer-n"></h2><p id="c-layer-p"></p></div>
+    <nav class="st-rail" id="rail" aria-label="The parts of DiceOS"></nav>
+    <div class="st-copy" id="c-hero"><h1>DiceOS</h1><p>An operating system for your <b>Raspberry Pi</b> or <b>PC</b>, made of pixel worlds. Keep scrolling: it comes apart.</p></div>
+    <div class="st-copy" id="c-intro"><h2>It's all in here.</h2><p>Every part of DiceOS is a piece of the die. Keep scrolling, and they come out one at a time.</p></div>
+    <div class="st-copy" id="c-feat"><span class="no" id="c-feat-no"></span><h2 id="c-feat-n"></h2><span class="line" id="c-feat-l"></span><p id="c-feat-p"></p><div class="chips" id="c-feat-c"></div></div>
     <div class="st-copy" id="c-ring"><h2>And everything it does.</h2><p id="c-ring-n">All of it already inside, the first time you switch it on.</p></div>
-    <div class="st-copy st-end" id="c-end"><h2>Yours from the first start.</h2><p>Pick your world, your Wi-Fi and your apps on this page, put DiceOS on a card, a drive or a USB stick, and switch it on.</p>
-      <div class="go"><a class="btn main" href="#make">Make it yours</a><a class="btn soft" href="#work">Watch it work</a></div></div>
+    <div class="st-copy st-end" id="c-end"><h2>Now, a real computer.</h2><p>Keep scrolling, and watch it go in.</p></div>
     <div class="plain" id="plain">
       <div class="pl-h">DiceOS</div>
       <p>An operating system for the Raspberry Pi and PCs.</p>
@@ -321,21 +391,49 @@
 <section class="work" id="work" aria-labelledby="work-h">
   <div class="work-head">
     <h2 id="work-h" class="h2">Watch it work.</h2>
-    <p>A Raspberry Pi running DiceOS, and what happens inside it when you use it. Pick something to do, or watch it go through them.</p>
-    <div class="scen" id="scen" role="group" aria-label="Something to do"></div>
+    <p id="work-p">A Raspberry Pi running DiceOS, and what happens inside it when you use it. Pick something to do, or watch it go through them.</p>
+    <div class="work-row">
+      <div class="seg" id="devs" role="group" aria-label="Which computer"><button type="button" data-d="pi" aria-pressed="true">Raspberry Pi 4</button><button type="button" data-d="pc" aria-pressed="false">Gaming PC</button></div>
+      <div class="scen" id="scen" role="group" aria-label="Something to do"></div>
+    </div>
   </div>
   <div class="work-in">
-    <div class="bstage" id="bstage"><canvas id="pi" role="img" aria-label="A Raspberry Pi 4, in 3D: drag it to turn it round."></canvas><svg id="pilines" aria-hidden="true"></svg><div id="pitags" aria-hidden="true"></div><p class="pihint">Drag it to turn it round</p></div>
+    <div class="bstage" id="bstage" role="img" aria-label="A Raspberry Pi 4, in 3D: drag it to turn it round."><svg id="rlines" aria-hidden="true"></svg><div id="rtags" aria-hidden="true"></div><p class="pihint">Drag it to turn it round</p></div>
     <div class="side">
-      <div class="tv" role="img" aria-label="The TV the Raspberry Pi is plugged into"><div class="tv-s" id="tvs">
+      <div class="tv" role="img" aria-label="The screen the computer is plugged into"><div class="tv-s" id="tvs">
         <div data-s="off" class="on"></div>
         <div data-s="boot" class="sc-boot"><canvas id="tvdie" width="16" height="16"></canvas><span>Starting DiceOS</span></div>
         <div data-s="desk" class="sc-desk" id="desk"><div class="bar"></div><div class="win" id="win"></div><div class="toast" id="toast"></div><div class="dock" id="tvdock"></div></div>
         <div data-s="video" class="sc-video"><div class="frame"></div><div class="bar"><i></i></div></div>
+        <div data-s="game" class="sc-game"><div class="sun"></div><div class="hills"></div><div class="road"><i></i></div><div class="car"></div></div>
       </div></div>
       <ol class="log" id="log" aria-live="polite"></ol>
     </div>
   </div>
+  <div class="pcctl" id="pcctl" hidden>
+    <span class="lbl">Lights</span>
+    <div class="seg" id="lights" role="group" aria-label="The PC's lights"><button type="button" data-m="0" aria-pressed="true">Rainbow</button><button type="button" data-m="1" aria-pressed="false">Wave</button><button type="button" data-m="2" aria-pressed="false">One colour</button><button type="button" data-m="3" aria-pressed="false">Off</button></div>
+    <div class="swatches" id="swatches" hidden><button type="button" style="--c:#ff3b5c" data-c="#ff3b5c" aria-label="Red" aria-pressed="false"></button><button type="button" style="--c:#ff9f1c" data-c="#ff9f1c" aria-label="Orange" aria-pressed="false"></button><button type="button" style="--c:#2bd96b" data-c="#2bd96b" aria-label="Green" aria-pressed="false"></button><button type="button" style="--c:#19c8ff" data-c="#19c8ff" aria-label="Blue" aria-pressed="true"></button><button type="button" style="--c:#9b5cff" data-c="#9b5cff" aria-label="Purple" aria-pressed="false"></button><button type="button" style="--c:#ffffff" data-c="#ffffff" aria-label="White" aria-pressed="false"></button></div>
+    <button type="button" class="apart" id="apart" aria-pressed="false">Take it apart</button>
+  </div>
+  <div class="specs" id="specs" aria-label="What's in it"></div>
+</section>
+
+<section class="wrap speed" id="speed" aria-labelledby="speed-h">
+  <h2 id="speed-h">Feel the speed.</h2>
+  <p>Smooth keeps the glass's colour and its rim of light, without the live blur behind every panel. In our tests on a slowed-down computer, the desktop went from 30 frames a second to 60, and a key went from 76 ms to 29 ms to show. Type below and watch both.</p>
+  <div class="race">
+    <div class="lane" data-fps="30" data-ms="76"><div class="lane-h"><b>Before</b><span>30 frames a second, 76 ms for a key</span></div><canvas aria-hidden="true"></canvas><div class="echo" aria-hidden="true"></div></div>
+    <div class="lane on" data-fps="60" data-ms="29"><div class="lane-h"><b>With Smooth</b><span>60 frames a second, 29 ms for a key</span></div><canvas aria-hidden="true"></canvas><div class="echo" aria-hidden="true"></div></div>
+  </div>
+  <input type="text" id="speedin" placeholder="Type here" aria-label="Type here to see both" autocomplete="off" spellcheck="false">
+</section>
+
+<section class="wrap tryit" id="tryit" aria-labelledby="try-h">
+  <h2 id="try-h">Try it right here.</h2>
+  <p>The real DiceWeb, the desktop DiceOS shows, running in this page. Open apps, snap windows, change your world.</p>
+  <div class="mon"><div class="mon-s"><iframe id="tryframe" title="DiceWeb, running in this page" hidden></iframe><button type="button" class="btn main" id="trygo">Start DiceWeb</button></div></div>
+  <p class="note" id="trynote">It starts when you click. Or <a href="/diceweb/">open it full screen</a>.</p>
 </section>
 
 <section class="wrap make" id="make">
@@ -1055,790 +1153,9 @@
   setInterval(() => { $('#pv-time').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M/i, ''); }, 30000);
 })();
 </script>
-<script src="/diceweb/js/diegl.js"></script>
-<script>
-// The story at the top: a plain old web page that slides away, then the die on paper (turn it with the
-// pointer). Scrolling opens it like a cabinet, the lid up and two sides out on hinges, into a sector you
-// can see into: everything DiceOS is made of, as the things themselves, wired to diced up the middle. They
-// rise into a tower and are named in the margin, one at a time; then everything DiceOS does circles round
-// it, and it closes.
-(function () {
-  'use strict';
-  const G = window.DiceGfx, $ = (id) => document.getElementById(id);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const story = $('story'), pin = $('pin'), plain = $('plain'), canvas = $('die'), dotsEl = $('dots');
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const seg = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
-  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const outE = (t) => 1 - Math.pow(1 - t, 3);
-  const lerp = (a, b, t) => a + (b - a) * t;
-
-  // ---- the plain old page ----
-  $('pl-date').textContent = new Date().toLocaleDateString('en-US');
-  $('pl-form').addEventListener('submit', (e) => { e.preventDefault(); scrollTo({ top: story.offsetTop + innerHeight * 1.2, behavior: still ? 'auto' : 'smooth' }); });
-
-  // ---- what DiceOS is made of, from the computer up: each one a thing inside the die ----
-  const LAYERS = [
-    ['Your computer', '#f06b1f', 'A Raspberry Pi 5 or 4, or a 64-bit PC. It starts from a microSD card, an NVMe drive or a USB stick.'],
-    ['Linux', '#e5544a', 'Debian underneath (Raspberry Pi OS on a Pi): the drivers, Wi-Fi, Bluetooth and sound.'],
-    ['diced', '#f5bd24', 'DiceOS\'s helper. It does the real things: Wi-Fi, sound, files, power, updates, and apps from Flathub.'],
-    ['The screen', '#6fbf4a', 'Drawn by the graphics chip, so it moves smoothly. On a 4K TV a Pi draws at 1080p, and the TV makes it big.'],
-    ['DiceWeb', '#1fb5a5', 'The desktop and DiceTV: windows that snap, four desktops, the dock, widgets and the Dice Bar.'],
-    ['Shield', '#2f8fe0', 'No ads, pop-ups or trackers, in every website and every app. YouTube\'s too.'],
-    ['Deuce', '#4b6fe6', 'Ask anything, or tell it what to do. It listens and thinks on the computer itself.'],
-    ['DiceLink', '#b07de8', 'Your Dice PC on your laptop, from anywhere. Ring its doorbell and it wakes up.'],
-    ['Dice Cloud', '#f2607a', 'Notes, Axiom and more, the same on every computer, locked with your own code.'],
-  ];
-  // ---- and everything it does ----
-  const FEATURES = [
-    ['app', 'browser', 'SereneTab', 'The web, with its tabs down the side'], ['app', 'store', 'Store', 'Apps from Flathub, in one click'],
-    ['app', 'terminal', 'Terminal', 'A real one, and Dhruv\'s apps'], ['glyph', 'loop', 'Oops', 'Undo anything: a setting, a window, a file', '#ef5f74'],
-    ['app', 'files', 'Files', 'Your files, the Trash, USB sticks'], ['glyph', 'search', 'Dice Bar', 'Ctrl + Space: apps, sums, timers', '#5a6cf0'],
-    ['app', 'music', 'Music', 'Your songs, playing everywhere'], ['glyph', 'tv', 'DiceTV', 'Your world, full screen, for the sofa', '#7a4fd8'],
-    ['app', 'notes', 'Notes', 'Notes that follow you round'], ['glyph', 'desktop', 'Four desktops', 'Room for everything you\'re doing', '#2f9e6e'],
-    ['app', 'calendar', 'Axiom', 'Classes, homework, what\'s due'], ['glyph', 'bell', 'Lookouts', 'Keeps watch, and tells you when', '#e9a23b'],
-    ['app', 'weather', 'Weather', 'Today, the hours, the week'], ['glyph', 'home', 'Dice Home', 'A clock and your lights, on the wall', '#2f9e6e'],
-    ['app', 'channels', 'Live TV', 'Antenna channels, and the news live'], ['glyph', 'pad', 'Controllers', 'Xbox, PlayStation and Switch pads', '#3f6fd6'],
-    ['app', 'gaming', 'Dice Gaming', 'Games from your own PC, streamed'], ['glyph', 'spark', 'Traced mode', 'Your world, painted by hand', '#c99a10'],
-    ['app', 'photos', 'Photos', 'Your pictures, in albums'], ['glyph', 'warm', 'Night light', 'Warmer colours in the evening', '#ef6a1f'],
-    ['app', 'sketch', 'Sketch', 'Draw, pixel by pixel'], ['glyph', 'chart', 'Smooth', 'Full speed, even on a Raspberry Pi', '#3a9d68'],
-    ['app', 'code', 'Code', 'Write your own apps for Dice'], ['glyph', 'link', 'Dice Drop', 'Send a link to the TV', '#4f7fe0'],
-    ['app', 'inputs', 'Inputs', 'Switch the TV to your PlayStation'], ['glyph', 'friends', 'gossip', 'Chat with friends, in the Terminal', '#d45d9a'],
-    ['app', 'clock', 'Clock', 'Alarms, timers, the world\'s time'], ['glyph', 'keys', 'Shortcuts', 'A key for everything you do', '#66789c'],
-    ['app', 'calculator', 'Calculator', 'Sums, units and money'], ['app', 'settings', 'Settings', 'Everything, in plain words'],
-  ];
-  const ring = $('ring'), labsEl = $('labs'), leads = $('leads');
-  const glyphImg = (name, scale) => { const i = G.icon(name, '#ffffff', null, scale); const img = new Image(); img.src = i.url; img.alt = ''; return img; };
-  // the names in the margin, with a line to the plate they name
-  const NS = 'http://www.w3.org/2000/svg';
-  const labs = LAYERS.map(([name, c], i) => {
-    const el = document.createElement('div');
-    el.className = 'st-lab';
-    el.style.setProperty('--pc', c);
-    el.innerHTML = '<i></i><span></span>';
-    el.querySelector('span').textContent = name;
-    labsEl.appendChild(el);
-    const halo = document.createElementNS(NS, 'path'), line = document.createElementNS(NS, 'path'), dot = document.createElementNS(NS, 'circle');
-    halo.setAttribute('class', 'halo');
-    dot.setAttribute('r', '3.5');
-    leads.append(halo, line, dot);
-    return { el, halo, line, dot, i };
-  });
-  const cards = FEATURES.map(([kind, id, name, line, c], i) => {
-    const el = document.createElement('div');
-    el.className = 'fcard';
-    if (kind === 'app') el.appendChild(G.appIconEl(id, 48));
-    else { const t = document.createElement('div'); t.className = 'gtile'; t.style.background = 'linear-gradient(180deg, color-mix(in srgb, ' + c + ' 84%, #fff), ' + c + ')'; t.appendChild(glyphImg(id, 3)); el.appendChild(t); }
-    const b = document.createElement('b'); b.textContent = name;
-    const sp = document.createElement('span'); sp.textContent = line;
-    el.append(b, sp);
-    ring.appendChild(el);
-    return { el, i };
-  });
-  $('c-ring-n').textContent = FEATURES.length + ' things, all of them in the box the first time you switch it on.';
-
-  // ---- the die ----
-  let die = window.DiceGL ? DiceGL.create(canvas, { still, maxDpr: 2, paper: true }) : null;
-  if (!die) {
-    // no WebGL: the pixel-art die, still (the rest of the story works the same)
-    pin.classList.add('st-fallback');
-    const g = canvas.getContext('2d');
-    die = { open: 0, expand: 0, zoom: 1, shift: [0, 0], extra: [0, 0, 0, 1], spin: [0, 0], q: [0, 0, 0, 1], set(o) { Object.assign(die, o); }, drag() {}, release() {},
-      plate: () => ({ y: 0, r: 0 }), cols: () => [[1, 0, 0], [0, 1, 0], [0, 0, 1]], unit: () => canvas.clientHeight * 0.2,
-      project: () => [canvas.clientWidth / 2 + die.shift[0], canvas.clientHeight / 2 + die.shift[1]],
-      frame() {
-        const w = canvas.clientWidth, h = canvas.clientHeight;
-        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-        g.clearRect(0, 0, w, h);
-        const n = Math.round(Math.min(w, h) * 0.32 * die.zoom / 64) * 64 || 64;
-        g.imageSmoothingEnabled = false;
-        g.drawImage(G.die(64, null, { key: 'story' }), Math.round((w - n) / 2 + die.shift[0]), Math.round((h - n) / 2 + die.shift[1]), n, n);
-      } };
-  }
-  const Q = window.DiceGL ? DiceGL.Q : null;
-
-  // ---- the dots on the paper (they ripple out from the die when you throw it, one after another) ----
-  const dg = dotsEl.getContext('2d');
-  const ripples = [];
-  const PAL = LAYERS.map((l) => l[1]);
-  let dotsDirty = true;
-  function ripple(strength) {
-    if (still) return;
-    const c = die.project([0, 0, 0], true);
-    ripples.push({ x: c[0], y: c[1], at: performance.now(), k: strength || 1 });
-    if (ripples.length > 3) ripples.shift();
-  }
-  function drawDots(now) {
-    const w = dotsEl.clientWidth, h = dotsEl.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
-    if (dotsEl.width !== Math.round(w * dpr)) { dotsEl.width = Math.round(w * dpr); dotsEl.height = Math.round(h * dpr); dotsDirty = true; }
-    while (ripples.length && now - ripples[0].at > 3200) ripples.shift();
-    if (!dotsDirty && !ripples.length) return;
-    dotsDirty = !!ripples.length;
-    dg.setTransform(dpr, 0, 0, dpr, 0, 0);
-    dg.clearRect(0, 0, w, h);
-    // (on the grid's crossings: 48px apart, lined up with the grid)
-    const step = 24, ox = (w / 2) % step, oy = (h / 2) % step;
-    for (let y = oy; y < h; y += step) {
-      for (let x = ox; x < w; x += step) {
-        let amp = 0, col = null;
-        for (const r of ripples) {
-          const d = Math.hypot(x - r.x, y - r.y), ph = (now - r.at) / 1000 * 700 - d;
-          const a = Math.exp(-(ph * ph) / 9000) * r.k * Math.max(0, 1 - (now - r.at) / 3200);
-          if (a > amp) { amp = a; col = PAL[Math.floor(((Math.atan2(y - r.y, x - r.x) / Math.PI + 1) / 2) * PAL.length) % PAL.length]; }
-        }
-        if (amp > 0.06) { dg.fillStyle = col; dg.globalAlpha = Math.min(1, 0.35 + amp); dg.beginPath(); dg.arc(x, y, 1.4 + amp * 2.8, 0, 6.3); dg.fill(); }
-        else { dg.fillStyle = '#111113'; dg.globalAlpha = 0.16; dg.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2); }
-      }
-    }
-    dg.globalAlpha = 1;
-  }
-
-  // ---- turning it by hand ----
-  let drag = null, scrolled = 0, hintSeen = false, revealed = false;
-  pin.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('a, button, input, form, .plain') || scrolled < 0.6) return;
-    drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
-    try { pin.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
-    pin.classList.add('grabbing');
-  });
-  pin.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-    die.drag(dx, dy);
-    hintSeen = true;
-  });
-  const end = (e) => {
-    if (!drag || (e && e.pointerId !== drag.id)) return;
-    die.release();
-    if (drag.moved < 5) { die.spin = [0.09, 0.03]; ripple(1); } // a tap: it hops round
-    else if (Math.hypot(die.spin[0], die.spin[1]) > 0.03) ripple(Math.min(1.2, Math.hypot(die.spin[0], die.spin[1]) * 8));
-    drag = null;
-    pin.classList.remove('grabbing');
-  };
-  pin.addEventListener('pointerup', end);
-  pin.addEventListener('pointercancel', end);
-
-  // ---- where everything is, for how far down the page you are ----
-  const copies = { hero: $('c-hero'), open: $('c-open'), layer: $('c-layer'), ring: $('c-ring'), end: $('c-end') };
-  let saying = -1, openW = 0;
-  const show = (el, a, dy) => { el.style.opacity = a.toFixed(3); el.style.transform = (el === copies.end ? 'translateX(-50%) ' : '') + 'translateY(' + ((1 - a) * (dy || 24)).toFixed(1) + 'px)'; el.style.visibility = a > 0.01 ? 'visible' : 'hidden'; };
-  function layout() {
-    const r = story.getBoundingClientRect(), w = innerWidth, h = innerHeight, narrow = w < h;
-    const s = scrolled = clamp(-r.top / h, 0, 9);
-    // the plain old page slides away (and the real header and dock come in)
-    const p0 = ease(seg(s, 0.03, 0.9));
-    plain.style.transform = p0 ? 'perspective(1600px) translateX(' + (-p0 * 106).toFixed(2) + 'vw) rotateY(' + (p0 * 24).toFixed(2) + 'deg)' : '';
-    plain.style.visibility = p0 >= 1 ? 'hidden' : 'visible';
-    plain.setAttribute('aria-hidden', p0 >= 1 ? 'true' : 'false');
-    document.body.classList.toggle('plain-on', s < 0.55);
-    if (!revealed && s > 0.85) { revealed = true; ripple(1.1); }
-    // opening (the lid, then the sides), going in close, everything rising into a tower, back out, closing
-    const open = ease(seg(s, 1.8, 2.9)) * (1 - ease(seg(s, 7.3, 8.2)));
-    const expand = ease(seg(s, 3.35, 3.95)) * (1 - ease(seg(s, 5.6, 6.0)));
-    openW = open;
-    let zoom = lerp(0.62, 1, outE(seg(s, 0.2, 1.1)));
-    zoom = lerp(zoom, 0.7, ease(seg(s, 1.8, 2.9)));       // pull back to see the sides swing out
-    zoom = lerp(zoom, 1.35, ease(seg(s, 2.9, 3.35)));     // then in, to see inside
-    zoom = lerp(zoom, 0.5, ease(seg(s, 3.35, 3.95)));     // they rise out into a tower: back, to see all of it
-    zoom = lerp(zoom, 0.72, ease(seg(s, 5.6, 6.0)));      // out again, for the ring
-    zoom = lerp(zoom, 0.66, ease(seg(s, 7.3, 8.2)));      // and closed
-    zoom *= Math.min(1, (w / h) * 1.05) * (narrow ? 1 - 0.3 * seg(s, 7.6, 8.2) : 1);
-    // (for the ring: a little right and down, so the words above it have room)
-    const ringK = seg(s, 5.6, 6.0) * (1 - seg(s, 7.3, 7.8));
-    const active = expand > 0.98 ? Math.min(8, Math.floor(seg(s, 3.95, 5.55) * 9)) : -1;
-    // (opening, it moves right, clear of the words; spread out, left, so the names have room on the right)
-    const shiftX = w < 760 ? 0 : 0.14 * w * open * (1 - expand) * (1 - seg(s, 5.6, 6.0)) - 0.06 * w * expand + 0.1 * w * ringK;
-    die.set({ open, expand, zoom, active, idle: open < 0.01 });
-    // (the tower's middle is well above the box's, so it comes down to the middle of the screen)
-    const up = (die.unit ? die.unit() * 1.2 * expand : 0) + (w < 760 ? 0 : h * 0.03 * ringK);
-    die.set({ shift: [shiftX, -h * (narrow ? 0.24 : 0.19) * seg(s, 7.6, 8.2) + h * (narrow ? 0.13 : 0.06) * open * (1 - expand) + up] });
-    if (Q) die.extra = Q.mul(Q.axis([1, 0, 0], 0.26 * open - 0.14 * expand), Q.axis([0, 1, 0], 0.16 * Math.sin(s * 1.1)));
-    // the shadow on the paper, under it
-    const u = die.unit ? die.unit() : 100, foot = die.project([0, -1.2, 0], true);
-    const shadow = $('shadow'), sw = u * (2.6 + 1.6 * open), sh = u * (0.5 + 0.25 * open);
-    shadow.style.transform = 'translate(' + (foot[0] - sw / 2).toFixed(1) + 'px,' + (foot[1] - sh / 2).toFixed(1) + 'px) scale(' + (sw / 10).toFixed(2) + ',' + (sh / 10).toFixed(2) + ')';
-    shadow.style.opacity = (0.55 + 0.45 * open).toFixed(2);
-    // the big word behind the die
-    const word = pin.querySelector('.st-word');
-    word.style.opacity = (seg(s, 0.35, 1.05) * (1 - seg(s, 1.6, 2.1))).toFixed(3);
-    word.style.transform = 'translateY(' + (-54 - (s - 1) * 6).toFixed(2) + '%)';
-    // the words
-    show(copies.hero, seg(s, 0.8, 1.15) * (1 - seg(s, 1.55, 1.85)));
-    show(copies.open, seg(s, 2.0, 2.3) * (1 - seg(s, 2.72, 2.92)));
-    show(copies.ring, seg(s, 6.05, 6.35) * (1 - seg(s, 7.05, 7.3)));
-    show(copies.end, seg(s, 7.95, 8.35), 30);
-    $('hint').style.opacity = (hintSeen ? 0 : seg(s, 0.95, 1.2) * (1 - seg(s, 1.7, 1.9))).toFixed(3);
-    // the parts' names in the margin, in a column, one line each to the part it names
-    const named = seg(expand, 0.6, 1);
-    if (named > 0) {
-      const c = die.cols();
-      let dx = c[0][0], dz = c[2][0];
-      const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-      const pts = labs.map((lb) => die.project(die.part(lb.i, [dx, 0, dz])));
-      const col = Math.max.apply(null, pts.map((p) => p[0])) + (w < 760 ? 20 : 56);
-      // (top to bottom in the order they are on the screen, at least 30px apart)
-      const order = labs.slice().sort((a, b) => pts[a.i][1] - pts[b.i][1]);
-      let lastY = -1e9;
-      const ys = {};
-      for (const lb of order) { ys[lb.i] = Math.max(pts[lb.i][1], lastY + 30); lastY = ys[lb.i]; }
-      for (const lb of labs) {
-        const [ax, ay] = pts[lb.i], ly = ys[lb.i];
-        const grow = clamp(named * 1.6 - lb.i * 0.06, 0, 1);
-        const ex = ax + (col - 10 - ax) * grow;
-        const dd = 'M' + ax.toFixed(1) + ' ' + ay.toFixed(1) + 'L' + Math.max(ax, ex - 16).toFixed(1) + ' ' + (ay + (ly - ay) * grow).toFixed(1) + 'H' + ex.toFixed(1);
-        lb.line.setAttribute('d', dd); lb.halo.setAttribute('d', dd);
-        lb.dot.setAttribute('cx', ax.toFixed(1)); lb.dot.setAttribute('cy', ay.toFixed(1));
-        lb.el.style.transform = 'translate(' + col.toFixed(1) + 'px,' + (ly - 13).toFixed(1) + 'px)';
-        lb.el.style.opacity = seg(grow, 0.7, 1).toFixed(3);
-        lb.el.classList.toggle('now', lb.i === active);
-      }
-      leads.style.opacity = '1';
-    } else { leads.style.opacity = '0'; labs.forEach((lb) => { lb.el.style.opacity = '0'; }); }
-    if (active >= 0 && active !== saying) {
-      saying = active;
-      $('c-layer-n').textContent = LAYERS[active][0]; $('c-layer-p').textContent = LAYERS[active][2];
-      copies.layer.style.setProperty('--lc', LAYERS[active][1]);
-    }
-    show(copies.layer, active >= 0 ? seg(s, 3.95, 4.1) * (1 - seg(s, 5.45, 5.6)) : 0);
-    // the ring of everything it does, round the open die
-    const R = seg(s, 5.9, 7.45), ringIn = seg(s, 5.9, 6.25) * (1 - seg(s, 7.15, 7.45));
-    const n = cards.length, half = Math.ceil(n / 2), rad = clamp(w * 0.4, 300, 700), rowY = w < 700 ? 100 : 112;
-    const turn = -R * 250 - 30;
-    ring.style.left = w < 760 ? '' : 'calc(50% + ' + (0.1 * w * ringK).toFixed(1) + 'px)';
-    ring.style.top = w < 760 ? '' : 'calc(60% + ' + (h * 0.03 * ringK).toFixed(1) + 'px)';
-    ring.style.transform = (w < 700 ? 'scale(.68) ' : '') + 'translateZ(' + (-rad * 0.95).toFixed(0) + 'px) rotateX(-7deg) rotateY(' + turn.toFixed(2) + 'deg)';
-    ring.parentNode.style.opacity = ringIn.toFixed(3);
-    ring.parentNode.style.visibility = ringIn > 0.01 ? 'visible' : 'hidden';
-    if (ringIn > 0.01) {
-      for (const cd of cards) {
-        const row = cd.i % 2, a = Math.floor(cd.i / 2) * (360 / half) + row * (180 / half);
-        cd.el.style.transform = 'rotateY(' + a.toFixed(2) + 'deg) translateZ(' + rad.toFixed(0) + 'px) translateY(' + ((row ? 1 : -1) * rowY) + 'px)';
-        cd.el.style.opacity = (0.15 + 0.85 * Math.max(0, Math.cos((a + turn) * Math.PI / 180))).toFixed(3);
-      }
-    }
-  }
-
-  // ---- running only while the story is on the screen ----
-  let on = false, raf = 0;
-  function loop(now) {
-    raf = 0;
-    if (!on) return;
-    layout();
-    // opening: it turns back to face you first, so you look straight into it
-    if (Q && openW > 0.01 && !drag) die.q = Q.slerp(die.q, DiceGL.REST, 0.08);
-    die.frame(now);
-    drawDots(now);
-    raf = requestAnimationFrame(loop);
-  }
-  new IntersectionObserver((es) => { on = es[0].isIntersecting; if (on && !raf) raf = requestAnimationFrame(loop); }).observe(story);
-  addEventListener('resize', () => { dotsDirty = true; });
-  layout();
-})();
-
-// ---- a Raspberry Pi in real 3D (the graphics chip draws it like the die: every ray finds what it hits,
-// with its light and shadows). In tenths of a millimetre... no: in centimetres. The board is 8.5 by 5.6.
-// x: left to right (the USB and Ethernet ports on the right), z: back to front (the pins along the back,
-// power and HDMI along the front), y: up (the top of the board is 0). Turn it with the pointer.
-(function (root) {
-  'use strict';
-  const FRAG = `precision highp float;
-uniform vec2 uRes; uniform vec3 uRo; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform float uFov; uniform float uT;
-uniform float uLit; uniform float uTr; uniform vec3 uCol;
-float sdBox(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
-float sdRB(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
-float box2(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
-float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
-float bit(float m, float k){ return mod(floor(m / exp2(k) + .001), 2.); }
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec2 U(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
-// a USB-A pair: a metal shell, two openings facing right, a tongue in each
-vec2 usb(vec3 p, float shellId, float tongueId){
-  float sh = sdBox(p, vec3(.875, .8, .665));
-  if (sh > .3) return vec2(sh, 0.);
-  vec3 q = p; q.y = abs(q.y) - .4;
-  float hole = sdBox(q - vec3(.12, 0., 0.), vec3(.86, .27, .6));
-  vec2 r = vec2(max(sh, -hole), shellId);
-  r = U(r, vec2(sdBox(q - vec3(.06, -.09, 0.), vec3(.72, .045, .5)), tongueId));
-  // little spring tabs on top
-  vec3 t = p - vec3(.55, .8, 0.); t.z = abs(t.z) - .3;
-  r = U(r, vec2(sdBox(t, vec3(.12, .02, .06)), shellId));
-  return r;
-}
-vec2 ethernet(vec3 p){
-  float sh = sdBox(p, vec3(.9, .68, .8));
-  if (sh > .3) return vec2(sh, 0.);
-  float hole = min(sdBox(p - vec3(.2, -.06, 0.), vec3(.8, .32, .58)), sdBox(p - vec3(.2, -.42, 0.), vec3(.8, .1, .2)));
-  vec2 r = vec2(max(sh, -hole), 19.);
-  vec3 c = p - vec3(.25, .2, 0.); c.z = mod(c.z + .07, .14) - .07;
-  r = U(r, vec2(max(sdBox(c, vec3(.5, .012, .025)), abs(p.z) - .5), 22.));
-  vec3 l = p - vec3(.9, .5, 0.); l.z = abs(l.z) - .62;
-  r = U(r, vec2(sdBox(l, vec3(.02, .07, .1)), p.z > 0. ? 20. : 21.));
-  return r;
-}
-// a little socket facing the front: micro HDMI, USB-C
-vec2 socket(vec3 p, vec3 hs, float rad, vec3 hole, float id){
-  float sh = sdRB(p, hs, rad);
-  if (sh > .25) return vec2(sh, 0.);
-  float h = sdRB(p - vec3(0., 0., .1), hole, rad * .7);
-  vec2 r = vec2(max(sh, -h), id);
-  return U(r, vec2(sdBox(p - vec3(0., 0., .05), vec3(hole.x * .75, .02, hole.z * .8)), 27.));
-}
-vec2 pins(vec3 p, float n, float id){  // n pairs of pins, 2.54 mm apart, with a black base under them
-  vec3 b = p; float half_ = n * .127;
-  vec2 r = vec2(sdBox(b - vec3(0., .125, 0.), vec3(half_, .125, .254)), 31.);
-  vec3 q = p - vec3(0., .42, 0.);
-  q.x = clamp(q.x, -half_ + .127, half_ - .127); q.x = mod(p.x + half_, .254) - .127;
-  q.z = abs(q.z) - .127;
-  float pin = max(sdBox(q, vec3(.032, .42, .032)), abs(p.x) - half_);
-  return U(r, vec2(pin, id));
-}
-vec2 cable(vec3 p, vec3 a, vec3 dir, vec3 plugH, float plugId){
-  vec2 r = vec2(sdRB(p - a, plugH, .05), plugId);
-  return U(r, vec2(sdCap(p, a + dir * .3, a + dir * 2.5, .11), plugId + 1.));
-}
-vec2 map(vec3 p){
-  // the board: 1.4 mm thick, rounded corners, four holes
-  vec2 hq = vec2(abs(p.x + 1.) - 2.9, abs(p.z) - 2.45);
-  float board = max(box2(p.xz, vec2(3.95, 2.5)) - .3, abs(p.y + .07) - .07);
-  board = max(board, -(length(hq) - .137));
-  vec2 r = vec2(board, 10.);
-  if (p.y > 2.) return vec2(min(r.x, p.y - 1.75), r.y);
-  // the processor: a metal lid on a green base; the memory beside it
-  r = U(r, vec2(sdBox(p - vec3(-1.2, .03, -.1), vec3(.85, .03, .85)), 12.));
-  r = U(r, vec2(sdRB(p - vec3(-1.2, .1, -.1), vec3(.72, .05, .72), .04), 11.));
-  r = U(r, vec2(sdRB(p - vec3(.55, .05, -.1), vec3(.7, .05, .5), .015), 13.));
-  // Wi-Fi and Bluetooth, under a tin can; its antenna at the edge
-  r = U(r, vec2(sdRB(p - vec3(-3.1, .065, -1.25), vec3(.55, .065, .62), .02), 14.));
-  r = U(r, vec2(sdRB(p - vec3(-3.92, .04, -.75), vec3(.12, .04, .4), .01), 36.));
-  // the ports on the right: USB 2, USB 3 (blue), Ethernet
-  r = U(r, usb(p - vec3(3.6, .8, -1.75), 15., 16.));
-  r = U(r, usb(p - vec3(3.6, .8, .02), 17., 18.));
-  r = U(r, ethernet(p - vec3(3.55, .68, 1.82)));
-  // along the front: power (USB-C), two micro HDMI, the camera's ribbon socket, sound
-  r = U(r, socket(p - vec3(-3.13, .16, 2.45), vec3(.45, .16, .4), .12, vec3(.37, .085, .4), 23.));
-  r = U(r, socket(p - vec3(-1.65, .15, 2.45), vec3(.33, .15, .4), .05, vec3(.26, .07, .4), 25.));
-  r = U(r, socket(p - vec3(-.3, .15, 2.45), vec3(.33, .15, .4), .05, vec3(.26, .07, .4), 26.));
-  vec3 a = p - vec3(1.15, .3, 2.25);
-  float jack = min(sdRB(a, vec3(.3, .3, .55), .04), max(length(a.xy) - .3, abs(a.z - .62) - .1));
-  jack = max(jack, -max(length(a.xy) - .13, -a.z + .2));
-  r = U(r, vec2(jack, 28.));
-  r = U(r, vec2(sdBox(p - vec3(.3, .12, 1.0), vec3(.75, .12, .22)), 38.));
-  r = U(r, vec2(sdBox(p - vec3(.3, .27, 1.16), vec3(.72, .035, .07)), 39.));
-  r = U(r, vec2(sdBox(p - vec3(-3.6, .12, .55), vec3(.25, .12, .85)), 38.));
-  r = U(r, vec2(sdBox(p - vec3(-3.42, .27, .55), vec3(.07, .035, .82)), 39.));
-  // the 40 pins along the back, and the four for power over Ethernet
-  r = U(r, pins(p - vec3(-1., 0., -2.45), 20., 32.));
-  r = U(r, pins(p - vec3(2.35, 0., -1.95), 2., 42.));
-  // the microSD card, in its slot under the board, sticking out on the left
-  r = U(r, vec2(sdBox(p - vec3(-3.7, -.19, 0.), vec3(.6, .05, .62)), 30.));
-  r = U(r, vec2(sdRB(p - vec3(-3.95, -.2, 0.), vec3(.7, .035, .55), .02), 29.));
-  // the lights: power (red) and activity (green)
-  r = U(r, vec2(sdRB(p - vec3(-3.95, .03, 1.62), vec3(.06, .03, .1), .01), 33.));
-  r = U(r, vec2(sdRB(p - vec3(-3.95, .03, 1.9), vec3(.06, .03, .1), .01), 34.));
-  // the other chips: power, USB, Ethernet, memory for settings; a crystal; coils
-  r = U(r, vec2(sdRB(p - vec3(-2.2, .04, 1.3), vec3(.18, .04, .18), .01), 35.));
-  r = U(r, vec2(sdRB(p - vec3(1.95, .05, -.85), vec3(.32, .05, .32), .01), 35.));
-  r = U(r, vec2(sdRB(p - vec3(1.95, .05, 1.15), vec3(.28, .05, .28), .01), 35.));
-  r = U(r, vec2(sdRB(p - vec3(.6, .04, -1.55), vec3(.15, .04, .08), .01), 35.));
-  r = U(r, vec2(sdRB(p - vec3(-2.45, .05, .55), vec3(.17, .05, .1), .05), 36.));
-  vec3 ind = p - vec3(-2.6, .08, 1.72); ind.x = abs(ind.x) - .22;
-  r = U(r, vec2(sdRB(ind, vec3(.14, .08, .14), .03), 37.));
-  // and the tiny ones everywhere: resistors and capacitors, a grid of them where a board has them
-  bool area = (p.x > -2.7 && p.x < -.1 && p.z > 1.3 && p.z < 1.9) || (p.x > 1.3 && p.x < 2.6 && p.z > -.4 && p.z < .7) || (p.x > -2.8 && p.x < -2. && p.z > -.9 && p.z < .3) || (p.x > -.1 && p.x < 1.4 && p.z > -1.4 && p.z < -.7);
-  if (p.y < .12 && area) {
-    float h = hash(floor(p.xz / .2));
-    if (h > .3) {
-      vec3 c = vec3(mod(p.x, .2) - .1, p.y - .02, mod(p.z, .2) - .1);
-      if (h > .65) c.xz = c.zx;
-      r = U(r, vec2(sdRB(c, vec3(.05, .02, .025), .006), h > .62 ? 40. : 41.));
-    }
-    r.x = min(r.x, max(p.y - .045, .02));   // (small steps among them: they're a grid, not one shape)
-  }
-  // the cables plugged in: power, HDMI to the TV, and a keyboard's USB
-  r = U(r, cable(p, vec3(-3.13, .16, 3.15), vec3(0., 0., 1.), vec3(.42, .15, .3), 50.));
-  r = U(r, cable(p, vec3(-1.65, .15, 3.15), vec3(0., 0., 1.), vec3(.3, .13, .3), 52.));
-  r = U(r, cable(p, vec3(4.9, 1.2, -1.75), vec3(1., 0., 0.), vec3(.4, .2, .5), 54.));
-  return r;
-}
-vec3 normalAt(vec3 p){
-  const vec2 k = vec2(1., -1.); float e = .002;
-  return normalize(k.xyy * map(p + k.xyy * e).x + k.yyx * map(p + k.yyx * e).x + k.yxy * map(p + k.yxy * e).x + k.xxx * map(p + k.xxx * e).x);
-}
-float shadow(vec3 ro, vec3 rd){
-  float res = 1., t = .02;
-  for (int i = 0; i < 26; i++) { float h = map(ro + rd * t).x; res = min(res, 10. * h / t); t += clamp(h, .02, .35); if (res < .02 || t > 6.) break; }
-  return clamp(res, 0., 1.);
-}
-vec3 env(vec3 r){ vec3 c = mix(vec3(.45, .44, .42), vec3(.98, .975, .96), smoothstep(-.5, .7, r.y)); return c + vec3(1.) * smoothstep(.5, .9, r.y) * smoothstep(1., .3, abs(r.x + .2)) * .8; }
-// a copper trace, and how far along it this point is
-void seg(vec2 q, vec2 a, vec2 b, float id, float t0, inout vec3 best){
-  vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
-  float d = length(pa - ba * h);
-  if (d < best.x) best = vec3(d, id, t0 + h * length(ba));
-}
-vec3 traces(vec2 q){
-  vec3 b = vec3(1e5, -1., 0.);
-  seg(q, vec2(-3.13, 2.05), vec2(-3.13, 1.25), 0., 0., b); seg(q, vec2(-3.13, 1.25), vec2(-1.2, 1.25), 0., .8, b); seg(q, vec2(-1.2, 1.25), vec2(-1.2, .78), 0., 2.73, b);
-  seg(q, vec2(-3.2, 0.), vec2(-2.06, 0.), 1., 0., b);
-  for (int i = 0; i < 4; i++) seg(q, vec2(-.35, -.4 + float(i) * .18), vec2(-.15, -.4 + float(i) * .18), 2., 0., b);
-  seg(q, vec2(-2.55, -1.25), vec2(-2.0, -1.25), 3., 0., b); seg(q, vec2(-2.0, -1.25), vec2(-2.0, -.97), 3., .55, b);
-  seg(q, vec2(-.6, -.97), vec2(-.6, -1.15), 4., 0., b); seg(q, vec2(-.6, -1.15), vec2(1.63, -1.15), 4., .18, b); seg(q, vec2(2.27, -.85), vec2(2.72, -1.75), 4., 2.4, b);
-  seg(q, vec2(2.27, -.6), vec2(2.72, .02), 5., 0., b);
-  seg(q, vec2(-.6, .78), vec2(-.6, 1.12), 6., 0., b); seg(q, vec2(-.6, 1.12), vec2(1.67, 1.12), 6., .34, b); seg(q, vec2(2.23, 1.12), vec2(2.65, 1.5), 6., 2.6, b);
-  seg(q, vec2(-1.65, .78), vec2(-1.65, 2.05), 7., 0., b);
-  seg(q, vec2(-.9, .78), vec2(-.9, 1.4), 8., 0., b); seg(q, vec2(-.9, 1.4), vec2(.85, 1.4), 8., .62, b);
-  seg(q, vec2(-1.0, -.97), vec2(-1.0, -2.2), 9., 0., b);
-  return b;
-}
-float rectLine(vec2 q, vec2 c, vec2 h){ return abs(box2(q - c, h)); }
-float litOf(float id){
-  if (id > 10.5 && id < 12.5) return bit(uLit, 0.);
-  if (id > 12.5 && id < 13.5) return bit(uLit, 1.);
-  if (id > 13.5 && id < 14.5) return bit(uLit, 2.);
-  if ((id > 14.5 && id < 16.5) || id > 53.5) return bit(uLit, 3.);
-  if (id > 16.5 && id < 18.5) return bit(uLit, 4.);
-  if (id > 18.5 && id < 22.5) return bit(uLit, 5.);
-  if ((id > 22.5 && id < 24.5) || (id > 49.5 && id < 51.5)) return bit(uLit, 6.);
-  if ((id > 24.5 && id < 25.5) || (id > 51.5 && id < 53.5)) return bit(uLit, 7.);
-  if (id > 27.5 && id < 28.5) return bit(uLit, 8.);
-  if (id > 28.5 && id < 30.5) return bit(uLit, 9.);
-  if (id > 30.5 && id < 32.5) return bit(uLit, 10.);
-  return 0.;
-}
-void main(){
-  vec2 uv = (gl_FragCoord.xy - .5 * uRes) / uRes.y * 2.;
-  vec3 rd = normalize(uF + uv.x * uFov * uR + uv.y * uFov * uU), ro = uRo;
-  // only rays that come near the board
-  vec3 bc = vec3(.6, .6, .6); float bR = 7.6;
-  vec3 oc = ro - bc; float bb = dot(oc, rd), cc = dot(oc, oc) - bR * bR, hh = bb * bb - cc;
-  if (hh < 0.) { gl_FragColor = vec4(0.); return; }
-  float t = max(0., -bb - sqrt(hh)), tEnd = -bb + sqrt(hh);
-  vec3 p; vec2 hit; bool found = false;
-  float pix = uFov * 2. / uRes.y, edge = 1e5;
-  for (int i = 0; i < 160; i++) {
-    p = ro + rd * t;
-    hit = map(p);
-    edge = min(edge, hit.x / (t * pix));
-    if (hit.x < .0007 * t) { found = true; break; }
-    t += hit.x * .9;
-    if (t > tEnd) break;
-  }
-  if (!found) {
-    // the board's shadow on the paper underneath
-    float tp = (-.3 - ro.y) / rd.y;
-    if (tp > 0. && rd.y < 0.) {
-      vec3 g = ro + rd * tp;
-      float sh = 1. - shadow(g, normalize(vec3(-.35, 1., .3)));
-      float a = sh * .32 * smoothstep(7., 3., length(g.xz - vec2(.4, .3)));
-      gl_FragColor = vec4(vec3(.07) * a, a);
-    } else gl_FragColor = vec4(0.);
-    return;
-  }
-  vec3 n = normalAt(p), v = -rd;
-  vec3 L = normalize(vec3(-.35, 1., .3)), H = normalize(L + v);
-  float dif = max(dot(n, L), 0.), ndv = max(dot(n, v), 0.), sp = pow(max(dot(n, H), 0.), 90.);
-  float F = .04 + .96 * pow(1. - ndv, 5.);
-  vec3 E = env(reflect(rd, n));
-  float id = hit.y;
-  vec3 col;
-  vec3 metal = vec3(.78, .79, .81) * (.25 + .4 * dif) + vec3(.75) * E * .45 + sp * .9;
-  vec3 black = vec3(.03) * (.4 + .6 * dif) + F * E * .4 + sp * .35;
-  vec3 gold = vec3(.86, .64, .26) * (.2 + .3 * dif) + vec3(.86, .64, .26) * E * .65 + sp * .9;
-  if (id < 10.5) {
-    // the board: green solder mask, copper traces under it, white printing, gold round the holes
-    vec2 q = p.xz;
-    vec3 g = vec3(.05, .29, .16);
-    if (n.y > .5) {
-      vec3 tr = traces(q);
-      float line = smoothstep(.03, .018, tr.x);
-      vec3 tc = vec3(.12, .42, .23);
-      float on = tr.y >= 0. ? bit(uTr, tr.y) : 0.;
-      float pulse = smoothstep(.22, 0., abs(mod(tr.z - uT * 2.2, 1.1) - .55));
-      g = mix(g, mix(tc, uCol * (1.1 + 1.4 * pulse), on), line);
-      // fine copper all over, the way a real board is covered in it
-      float fine = smoothstep(.012, .004, abs(fract(q.x * 6. + floor(q.y * 3.) * .37) - .5) / 6.) * step(.5, hash(floor(q * 3.)));
-      g = mix(g, tc, fine * .5 * (1. - line));
-      float silk = min(min(rectLine(q, vec2(-1.2, -.1), vec2(.95)), rectLine(q, vec2(.55, -.1), vec2(.8, .6))), min(rectLine(q, vec2(-3.1, -1.25), vec2(.65, .72)), rectLine(q, vec2(-1., -2.45), vec2(2.62, .33))));
-      silk = min(silk, min(rectLine(q, vec2(1.95, -.85), vec2(.42)), rectLine(q, vec2(1.95, 1.15), vec2(.38))));
-      vec2 tq = q - vec2(-2.9, -2.05); float text = step(abs(tq.y), .05) * step(abs(tq.x), .5) * step(.35, fract(tq.x * 9.));
-      tq = q - vec2(1.3, 2.45); text = max(text, step(abs(tq.y), .05) * step(abs(tq.x), .4) * step(.35, fract(tq.x * 9.)));
-      g = mix(g, vec3(.93), max(smoothstep(.016, .006, silk), text));
-      float pad = length(vec2(abs(q.x + 1.) - 2.9, abs(q.y) - 2.45));
-      g = mix(g, vec3(.86, .64, .26), step(pad, .3));
-      col = g * (.35 + .65 * dif) + F * E * .3 + sp * .45;
-    } else col = vec3(.24, .2, .12) * (.4 + .6 * dif);        // the edge of the board
-  } else if (id < 11.5) col = vec3(.82, .83, .85) * (.3 + .35 * dif) + vec3(.8) * E * .35 + sp;   // the processor's lid
-  else if (id < 12.5) col = vec3(.07, .2, .13) * (.4 + .6 * dif) + sp * .3;
-  else if (id < 13.5 || (id > 34.5 && id < 35.5) || (id > 37.5 && id < 38.5) || id > 30.5 && id < 31.5) col = black;
-  else if (id < 14.5 || (id > 35.5 && id < 36.5) || (id > 29.5 && id < 30.5)) col = metal * .95;
-  else if (id < 15.5 || (id > 16.5 && id < 17.5) || (id > 18.5 && id < 19.5) || (id > 22.5 && id < 23.5) || (id > 24.5 && id < 26.5)) col = metal;
-  else if (id < 16.5 || (id > 26.5 && id < 27.5)) col = black;
-  else if (id < 18.5) col = vec3(.12, .35, .85) * (.35 + .65 * dif) + F * E * .3 + sp * .5;   // USB 3: blue
-  else if (id < 20.5) col = vec3(.2, 1., .35) * (.6 + .4 * sin(uT * 7.));               // Ethernet's lights
-  else if (id < 21.5) col = vec3(1., .65, .1) * (.6 + .4 * step(.5, fract(uT * 1.3)));
-  else if (id < 22.5 || (id > 31.5 && id < 32.5) || (id > 41.5 && id < 42.5)) col = gold;
-  else if (id < 24.5) col = black;
-  else if (id < 28.5) col = black * 1.4;
-  else if (id < 29.5) {                                    // the microSD card: a printed label
-    col = mix(vec3(.08, .2, .55), vec3(.95), step(-3.9, p.x) * step(abs(p.z), .38) * .0 + step(p.x, -4.35) * .4) * (.4 + .6 * dif) + sp * .3;
-  }
-  else if (id < 33.5) col = vec3(1., .12, .1) * (.5 + .9);
-  else if (id < 34.5) col = vec3(.2, 1., .35) * (bit(uLit, 11.) > .5 ? (step(.5, fract(uT * 9.)) * 1.2 + .2) : .25);
-  else if (id < 37.5) col = vec3(.16) * (.4 + .6 * dif) + F * E * .3 + sp * .3;
-  else if (id < 39.5) col = vec3(.93, .9, .84) * (.4 + .6 * dif) + sp * .3;    // the ribbon sockets' latches
-  else if (id < 40.5) col = vec3(.72, .58, .42) * (.4 + .6 * dif) + sp * .2; // capacitors
-  else if (id < 41.5) col = mix(vec3(.04), vec3(.75), step(.035, abs(mod(p.x, .2) - .1))) * (.4 + .6 * dif) + sp * .2;   // resistors, silver at each end
-  else if (id < 49.5) col = gold;
-  else {
-    // the cables: matte black, a grey plug; light runs along them while they're busy
-    bool plug = mod(id, 2.) < .5;
-    col = plug ? vec3(.2) * (.4 + .6 * dif) + F * E * .3 + sp * .3 : vec3(.025) * (.4 + .6 * dif) + F * E * .15;
-    float along = id > 53.5 ? p.x : p.z;
-    col += uCol * litOf(id) * (plug ? .15 : smoothstep(.75, 1., fract(along * .9 - uT * 1.6)) * 1.2);
-  }
-  // what's busy glows in the colour of what's happening
-  float lit = litOf(id);
-  col = mix(col, col * .7 + uCol * .45, lit * (.55 + .45 * sin(uT * 5.)));
-  col *= .45 + .55 * shadow(p + n * .01, L);
-  float ao = 0.;
-  for (int i = 1; i <= 4; i++) { float s = .05 * float(i); ao += (s - map(p + n * s).x) / float(i); }
-  col *= clamp(1. - ao * 2., .3, 1.);
-  col = pow(col, vec3(1. / 2.2));
-  gl_FragColor = vec4(col, 1.);
-}`;
-  const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
-  function create(canvas, opts) {
-    opts = opts || {};
-    let gl = null;
-    try { gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch (e) { gl = null; }
-    if (!gl) return null;
-    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-    const prog = gl.createProgram();
-    try { gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); } catch (e) { if (opts.onError) opts.onError(e); return null; }
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-    gl.useProgram(prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const U = {};
-    ['uRes', 'uRo', 'uF', 'uR', 'uU', 'uFov', 'uT', 'uLit', 'uTr', 'uCol'].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
-    const pi = { yaw: 0.8, pitch: 0.62, dist: 12, fov: 0.42, target: [0.5, 0.35, 0.3], lit: 0, tr: 0, col: [1, 0.5, 0.2], quality: Math.min(2, devicePixelRatio || 1), spin: 0, spinP: 0, drag: false, still: !!opts.still };
-    let last = 0, frames = [], cam = null;
-    const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return v.map((x) => x / l); };
-    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    function camera() {
-      const cp = Math.cos(pi.pitch), t = pi.target;
-      const ro = [t[0] + pi.dist * cp * Math.sin(pi.yaw), t[1] + pi.dist * Math.sin(pi.pitch), t[2] + pi.dist * cp * Math.cos(pi.yaw)];
-      const f = norm([t[0] - ro[0], t[1] - ro[1], t[2] - ro[2]]), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
-      return { ro, f, r, u };
-    }
-    pi.drag2 = (dx, dy) => { pi.yaw -= dx * 0.006; pi.pitch = Math.max(0.2, Math.min(1.35, pi.pitch + dy * 0.005)); pi.spin = -dx * 0.006; pi.spinP = dy * 0.005; };
-    // (on a narrow screen it steps back, so the whole board fits across)
-    pi.fovAt = (w, h) => pi.fov * Math.max(1, 1.3 * h / Math.max(1, w));
-    pi.project = (pt) => {
-      const c = cam || camera(), w = canvas.clientWidth, h = canvas.clientHeight;
-      const rel = [pt[0] - c.ro[0], pt[1] - c.ro[1], pt[2] - c.ro[2]];
-      const z = rel[0] * c.f[0] + rel[1] * c.f[1] + rel[2] * c.f[2];
-      const x = rel[0] * c.r[0] + rel[1] * c.r[1] + rel[2] * c.r[2], y = rel[0] * c.u[0] + rel[1] * c.u[1] + rel[2] * c.u[2];
-      const fv = pi.fovAt(w, h);
-      return [w / 2 + (x / z) / fv * h / 2, h / 2 - (y / z) / fv * h / 2];
-    };
-    pi.frame = function (now) {
-      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
-      last = now;
-      if (!pi.drag) {
-        if (Math.abs(pi.spin) > 0.0002 || Math.abs(pi.spinP) > 0.0002) { pi.yaw += pi.spin; pi.pitch = Math.max(0.2, Math.min(1.35, pi.pitch + pi.spinP)); const f = Math.pow(0.05, dt); pi.spin *= f; pi.spinP *= f; }
-        else if (!pi.still) pi.yaw += Math.sin(now / 5200) * dt * 0.05;
-      }
-      frames.push(dt); if (frames.length > 40) frames.shift();
-      if (frames.length === 40 && frames.reduce((a, b) => a + b, 0) / 40 > 0.034 && pi.quality > 1) { pi.quality = Math.max(1, pi.quality * 0.85); frames = []; }
-      const w = canvas.clientWidth, h = canvas.clientHeight, k = pi.quality, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
-      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      cam = camera();
-      gl.uniform2f(U.uRes, W, H); gl.uniform3fv(U.uRo, cam.ro); gl.uniform3fv(U.uF, cam.f); gl.uniform3fv(U.uR, cam.r); gl.uniform3fv(U.uU, cam.u);
-      gl.uniform1f(U.uFov, pi.fovAt(w, h)); gl.uniform1f(U.uT, now / 1000); gl.uniform1f(U.uLit, pi.lit); gl.uniform1f(U.uTr, pi.tr); gl.uniform3fv(U.uCol, pi.col);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-    return pi;
-  }
-  root.PiGL = { create };
-})(window);
-
-// ---- Watch it work: the Raspberry Pi above, running DiceOS, and what happens on it when you use it ----
-(function () {
-  'use strict';
-  const G = window.DiceGfx, $ = (id) => document.getElementById(id);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const stage = $('bstage'), canvas = $('pi'), tagsEl = $('pitags'), lines = $('pilines'), log = $('log'), tvs = $('tvs'), desk = $('desk'), win = $('win'), toast = $('toast');
-  if (!stage) return;
-  const pi = window.PiGL ? PiGL.create(canvas, { still }) : null;
-  if (!pi) { stage.classList.add('nogl'); }
-  // the parts that do things: which light they are in the drawing, a name, and a point to name it from
-  const PARTS = {
-    soc: [0, 'Processor', [-1.2, 0.2, -0.1]], ram: [1, 'Memory', [0.55, 0.12, -0.1]], wifi: [2, 'Wi-Fi and Bluetooth', [-3.1, 0.16, -1.25]],
-    usb1: [3, 'USB', [3.6, 1.62, -1.75]], kb: [3, 'Keyboard', [6.4, 1.3, -1.75]], usb2: [4, 'USB 3', [3.6, 1.62, 0.02]], eth: [5, 'Ethernet', [3.55, 1.38, 1.82]],
-    usbc: [6, 'Power (USB-C)', [-3.13, 0.34, 2.45]], hdmi0: [7, 'HDMI, to the TV', [-1.65, 0.32, 2.45]], audio: [8, 'Sound', [1.15, 0.62, 2.25]],
-    sd: [9, 'microSD card', [-4.55, -0.2, 0]], gpio: [10, 'The pins', [-1.0, 0.86, -2.45]],
-  };
-  const TBIT = { pwr: 0, sd: 1, ram: 2, wifi: 3, usb: 4, usb2: 5, eth: 6, hdmi: 7, audio: 8, gpio: 9 };
-  const SCEN = [
-    { key: 'on', name: 'Switch it on', c: '#f06b1f', steps: [
-      ['0.0 s', ['usbc'], ['pwr'], 'Power: 5 volts come in through USB-C', { tv: 'off', pwr: 1 }],
-      ['0.4 s', ['soc', 'sd'], ['sd'], 'The processor wakes up and reads the microSD card', { act: 1 }],
-      ['2.1 s', ['soc', 'ram'], ['ram', 'sd'], 'Linux starts, in the memory', { tv: 'boot', act: 1 }],
-      ['4.8 s', ['soc', 'wifi', 'usb1', 'usb2'], ['wifi', 'usb', 'usb2'], 'Linux finds the Wi-Fi, the USB ports and the screen', { tv: 'boot' }],
-      ['9.5 s', ['soc', 'ram'], ['ram'], 'diced, DiceOS\'s helper, starts', { tv: 'boot', act: 1 }],
-      ['14 s', ['soc', 'hdmi0'], ['hdmi'], 'The graphics part of the processor draws the desktop', { tv: 'desk' }],
-      ['19 s', ['hdmi0'], ['hdmi'], 'DiceWeb is on the TV', { tv: 'desk' }]] },
-    { key: 'key', name: 'Press a key', c: '#2f8fe0', steps: [
-      ['0 ms', ['kb'], [], 'You press D on the keyboard', { tv: 'desk', win: 'type', text: '' }],
-      ['1 ms', ['usb1', 'soc'], ['usb'], 'USB tells the processor (it asks a thousand times a second)', {}],
-      ['3 ms', ['soc', 'ram'], ['ram'], 'Linux hands the key to cage, the screen\'s keeper, then to Chromium', {}],
-      ['6 ms', ['soc', 'ram'], ['ram'], 'DiceWeb puts a D in the box you\'re typing in', {}],
-      ['11 ms', ['soc', 'hdmi0'], ['hdmi'], 'The graphics part draws it', { text: 'D' }],
-      ['16 ms', ['hdmi0'], ['hdmi'], 'It\'s on the TV, one frame after you pressed it', { text: 'D' }]] },
-    { key: 'web', name: 'Open a website', c: '#6fbf4a', steps: [
-      ['0 ms', ['kb', 'usb1', 'soc'], ['usb'], 'You type an address into SereneTab', { tv: 'desk', win: 'web0' }],
-      ['20 ms', ['soc', 'wifi'], ['wifi'], 'The Wi-Fi asks the website for its page', {}],
-      ['180 ms', ['wifi', 'soc', 'ram'], ['wifi', 'ram'], 'The page comes back, and Shield takes out the ads and trackers', {}],
-      ['260 ms', ['soc', 'ram'], ['ram'], 'Chromium lays it out, in a SereneTab tab', {}],
-      ['300 ms', ['soc', 'hdmi0'], ['hdmi'], 'And draws it', { win: 'web' }]] },
-    { key: 'video', name: 'Play a video', c: '#b07de8', steps: [
-      ['0 s', ['wifi', 'soc'], ['wifi'], 'The video streams in over Wi-Fi, a few seconds ahead', { tv: 'desk', win: '' }],
-      ['0.1 s', ['soc', 'ram'], ['ram'], 'The video part of the processor unpacks each picture', {}],
-      ['0.2 s', ['soc', 'hdmi0'], ['hdmi'], '60 pictures a second go out to the TV', { tv: 'video' }],
-      ['0.2 s', ['hdmi0', 'audio'], ['hdmi', 'audio'], 'The sound goes with them, down the same cable', { tv: 'video' }]] },
-    { key: 'bell', name: 'Ring the doorbell', c: '#f2607a', steps: [
-      ['0 s', ['wifi'], ['wifi'], 'Your laptop rings DiceLink\'s doorbell, from far away', { tv: 'off', win: '' }],
-      ['2 s', ['wifi', 'soc'], ['wifi'], 'diced hears it, even with the screen off', {}],
-      ['2.1 s', ['soc', 'hdmi0'], ['hdmi'], 'It wakes the TV, over the HDMI cable', { tv: 'desk' }],
-      ['3 s', ['soc', 'hdmi0'], ['hdmi'], 'Ding-dong: "someone rang the doorbell"', { toast: 'DiceLink: someone rang the doorbell. You\'ll be asked before it connects.' }],
-      ['9 s', ['wifi', 'soc'], ['wifi'], 'You say yes, and your laptop shows this screen', { toast: '' }]] },
-    { key: 'app', name: 'Install an app', c: '#1fb5a5', steps: [
-      ['0 s', ['kb', 'usb1', 'soc'], ['usb'], 'You pick an app in the Store', { tv: 'desk', win: 'store', prog: 0 }],
-      ['0.3 s', ['wifi', 'soc'], ['wifi'], 'diced asks Flathub for it', { prog: 12 }],
-      ['4 s', ['wifi', 'soc', 'ram'], ['wifi', 'ram'], 'It comes down over Wi-Fi', { prog: 55 }],
-      ['31 s', ['soc', 'sd'], ['sd'], 'And goes onto the microSD card', { prog: 90, act: 1 }],
-      ['38 s', ['soc', 'hdmi0'], ['hdmi'], 'Installed. It\'s with your apps', { prog: 100 }]] },
-  ];
-  // the names of what's busy, on white tabs with a hairline to it
-  const NS = 'http://www.w3.org/2000/svg';
-  const tags = {};
-  for (const [k, [, name]] of Object.entries(PARTS)) {
-    const t = document.createElement('div'); t.className = 'ptag'; t.textContent = name; tagsEl.appendChild(t);
-    const l = document.createElementNS(NS, 'path'); lines.appendChild(l);
-    tags[k] = { t, l };
-  }
-  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-  let lit = [];
-  function place() {
-    if (!pi) return;
-    const W = stage.clientWidth, done = [];
-    const on = Object.entries(tags).filter(([k, { t, l }]) => {
-      const yes = lit.includes(k);
-      t.classList.toggle('on', yes); l.style.opacity = yes ? '1' : '0';
-      return yes;
-    }).map(([k, tg]) => ({ k, ...tg, at: pi.project(PARTS[k][2]) })).sort((a, b) => a.at[1] - b.at[1]);
-    // each name sits above its part; if it would cover one already placed, it goes up a row
-    for (const g of on) {
-      const [x, y] = g.at, tw = g.t.offsetWidth, th = g.t.offsetHeight;
-      const left = Math.max(4, Math.min(W - tw - 4, x - tw / 2));
-      let ly = y - 46;
-      for (let n = 0; n < 6 && done.some((r) => left < r[2] + 6 && left + tw > r[0] - 6 && ly > r[1] - 4 && ly - th < r[3] + 4); n++) ly -= th + 8;
-      done.push([left, ly - th, left + tw, ly]);
-      g.t.style.transform = 'translate(' + left.toFixed(1) + 'px,' + (ly - th).toFixed(1) + 'px)';
-      g.l.setAttribute('d', 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'V' + ly.toFixed(1));
-    }
-  }
-
-  // ---- the TV ----
-  const tvd = $('tvdie');
-  if (tvd && G) tvd.getContext('2d').drawImage(G.die(16, null, { key: 'tv' }), 0, 0);
-  $('tvdock').innerHTML = ['#ff707a', '#f5c431', '#8fd16a', '#2bc4b2', '#3a9be8', '#d39cf5'].map((c) => '<i style="background:linear-gradient(180deg,color-mix(in srgb,' + c + ' 80%,#fff),' + c + ')"></i>').join('');
-
-  // ---- turning the board ----
-  let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { if (!pi || e.button !== 0) return; drag = { x: e.clientX, y: e.clientY }; pi.drag = true; try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } stage.classList.add('grabbing'); });
-  canvas.addEventListener('pointermove', (e) => { if (!drag) return; pi.drag2(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; });
-  const up = () => { if (!drag) return; drag = null; pi.drag = false; stage.classList.remove('grabbing'); };
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-
-  // ---- playing what happens ----
-  const buttons = $('scen');
-  SCEN.forEach((sc, i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = sc.name;
-    b.addEventListener('click', () => { play(i, true); });
-    buttons.appendChild(b);
-  });
-  let cur = -1, step = -1, timer = 0, visible = false, chosen = false;
-  const state = { tv: 'off', win: '', text: '', toast: '', prog: 0, pwr: 0, act: 0 };
-  function tv() {
-    for (const el of tvs.children) el.classList.toggle('on', el.dataset.s === state.tv);
-    if (state.win) desk.setAttribute('data-w', state.win); else desk.removeAttribute('data-w');
-    if (state.toast) { desk.setAttribute('data-toast', ''); toast.textContent = state.toast; } else desk.removeAttribute('data-toast');
-    if (state.win === 'type') { win.innerHTML = '<div>Notes</div><div class="box"></div>'; win.querySelector('.box').textContent = state.text; }
-    else if (state.win === 'web0' || state.win === 'web') win.innerHTML = state.win === 'web' ? '<div class="page"><i></i><i></i><i></i><i style="width:70%"></i><i></i></div>' : '<div class="box">djp7.pythonanywhere.com</div>';
-    else if (state.win === 'store') win.innerHTML = '<div>Store</div><div style="font-weight:400;color:#555">Installing…</div><div class="prog"><i style="--p:' + state.prog + '%"></i></div>';
-  }
-  function play(i, byHand) {
-    clearTimeout(timer);
-    chosen = !!byHand || chosen;
-    cur = i; step = -1;
-    const sc = SCEN[i];
-    if (pi) pi.col = hex(sc.c);
-    log.style.setProperty('--pc', sc.c);
-    stage.style.setProperty('--pc', sc.c);
-    buttons.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
-    log.innerHTML = '';
-    if (sc.key === 'on') Object.assign(state, { tv: 'off', win: '', text: '', toast: '', prog: 0, pwr: 0 });
-    else state.pwr = 1;
-    next();
-  }
-  function next() {
-    const sc = SCEN[cur];
-    step++;
-    if (step >= sc.steps.length) {
-      timer = setTimeout(() => { if (visible) play((cur + 1) % SCEN.length); }, chosen ? 4200 : 1800);
-      return;
-    }
-    const [at, parts, trs, words, st] = sc.steps[step];
-    state.act = 0;
-    Object.assign(state, st);
-    lit = parts;
-    if (pi) {
-      let m = 0;
-      for (const k of parts) m |= 1 << PARTS[k][0];
-      if (state.act) m |= 1 << 11;
-      pi.lit = m;
-      pi.tr = trs.reduce((a, k) => a | (1 << TBIT[k]), 0);
-    }
-    tv();
-    const li = document.createElement('li');
-    li.innerHTML = '<time></time><span></span>';
-    li.querySelector('time').textContent = at;
-    li.querySelector('span').textContent = words;
-    log.appendChild(li);
-    while (log.children.length > 6) log.firstChild.remove();
-    timer = setTimeout(next, still ? 2200 : 1600);
-  }
-  let raf = 0;
-  function loop(now) {
-    raf = 0;
-    if (!visible) return;
-    if (pi) { pi.frame(now); place(); }
-    raf = requestAnimationFrame(loop);
-  }
-  new IntersectionObserver((es) => {
-    visible = es[0].isIntersecting;
-    if (visible && !raf) raf = requestAnimationFrame(loop);
-    if (visible && cur < 0) play(0);
-    else if (visible && step >= SCEN[cur].steps.length) play((cur + 1) % SCEN.length);
-  }, { threshold: 0.2 }).observe($('work'));
-})();
-</script>
+<script src="/dice/3d/stage.js"></script>
+<script src="/dice/3d/cube.js"></script>
+<script src="/dice/3d/rigs.js"></script>
+<script src="/dice/3d/page.js"></script>
 </body>
 </html>

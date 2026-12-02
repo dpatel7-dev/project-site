@@ -230,6 +230,27 @@ class Site(unittest.TestCase):
         self.assertIn('href="/dice/try"', call('/dice')[2].decode())
         self.assertEqual(call('/diceweb/js/emu.js')[0], 200)
 
+    def test_dice_page_3d(self):
+        # the DiceOS page's 3D: the die with its pieces, the Pi and the PC, one canvas, its own files
+        page = call('/dice')[2].decode()
+        for name in ('stage', 'cube', 'rigs', 'page'):
+            self.assertIn('/dice/3d/%s.js' % name, page)
+            code, h, body = call('/dice/3d/%s.js' % name)
+            self.assertEqual(code, 200, name)
+            self.assertTrue(dict(h)['Content-Type'].startswith('text/javascript'))
+        self.assertLess(page.index('/dice/3d/stage.js'), page.index('/dice/3d/page.js'))
+        for bit in ('id="gl"', 'id="bstage"', 'data-d="pc"', 'id="speed"', 'id="tryit"', 'id="rail"'):
+            self.assertIn(bit, page)
+        # one id each (a second "try" once took over the Make it yours button)
+        for i in ('try', 'tryit', 'work', 'speed'):
+            self.assertEqual(page.count('id="%s"' % i), 1, i)
+        rigs = call('/dice/3d/rigs.js')[2].decode()
+        for bit in ('RTX 5080', '9850X3D', 'Corsair', 'ASUS'):
+            self.assertIn(bit, rigs)
+        # nothing outside the folder
+        self.assertEqual(call('/dice/3d/../dice.html')[0], 404)
+        self.assertEqual(call('/dice/3d/nope.js')[0], 404)
+
     def test_inputs_guide(self):
         for path in ('/dice/inputs', '/dice/kvm'):
             code, h, body = call(path)
