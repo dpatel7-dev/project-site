@@ -177,6 +177,7 @@
   .st-end { left: 50%; bottom: clamp(70px, 10vh, 120px); transform: translateX(-50%); text-align: center; }
   .st-end .go { justify-content: center; }
   #c-ring, #c-open { bottom: auto; top: clamp(86px, 13vh, 130px); }
+  #c-open { max-width: min(23em, 84vw); }
   /* the plate being named: a card in the corner, like the key on a drawing */
   #c-layer { max-width: min(24em, 36vw); padding: 18px 20px 20px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .14), 0 18px 30px -24px rgba(17, 17, 22, .45); }
   #c-layer h2 { color: var(--lc, #111113); font-size: clamp(1.7rem, 3vw, 2.6rem); margin-bottom: 8px; }
@@ -226,37 +227,17 @@
   .scen button:hover { box-shadow: inset 0 0 0 1px #111113; }
   .scen button[aria-pressed=true] { background: #111113; color: #fff; box-shadow: none; }
   .work-in { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, .85fr); gap: 20px; align-items: center; }
-  .bstage { position: relative; height: clamp(400px, 44vw, 600px); perspective: 1800px; perspective-origin: 50% 30%; }
-  .board { position: absolute; left: 50%; top: 50%; width: 560px; height: 370px; margin: -185px 0 0 -280px; transform-style: preserve-3d; transform: scale(var(--bs, 1)) translateX(-80px) rotateX(var(--bx, 54deg)) rotateZ(var(--bz, -30deg)); }
-  .board .pcb { position: absolute; inset: 0; border-radius: 16px; transform-style: preserve-3d;
-    background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, .08), transparent 60%), linear-gradient(160deg, #22704b, #175538); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35), inset 0 0 0 3px rgba(255, 255, 255, .05); }
-  .board .edge-f, .board .edge-r { position: absolute; background: #0f3d28; }
-  .board .edge-f { left: 16px; right: 16px; bottom: 0; height: 9px; transform-origin: 50% 100%; transform: rotateX(-90deg); }
-  .board .edge-r { top: 16px; bottom: 16px; right: 0; width: 9px; transform-origin: 100% 50%; transform: rotateY(90deg); background: #0c3321; }
-  .board .shadow { position: absolute; inset: -30px; border-radius: 40px; background: radial-gradient(closest-side, rgba(17, 17, 22, .32), transparent); transform: translateZ(-30px); filter: blur(10px); }
-  .board svg.tr { position: absolute; inset: 0; width: 100%; height: 100%; transform: translateZ(1px); overflow: visible; }
-  .tr .t { fill: none; stroke: rgba(170, 225, 190, .28); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s; }
-  .tr .t.on { stroke: var(--pc, #fff); stroke-width: 3; }
-  .tr .pulse { fill: #fff; }
-  .tr .hole { fill: #f1f0ec; stroke: #c9a24a; stroke-width: 3; }
-  .tr .pad { fill: #c9a24a; }
-  .part { position: absolute; transform-style: preserve-3d; }
-  .part > b { position: absolute; display: block; }
-  .part .t { inset: 0; transform: translateZ(var(--h)); border-radius: 3px; }
-  .part .f { left: 0; right: 0; bottom: 0; height: var(--h); transform-origin: 50% 100%; transform: rotateX(-90deg); }
-  .part .r { top: 0; bottom: 0; right: 0; width: var(--h); transform-origin: 100% 50%; transform: rotateY(90deg); }
-  .part.lit .t { box-shadow: 0 0 0 2px var(--pc), 0 0 22px 2px var(--pc); }
-  .part.metal .t { background: linear-gradient(135deg, #f4f5f7, #b8bcc3 55%, #e5e7ea); } .part.metal .f { background: #9da1a8; } .part.metal .r { background: #868a91; }
-  .part.black .t { background: linear-gradient(135deg, #2a2a2e, #141416); } .part.black .f { background: #0b0b0c; } .part.black .r { background: #050506; }
-  .part.chip .t { background: linear-gradient(135deg, #34343a, #1a1a1e); }
-  .part.chip .t::after { content: ""; position: absolute; inset: 18%; border-radius: 3px; background: linear-gradient(135deg, #dfe2e6, #a9aeb5); }
-  .part.gold .t { background: repeating-linear-gradient(90deg, #d8b45a 0 6px, #1b1b1d 6px 14px); }
-  .part.gold .f { background: #111; } .part.gold .r { background: #0a0a0a; }
-  .part.card .t { background: linear-gradient(135deg, #3b6fd6, #2b55ad); } .part.card .f { background: #234a96; } .part.card .r { background: #1d3f80; }
-  .part .led { position: absolute; inset: 0; transform: translateZ(var(--h)); border-radius: 50%; background: #3a3a3a; transition: background .15s, box-shadow .15s; }
-  .part .led.on { background: var(--lc); box-shadow: 0 0 12px 3px var(--lc); }
-  .tag3 { position: absolute; transform: translateZ(40px) rotateZ(30deg) rotateX(-54deg); transform-origin: 0 0; font: 700 12px/1 var(--read); color: #111113; background: #fff; padding: 5px 8px; border-radius: 6px; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(17, 17, 19, .16); pointer-events: none; transition: opacity .2s; }
-  .tag3.dim { opacity: .45; }
+  .bstage { position: relative; height: clamp(360px, 38vw, 540px); }
+  .bstage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+  .bstage.grabbing canvas { cursor: grabbing; }
+  .bstage.nogl canvas { display: none; }
+  #pilines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #pilines path { fill: none; stroke: #111113; stroke-width: 1; transition: opacity .2s; }
+  #pitags { position: absolute; inset: 0; pointer-events: none; }
+  .ptag { position: absolute; left: 0; top: 0; padding: 6px 9px; border-radius: 7px; background: #111113; color: #fff; font: 700 .82rem/1 var(--read); white-space: nowrap; opacity: 0; transition: opacity .2s; }
+  .ptag.on { opacity: 1; }
+  .ptag::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 7px; background: var(--pc, #fff); vertical-align: 0; }
+  .pihint { position: absolute; left: 0; bottom: 4px; margin: 0; font: 700 .82rem/1 var(--read); color: var(--faint); }
   .side { display: grid; gap: 12px; }
   .tv { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; background: #0d0d10; padding: 9px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 22px 36px -26px rgba(0, 0, 0, .55); }
   .tv-s { position: relative; height: 100%; border-radius: 5px; overflow: hidden; background: #000; }
@@ -321,7 +302,7 @@
     <div class="st-ring" aria-hidden="true"><div class="st-ring-in" id="ring"></div></div>
     <div class="st-hint" id="hint">Drag the die to turn it</div>
     <div class="st-copy" id="c-hero"><h1>DiceOS</h1><p>An operating system for your <b>Raspberry Pi</b> or <b>PC</b>, made of pixel worlds. Keep scrolling to open it up.</p></div>
-    <div class="st-copy" id="c-open"><h2>Open it up.</h2><p>Inside, it's a machine: one part for each layer of DiceOS, from the computer up, all turning together.</p></div>
+    <div class="st-copy" id="c-open"><h2>Open it up.</h2><p>Inside is everything DiceOS is made of: the computer, Linux, the screen, the desktop, Shield, Deuce, DiceLink and Dice Cloud, all wired to diced, its helper, up the middle.</p></div>
     <div class="st-copy" id="c-layer"><h2 id="c-layer-n"></h2><p id="c-layer-p"></p></div>
     <div class="st-copy" id="c-ring"><h2>And everything it does.</h2><p id="c-ring-n">All of it already inside, the first time you switch it on.</p></div>
     <div class="st-copy st-end" id="c-end"><h2>Yours from the first start.</h2><p>Pick your world, your Wi-Fi and your apps on this page, put DiceOS on a card, a drive or a USB stick, and switch it on.</p>
@@ -344,7 +325,7 @@
     <div class="scen" id="scen" role="group" aria-label="Something to do"></div>
   </div>
   <div class="work-in">
-    <div class="bstage" id="bstage" aria-hidden="true"><div class="board" id="board"></div></div>
+    <div class="bstage" id="bstage"><canvas id="pi" role="img" aria-label="A Raspberry Pi 4, in 3D: drag it to turn it round."></canvas><svg id="pilines" aria-hidden="true"></svg><div id="pitags" aria-hidden="true"></div><p class="pihint">Drag it to turn it round</p></div>
     <div class="side">
       <div class="tv" role="img" aria-label="The TV the Raspberry Pi is plugged into"><div class="tv-s" id="tvs">
         <div data-s="off" class="on"></div>
@@ -1078,8 +1059,9 @@
 <script>
 // The story at the top: a plain old web page that slides away, then the die on paper (turn it with the
 // pointer). Scrolling opens it like a cabinet, the lid up and two sides out on hinges, into a sector you
-// can see into: a machine, nine geared plates turning, one for each layer of DiceOS. They spread apart and
-// are named in the margin, one at a time; then everything DiceOS does circles round it, and it closes.
+// can see into: everything DiceOS is made of, as the things themselves, wired to diced up the middle. They
+// rise into a tower and are named in the margin, one at a time; then everything DiceOS does circles round
+// it, and it closes.
 (function () {
   'use strict';
   const G = window.DiceGfx, $ = (id) => document.getElementById(id);
@@ -1095,7 +1077,7 @@
   $('pl-date').textContent = new Date().toLocaleDateString('en-US');
   $('pl-form').addEventListener('submit', (e) => { e.preventDefault(); scrollTo({ top: story.offsetTop + innerHeight * 1.2, behavior: still ? 'auto' : 'smooth' }); });
 
-  // ---- what DiceOS is made of, from the computer up: one plate of the machine each ----
+  // ---- what DiceOS is made of, from the computer up: each one a thing inside the die ----
   const LAYERS = [
     ['Your computer', '#f06b1f', 'A Raspberry Pi 5 or 4, or a 64-bit PC. It starts from a microSD card, an NVMe drive or a USB stick.'],
     ['Linux', '#e5544a', 'Debian underneath (Raspberry Pi OS on a Pi): the drivers, Wi-Fi, Bluetooth and sound.'],
@@ -1251,23 +1233,29 @@
     plain.setAttribute('aria-hidden', p0 >= 1 ? 'true' : 'false');
     document.body.classList.toggle('plain-on', s < 0.55);
     if (!revealed && s > 0.85) { revealed = true; ripple(1.1); }
-    // opening (the lid, then the sides), going in close, the plates spreading, back out, closing
+    // opening (the lid, then the sides), going in close, everything rising into a tower, back out, closing
     const open = ease(seg(s, 1.8, 2.9)) * (1 - ease(seg(s, 7.3, 8.2)));
     const expand = ease(seg(s, 3.35, 3.95)) * (1 - ease(seg(s, 5.6, 6.0)));
     openW = open;
     let zoom = lerp(0.62, 1, outE(seg(s, 0.2, 1.1)));
-    zoom = lerp(zoom, 0.8, ease(seg(s, 1.8, 2.9)));       // pull back to see the sides swing out
-    zoom = lerp(zoom, 1.55, ease(seg(s, 2.9, 3.35)));     // then in, to the machine
-    zoom = lerp(zoom, 1.12, ease(seg(s, 3.35, 3.95)));    // the plates spread: a little further back
-    zoom = lerp(zoom, 0.78, ease(seg(s, 5.6, 6.0)));      // out again, for the ring
+    zoom = lerp(zoom, 0.7, ease(seg(s, 1.8, 2.9)));       // pull back to see the sides swing out
+    zoom = lerp(zoom, 1.35, ease(seg(s, 2.9, 3.35)));     // then in, to see inside
+    zoom = lerp(zoom, 0.5, ease(seg(s, 3.35, 3.95)));     // they rise out into a tower: back, to see all of it
+    zoom = lerp(zoom, 0.72, ease(seg(s, 5.6, 6.0)));      // out again, for the ring
     zoom = lerp(zoom, 0.66, ease(seg(s, 7.3, 8.2)));      // and closed
     zoom *= Math.min(1, (w / h) * 1.05) * (narrow ? 1 - 0.3 * seg(s, 7.6, 8.2) : 1);
+    // (for the ring: a little right and down, so the words above it have room)
+    const ringK = seg(s, 5.6, 6.0) * (1 - seg(s, 7.3, 7.8));
     const active = expand > 0.98 ? Math.min(8, Math.floor(seg(s, 3.95, 5.55) * 9)) : -1;
-    const shiftX = (w < 760 ? 0 : -0.06 * w) * expand;   // (the names need room on the right)
-    die.set({ open, expand, zoom, active, idle: open < 0.01, shift: [shiftX, -h * (narrow ? 0.24 : 0.19) * seg(s, 7.6, 8.2) + h * 0.06 * open * (1 - expand)] });
-    if (Q) die.extra = Q.mul(Q.axis([1, 0, 0], 0.26 * open + 0.1 * expand), Q.axis([0, 1, 0], 0.16 * Math.sin(s * 1.1)));
+    // (opening, it moves right, clear of the words; spread out, left, so the names have room on the right)
+    const shiftX = w < 760 ? 0 : 0.14 * w * open * (1 - expand) * (1 - seg(s, 5.6, 6.0)) - 0.06 * w * expand + 0.1 * w * ringK;
+    die.set({ open, expand, zoom, active, idle: open < 0.01 });
+    // (the tower's middle is well above the box's, so it comes down to the middle of the screen)
+    const up = (die.unit ? die.unit() * 1.2 * expand : 0) + (w < 760 ? 0 : h * 0.03 * ringK);
+    die.set({ shift: [shiftX, -h * (narrow ? 0.24 : 0.19) * seg(s, 7.6, 8.2) + h * (narrow ? 0.13 : 0.06) * open * (1 - expand) + up] });
+    if (Q) die.extra = Q.mul(Q.axis([1, 0, 0], 0.26 * open - 0.14 * expand), Q.axis([0, 1, 0], 0.16 * Math.sin(s * 1.1)));
     // the shadow on the paper, under it
-    const u = die.unit ? die.unit() : 100, foot = die.project([0, -1.2 - 0.6 * expand, 0], true);
+    const u = die.unit ? die.unit() : 100, foot = die.project([0, -1.2, 0], true);
     const shadow = $('shadow'), sw = u * (2.6 + 1.6 * open), sh = u * (0.5 + 0.25 * open);
     shadow.style.transform = 'translate(' + (foot[0] - sw / 2).toFixed(1) + 'px,' + (foot[1] - sh / 2).toFixed(1) + 'px) scale(' + (sw / 10).toFixed(2) + ',' + (sh / 10).toFixed(2) + ')';
     shadow.style.opacity = (0.55 + 0.45 * open).toFixed(2);
@@ -1281,21 +1269,27 @@
     show(copies.ring, seg(s, 6.05, 6.35) * (1 - seg(s, 7.05, 7.3)));
     show(copies.end, seg(s, 7.95, 8.35), 30);
     $('hint').style.opacity = (hintSeen ? 0 : seg(s, 0.95, 1.2) * (1 - seg(s, 1.7, 1.9))).toFixed(3);
-    // the plates' names in the margin, one line each to the plate it names
+    // the parts' names in the margin, in a column, one line each to the part it names
     const named = seg(expand, 0.6, 1);
     if (named > 0) {
       const c = die.cols();
       let dx = c[0][0], dz = c[2][0];
       const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-      const pts = labs.map((lb) => { const pl = die.plate(lb.i); return die.project([dx * (pl.r + 0.04), pl.y, dz * (pl.r + 0.04)]); });
-      const col = Math.max.apply(null, pts.map((p) => p[0])) + (w < 760 ? 24 : 70);
+      const pts = labs.map((lb) => die.project(die.part(lb.i, [dx, 0, dz])));
+      const col = Math.max.apply(null, pts.map((p) => p[0])) + (w < 760 ? 20 : 56);
+      // (top to bottom in the order they are on the screen, at least 30px apart)
+      const order = labs.slice().sort((a, b) => pts[a.i][1] - pts[b.i][1]);
+      let lastY = -1e9;
+      const ys = {};
+      for (const lb of order) { ys[lb.i] = Math.max(pts[lb.i][1], lastY + 30); lastY = ys[lb.i]; }
       for (const lb of labs) {
-        const [ax, ay] = pts[lb.i];
-        const len = Math.max(0, col - 10 - ax), grow = clamp(named * 1.6 - lb.i * 0.06, 0, 1);
-        const dd = 'M' + ax.toFixed(1) + ' ' + ay.toFixed(1) + 'H' + (ax + len * grow).toFixed(1);
+        const [ax, ay] = pts[lb.i], ly = ys[lb.i];
+        const grow = clamp(named * 1.6 - lb.i * 0.06, 0, 1);
+        const ex = ax + (col - 10 - ax) * grow;
+        const dd = 'M' + ax.toFixed(1) + ' ' + ay.toFixed(1) + 'L' + Math.max(ax, ex - 16).toFixed(1) + ' ' + (ay + (ly - ay) * grow).toFixed(1) + 'H' + ex.toFixed(1);
         lb.line.setAttribute('d', dd); lb.halo.setAttribute('d', dd);
         lb.dot.setAttribute('cx', ax.toFixed(1)); lb.dot.setAttribute('cy', ay.toFixed(1));
-        lb.el.style.transform = 'translate(' + col.toFixed(1) + 'px,' + (ay - 13).toFixed(1) + 'px)';
+        lb.el.style.transform = 'translate(' + col.toFixed(1) + 'px,' + (ly - 13).toFixed(1) + 'px)';
         lb.el.style.opacity = seg(grow, 0.7, 1).toFixed(3);
         lb.el.classList.toggle('now', lb.i === active);
       }
@@ -1309,8 +1303,10 @@
     show(copies.layer, active >= 0 ? seg(s, 3.95, 4.1) * (1 - seg(s, 5.45, 5.6)) : 0);
     // the ring of everything it does, round the open die
     const R = seg(s, 5.9, 7.45), ringIn = seg(s, 5.9, 6.25) * (1 - seg(s, 7.15, 7.45));
-    const n = cards.length, half = Math.ceil(n / 2), rad = clamp(w * 0.44, 300, 780), rowY = w < 700 ? 100 : 112;
+    const n = cards.length, half = Math.ceil(n / 2), rad = clamp(w * 0.4, 300, 700), rowY = w < 700 ? 100 : 112;
     const turn = -R * 250 - 30;
+    ring.style.left = w < 760 ? '' : 'calc(50% + ' + (0.1 * w * ringK).toFixed(1) + 'px)';
+    ring.style.top = w < 760 ? '' : 'calc(60% + ' + (h * 0.03 * ringK).toFixed(1) + 'px)';
     ring.style.transform = (w < 700 ? 'scale(.68) ' : '') + 'translateZ(' + (-rad * 0.95).toFixed(0) + 'px) rotateX(-7deg) rotateY(' + turn.toFixed(2) + 'deg)';
     ring.parentNode.style.opacity = ringIn.toFixed(3);
     ring.parentNode.style.visibility = ringIn > 0.01 ? 'visible' : 'hidden';
@@ -1340,37 +1336,354 @@
   layout();
 })();
 
-// ---- Watch it work: a Raspberry Pi running DiceOS, and what happens on it when you use it ----
+// ---- a Raspberry Pi in real 3D (the graphics chip draws it like the die: every ray finds what it hits,
+// with its light and shadows). In tenths of a millimetre... no: in centimetres. The board is 8.5 by 5.6.
+// x: left to right (the USB and Ethernet ports on the right), z: back to front (the pins along the back,
+// power and HDMI along the front), y: up (the top of the board is 0). Turn it with the pointer.
+(function (root) {
+  'use strict';
+  const FRAG = `precision highp float;
+uniform vec2 uRes; uniform vec3 uRo; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform float uFov; uniform float uT;
+uniform float uLit; uniform float uTr; uniform vec3 uCol;
+float sdBox(vec3 p, vec3 b){ vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
+float sdRB(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+float box2(vec2 p, vec2 b){ vec2 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
+float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
+float bit(float m, float k){ return mod(floor(m / exp2(k) + .001), 2.); }
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec2 U(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
+// a USB-A pair: a metal shell, two openings facing right, a tongue in each
+vec2 usb(vec3 p, float shellId, float tongueId){
+  float sh = sdBox(p, vec3(.875, .8, .665));
+  if (sh > .3) return vec2(sh, 0.);
+  vec3 q = p; q.y = abs(q.y) - .4;
+  float hole = sdBox(q - vec3(.12, 0., 0.), vec3(.86, .27, .6));
+  vec2 r = vec2(max(sh, -hole), shellId);
+  r = U(r, vec2(sdBox(q - vec3(.06, -.09, 0.), vec3(.72, .045, .5)), tongueId));
+  // little spring tabs on top
+  vec3 t = p - vec3(.55, .8, 0.); t.z = abs(t.z) - .3;
+  r = U(r, vec2(sdBox(t, vec3(.12, .02, .06)), shellId));
+  return r;
+}
+vec2 ethernet(vec3 p){
+  float sh = sdBox(p, vec3(.9, .68, .8));
+  if (sh > .3) return vec2(sh, 0.);
+  float hole = min(sdBox(p - vec3(.2, -.06, 0.), vec3(.8, .32, .58)), sdBox(p - vec3(.2, -.42, 0.), vec3(.8, .1, .2)));
+  vec2 r = vec2(max(sh, -hole), 19.);
+  vec3 c = p - vec3(.25, .2, 0.); c.z = mod(c.z + .07, .14) - .07;
+  r = U(r, vec2(max(sdBox(c, vec3(.5, .012, .025)), abs(p.z) - .5), 22.));
+  vec3 l = p - vec3(.9, .5, 0.); l.z = abs(l.z) - .62;
+  r = U(r, vec2(sdBox(l, vec3(.02, .07, .1)), p.z > 0. ? 20. : 21.));
+  return r;
+}
+// a little socket facing the front: micro HDMI, USB-C
+vec2 socket(vec3 p, vec3 hs, float rad, vec3 hole, float id){
+  float sh = sdRB(p, hs, rad);
+  if (sh > .25) return vec2(sh, 0.);
+  float h = sdRB(p - vec3(0., 0., .1), hole, rad * .7);
+  vec2 r = vec2(max(sh, -h), id);
+  return U(r, vec2(sdBox(p - vec3(0., 0., .05), vec3(hole.x * .75, .02, hole.z * .8)), 27.));
+}
+vec2 pins(vec3 p, float n, float id){  // n pairs of pins, 2.54 mm apart, with a black base under them
+  vec3 b = p; float half_ = n * .127;
+  vec2 r = vec2(sdBox(b - vec3(0., .125, 0.), vec3(half_, .125, .254)), 31.);
+  vec3 q = p - vec3(0., .42, 0.);
+  q.x = clamp(q.x, -half_ + .127, half_ - .127); q.x = mod(p.x + half_, .254) - .127;
+  q.z = abs(q.z) - .127;
+  float pin = max(sdBox(q, vec3(.032, .42, .032)), abs(p.x) - half_);
+  return U(r, vec2(pin, id));
+}
+vec2 cable(vec3 p, vec3 a, vec3 dir, vec3 plugH, float plugId){
+  vec2 r = vec2(sdRB(p - a, plugH, .05), plugId);
+  return U(r, vec2(sdCap(p, a + dir * .3, a + dir * 2.5, .11), plugId + 1.));
+}
+vec2 map(vec3 p){
+  // the board: 1.4 mm thick, rounded corners, four holes
+  vec2 hq = vec2(abs(p.x + 1.) - 2.9, abs(p.z) - 2.45);
+  float board = max(box2(p.xz, vec2(3.95, 2.5)) - .3, abs(p.y + .07) - .07);
+  board = max(board, -(length(hq) - .137));
+  vec2 r = vec2(board, 10.);
+  if (p.y > 2.) return vec2(min(r.x, p.y - 1.75), r.y);
+  // the processor: a metal lid on a green base; the memory beside it
+  r = U(r, vec2(sdBox(p - vec3(-1.2, .03, -.1), vec3(.85, .03, .85)), 12.));
+  r = U(r, vec2(sdRB(p - vec3(-1.2, .1, -.1), vec3(.72, .05, .72), .04), 11.));
+  r = U(r, vec2(sdRB(p - vec3(.55, .05, -.1), vec3(.7, .05, .5), .015), 13.));
+  // Wi-Fi and Bluetooth, under a tin can; its antenna at the edge
+  r = U(r, vec2(sdRB(p - vec3(-3.1, .065, -1.25), vec3(.55, .065, .62), .02), 14.));
+  r = U(r, vec2(sdRB(p - vec3(-3.92, .04, -.75), vec3(.12, .04, .4), .01), 36.));
+  // the ports on the right: USB 2, USB 3 (blue), Ethernet
+  r = U(r, usb(p - vec3(3.6, .8, -1.75), 15., 16.));
+  r = U(r, usb(p - vec3(3.6, .8, .02), 17., 18.));
+  r = U(r, ethernet(p - vec3(3.55, .68, 1.82)));
+  // along the front: power (USB-C), two micro HDMI, the camera's ribbon socket, sound
+  r = U(r, socket(p - vec3(-3.13, .16, 2.45), vec3(.45, .16, .4), .12, vec3(.37, .085, .4), 23.));
+  r = U(r, socket(p - vec3(-1.65, .15, 2.45), vec3(.33, .15, .4), .05, vec3(.26, .07, .4), 25.));
+  r = U(r, socket(p - vec3(-.3, .15, 2.45), vec3(.33, .15, .4), .05, vec3(.26, .07, .4), 26.));
+  vec3 a = p - vec3(1.15, .3, 2.25);
+  float jack = min(sdRB(a, vec3(.3, .3, .55), .04), max(length(a.xy) - .3, abs(a.z - .62) - .1));
+  jack = max(jack, -max(length(a.xy) - .13, -a.z + .2));
+  r = U(r, vec2(jack, 28.));
+  r = U(r, vec2(sdBox(p - vec3(.3, .12, 1.0), vec3(.75, .12, .22)), 38.));
+  r = U(r, vec2(sdBox(p - vec3(.3, .27, 1.16), vec3(.72, .035, .07)), 39.));
+  r = U(r, vec2(sdBox(p - vec3(-3.6, .12, .55), vec3(.25, .12, .85)), 38.));
+  r = U(r, vec2(sdBox(p - vec3(-3.42, .27, .55), vec3(.07, .035, .82)), 39.));
+  // the 40 pins along the back, and the four for power over Ethernet
+  r = U(r, pins(p - vec3(-1., 0., -2.45), 20., 32.));
+  r = U(r, pins(p - vec3(2.35, 0., -1.95), 2., 42.));
+  // the microSD card, in its slot under the board, sticking out on the left
+  r = U(r, vec2(sdBox(p - vec3(-3.7, -.19, 0.), vec3(.6, .05, .62)), 30.));
+  r = U(r, vec2(sdRB(p - vec3(-3.95, -.2, 0.), vec3(.7, .035, .55), .02), 29.));
+  // the lights: power (red) and activity (green)
+  r = U(r, vec2(sdRB(p - vec3(-3.95, .03, 1.62), vec3(.06, .03, .1), .01), 33.));
+  r = U(r, vec2(sdRB(p - vec3(-3.95, .03, 1.9), vec3(.06, .03, .1), .01), 34.));
+  // the other chips: power, USB, Ethernet, memory for settings; a crystal; coils
+  r = U(r, vec2(sdRB(p - vec3(-2.2, .04, 1.3), vec3(.18, .04, .18), .01), 35.));
+  r = U(r, vec2(sdRB(p - vec3(1.95, .05, -.85), vec3(.32, .05, .32), .01), 35.));
+  r = U(r, vec2(sdRB(p - vec3(1.95, .05, 1.15), vec3(.28, .05, .28), .01), 35.));
+  r = U(r, vec2(sdRB(p - vec3(.6, .04, -1.55), vec3(.15, .04, .08), .01), 35.));
+  r = U(r, vec2(sdRB(p - vec3(-2.45, .05, .55), vec3(.17, .05, .1), .05), 36.));
+  vec3 ind = p - vec3(-2.6, .08, 1.72); ind.x = abs(ind.x) - .22;
+  r = U(r, vec2(sdRB(ind, vec3(.14, .08, .14), .03), 37.));
+  // and the tiny ones everywhere: resistors and capacitors, a grid of them where a board has them
+  bool area = (p.x > -2.7 && p.x < -.1 && p.z > 1.3 && p.z < 1.9) || (p.x > 1.3 && p.x < 2.6 && p.z > -.4 && p.z < .7) || (p.x > -2.8 && p.x < -2. && p.z > -.9 && p.z < .3) || (p.x > -.1 && p.x < 1.4 && p.z > -1.4 && p.z < -.7);
+  if (p.y < .12 && area) {
+    float h = hash(floor(p.xz / .2));
+    if (h > .3) {
+      vec3 c = vec3(mod(p.x, .2) - .1, p.y - .02, mod(p.z, .2) - .1);
+      if (h > .65) c.xz = c.zx;
+      r = U(r, vec2(sdRB(c, vec3(.05, .02, .025), .006), h > .62 ? 40. : 41.));
+    }
+    r.x = min(r.x, max(p.y - .045, .02));   // (small steps among them: they're a grid, not one shape)
+  }
+  // the cables plugged in: power, HDMI to the TV, and a keyboard's USB
+  r = U(r, cable(p, vec3(-3.13, .16, 3.15), vec3(0., 0., 1.), vec3(.42, .15, .3), 50.));
+  r = U(r, cable(p, vec3(-1.65, .15, 3.15), vec3(0., 0., 1.), vec3(.3, .13, .3), 52.));
+  r = U(r, cable(p, vec3(4.9, 1.2, -1.75), vec3(1., 0., 0.), vec3(.4, .2, .5), 54.));
+  return r;
+}
+vec3 normalAt(vec3 p){
+  const vec2 k = vec2(1., -1.); float e = .002;
+  return normalize(k.xyy * map(p + k.xyy * e).x + k.yyx * map(p + k.yyx * e).x + k.yxy * map(p + k.yxy * e).x + k.xxx * map(p + k.xxx * e).x);
+}
+float shadow(vec3 ro, vec3 rd){
+  float res = 1., t = .02;
+  for (int i = 0; i < 26; i++) { float h = map(ro + rd * t).x; res = min(res, 10. * h / t); t += clamp(h, .02, .35); if (res < .02 || t > 6.) break; }
+  return clamp(res, 0., 1.);
+}
+vec3 env(vec3 r){ vec3 c = mix(vec3(.45, .44, .42), vec3(.98, .975, .96), smoothstep(-.5, .7, r.y)); return c + vec3(1.) * smoothstep(.5, .9, r.y) * smoothstep(1., .3, abs(r.x + .2)) * .8; }
+// a copper trace, and how far along it this point is
+void seg(vec2 q, vec2 a, vec2 b, float id, float t0, inout vec3 best){
+  vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.);
+  float d = length(pa - ba * h);
+  if (d < best.x) best = vec3(d, id, t0 + h * length(ba));
+}
+vec3 traces(vec2 q){
+  vec3 b = vec3(1e5, -1., 0.);
+  seg(q, vec2(-3.13, 2.05), vec2(-3.13, 1.25), 0., 0., b); seg(q, vec2(-3.13, 1.25), vec2(-1.2, 1.25), 0., .8, b); seg(q, vec2(-1.2, 1.25), vec2(-1.2, .78), 0., 2.73, b);
+  seg(q, vec2(-3.2, 0.), vec2(-2.06, 0.), 1., 0., b);
+  for (int i = 0; i < 4; i++) seg(q, vec2(-.35, -.4 + float(i) * .18), vec2(-.15, -.4 + float(i) * .18), 2., 0., b);
+  seg(q, vec2(-2.55, -1.25), vec2(-2.0, -1.25), 3., 0., b); seg(q, vec2(-2.0, -1.25), vec2(-2.0, -.97), 3., .55, b);
+  seg(q, vec2(-.6, -.97), vec2(-.6, -1.15), 4., 0., b); seg(q, vec2(-.6, -1.15), vec2(1.63, -1.15), 4., .18, b); seg(q, vec2(2.27, -.85), vec2(2.72, -1.75), 4., 2.4, b);
+  seg(q, vec2(2.27, -.6), vec2(2.72, .02), 5., 0., b);
+  seg(q, vec2(-.6, .78), vec2(-.6, 1.12), 6., 0., b); seg(q, vec2(-.6, 1.12), vec2(1.67, 1.12), 6., .34, b); seg(q, vec2(2.23, 1.12), vec2(2.65, 1.5), 6., 2.6, b);
+  seg(q, vec2(-1.65, .78), vec2(-1.65, 2.05), 7., 0., b);
+  seg(q, vec2(-.9, .78), vec2(-.9, 1.4), 8., 0., b); seg(q, vec2(-.9, 1.4), vec2(.85, 1.4), 8., .62, b);
+  seg(q, vec2(-1.0, -.97), vec2(-1.0, -2.2), 9., 0., b);
+  return b;
+}
+float rectLine(vec2 q, vec2 c, vec2 h){ return abs(box2(q - c, h)); }
+float litOf(float id){
+  if (id > 10.5 && id < 12.5) return bit(uLit, 0.);
+  if (id > 12.5 && id < 13.5) return bit(uLit, 1.);
+  if (id > 13.5 && id < 14.5) return bit(uLit, 2.);
+  if ((id > 14.5 && id < 16.5) || id > 53.5) return bit(uLit, 3.);
+  if (id > 16.5 && id < 18.5) return bit(uLit, 4.);
+  if (id > 18.5 && id < 22.5) return bit(uLit, 5.);
+  if ((id > 22.5 && id < 24.5) || (id > 49.5 && id < 51.5)) return bit(uLit, 6.);
+  if ((id > 24.5 && id < 25.5) || (id > 51.5 && id < 53.5)) return bit(uLit, 7.);
+  if (id > 27.5 && id < 28.5) return bit(uLit, 8.);
+  if (id > 28.5 && id < 30.5) return bit(uLit, 9.);
+  if (id > 30.5 && id < 32.5) return bit(uLit, 10.);
+  return 0.;
+}
+void main(){
+  vec2 uv = (gl_FragCoord.xy - .5 * uRes) / uRes.y * 2.;
+  vec3 rd = normalize(uF + uv.x * uFov * uR + uv.y * uFov * uU), ro = uRo;
+  // only rays that come near the board
+  vec3 bc = vec3(.6, .6, .6); float bR = 7.6;
+  vec3 oc = ro - bc; float bb = dot(oc, rd), cc = dot(oc, oc) - bR * bR, hh = bb * bb - cc;
+  if (hh < 0.) { gl_FragColor = vec4(0.); return; }
+  float t = max(0., -bb - sqrt(hh)), tEnd = -bb + sqrt(hh);
+  vec3 p; vec2 hit; bool found = false;
+  float pix = uFov * 2. / uRes.y, edge = 1e5;
+  for (int i = 0; i < 160; i++) {
+    p = ro + rd * t;
+    hit = map(p);
+    edge = min(edge, hit.x / (t * pix));
+    if (hit.x < .0007 * t) { found = true; break; }
+    t += hit.x * .9;
+    if (t > tEnd) break;
+  }
+  if (!found) {
+    // the board's shadow on the paper underneath
+    float tp = (-.3 - ro.y) / rd.y;
+    if (tp > 0. && rd.y < 0.) {
+      vec3 g = ro + rd * tp;
+      float sh = 1. - shadow(g, normalize(vec3(-.35, 1., .3)));
+      float a = sh * .32 * smoothstep(7., 3., length(g.xz - vec2(.4, .3)));
+      gl_FragColor = vec4(vec3(.07) * a, a);
+    } else gl_FragColor = vec4(0.);
+    return;
+  }
+  vec3 n = normalAt(p), v = -rd;
+  vec3 L = normalize(vec3(-.35, 1., .3)), H = normalize(L + v);
+  float dif = max(dot(n, L), 0.), ndv = max(dot(n, v), 0.), sp = pow(max(dot(n, H), 0.), 90.);
+  float F = .04 + .96 * pow(1. - ndv, 5.);
+  vec3 E = env(reflect(rd, n));
+  float id = hit.y;
+  vec3 col;
+  vec3 metal = vec3(.78, .79, .81) * (.25 + .4 * dif) + vec3(.75) * E * .45 + sp * .9;
+  vec3 black = vec3(.03) * (.4 + .6 * dif) + F * E * .4 + sp * .35;
+  vec3 gold = vec3(.86, .64, .26) * (.2 + .3 * dif) + vec3(.86, .64, .26) * E * .65 + sp * .9;
+  if (id < 10.5) {
+    // the board: green solder mask, copper traces under it, white printing, gold round the holes
+    vec2 q = p.xz;
+    vec3 g = vec3(.05, .29, .16);
+    if (n.y > .5) {
+      vec3 tr = traces(q);
+      float line = smoothstep(.03, .018, tr.x);
+      vec3 tc = vec3(.12, .42, .23);
+      float on = tr.y >= 0. ? bit(uTr, tr.y) : 0.;
+      float pulse = smoothstep(.22, 0., abs(mod(tr.z - uT * 2.2, 1.1) - .55));
+      g = mix(g, mix(tc, uCol * (1.1 + 1.4 * pulse), on), line);
+      // fine copper all over, the way a real board is covered in it
+      float fine = smoothstep(.012, .004, abs(fract(q.x * 6. + floor(q.y * 3.) * .37) - .5) / 6.) * step(.5, hash(floor(q * 3.)));
+      g = mix(g, tc, fine * .5 * (1. - line));
+      float silk = min(min(rectLine(q, vec2(-1.2, -.1), vec2(.95)), rectLine(q, vec2(.55, -.1), vec2(.8, .6))), min(rectLine(q, vec2(-3.1, -1.25), vec2(.65, .72)), rectLine(q, vec2(-1., -2.45), vec2(2.62, .33))));
+      silk = min(silk, min(rectLine(q, vec2(1.95, -.85), vec2(.42)), rectLine(q, vec2(1.95, 1.15), vec2(.38))));
+      vec2 tq = q - vec2(-2.9, -2.05); float text = step(abs(tq.y), .05) * step(abs(tq.x), .5) * step(.35, fract(tq.x * 9.));
+      tq = q - vec2(1.3, 2.45); text = max(text, step(abs(tq.y), .05) * step(abs(tq.x), .4) * step(.35, fract(tq.x * 9.)));
+      g = mix(g, vec3(.93), max(smoothstep(.016, .006, silk), text));
+      float pad = length(vec2(abs(q.x + 1.) - 2.9, abs(q.y) - 2.45));
+      g = mix(g, vec3(.86, .64, .26), step(pad, .3));
+      col = g * (.35 + .65 * dif) + F * E * .3 + sp * .45;
+    } else col = vec3(.24, .2, .12) * (.4 + .6 * dif);        // the edge of the board
+  } else if (id < 11.5) col = vec3(.82, .83, .85) * (.3 + .35 * dif) + vec3(.8) * E * .35 + sp;   // the processor's lid
+  else if (id < 12.5) col = vec3(.07, .2, .13) * (.4 + .6 * dif) + sp * .3;
+  else if (id < 13.5 || (id > 34.5 && id < 35.5) || (id > 37.5 && id < 38.5) || id > 30.5 && id < 31.5) col = black;
+  else if (id < 14.5 || (id > 35.5 && id < 36.5) || (id > 29.5 && id < 30.5)) col = metal * .95;
+  else if (id < 15.5 || (id > 16.5 && id < 17.5) || (id > 18.5 && id < 19.5) || (id > 22.5 && id < 23.5) || (id > 24.5 && id < 26.5)) col = metal;
+  else if (id < 16.5 || (id > 26.5 && id < 27.5)) col = black;
+  else if (id < 18.5) col = vec3(.12, .35, .85) * (.35 + .65 * dif) + F * E * .3 + sp * .5;   // USB 3: blue
+  else if (id < 20.5) col = vec3(.2, 1., .35) * (.6 + .4 * sin(uT * 7.));               // Ethernet's lights
+  else if (id < 21.5) col = vec3(1., .65, .1) * (.6 + .4 * step(.5, fract(uT * 1.3)));
+  else if (id < 22.5 || (id > 31.5 && id < 32.5) || (id > 41.5 && id < 42.5)) col = gold;
+  else if (id < 24.5) col = black;
+  else if (id < 28.5) col = black * 1.4;
+  else if (id < 29.5) {                                    // the microSD card: a printed label
+    col = mix(vec3(.08, .2, .55), vec3(.95), step(-3.9, p.x) * step(abs(p.z), .38) * .0 + step(p.x, -4.35) * .4) * (.4 + .6 * dif) + sp * .3;
+  }
+  else if (id < 33.5) col = vec3(1., .12, .1) * (.5 + .9);
+  else if (id < 34.5) col = vec3(.2, 1., .35) * (bit(uLit, 11.) > .5 ? (step(.5, fract(uT * 9.)) * 1.2 + .2) : .25);
+  else if (id < 37.5) col = vec3(.16) * (.4 + .6 * dif) + F * E * .3 + sp * .3;
+  else if (id < 39.5) col = vec3(.93, .9, .84) * (.4 + .6 * dif) + sp * .3;    // the ribbon sockets' latches
+  else if (id < 40.5) col = vec3(.72, .58, .42) * (.4 + .6 * dif) + sp * .2; // capacitors
+  else if (id < 41.5) col = mix(vec3(.04), vec3(.75), step(.035, abs(mod(p.x, .2) - .1))) * (.4 + .6 * dif) + sp * .2;   // resistors, silver at each end
+  else if (id < 49.5) col = gold;
+  else {
+    // the cables: matte black, a grey plug; light runs along them while they're busy
+    bool plug = mod(id, 2.) < .5;
+    col = plug ? vec3(.2) * (.4 + .6 * dif) + F * E * .3 + sp * .3 : vec3(.025) * (.4 + .6 * dif) + F * E * .15;
+    float along = id > 53.5 ? p.x : p.z;
+    col += uCol * litOf(id) * (plug ? .15 : smoothstep(.75, 1., fract(along * .9 - uT * 1.6)) * 1.2);
+  }
+  // what's busy glows in the colour of what's happening
+  float lit = litOf(id);
+  col = mix(col, col * .7 + uCol * .45, lit * (.55 + .45 * sin(uT * 5.)));
+  col *= .45 + .55 * shadow(p + n * .01, L);
+  float ao = 0.;
+  for (int i = 1; i <= 4; i++) { float s = .05 * float(i); ao += (s - map(p + n * s).x) / float(i); }
+  col *= clamp(1. - ao * 2., .3, 1.);
+  col = pow(col, vec3(1. / 2.2));
+  gl_FragColor = vec4(col, 1.);
+}`;
+  const VERT = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+  function create(canvas, opts) {
+    opts = opts || {};
+    let gl = null;
+    try { gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch (e) { gl = null; }
+    if (!gl) return null;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const prog = gl.createProgram();
+    try { gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); } catch (e) { if (opts.onError) opts.onError(e); return null; }
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = {};
+    ['uRes', 'uRo', 'uF', 'uR', 'uU', 'uFov', 'uT', 'uLit', 'uTr', 'uCol'].forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+    const pi = { yaw: 0.8, pitch: 0.62, dist: 12, fov: 0.42, target: [0.5, 0.35, 0.3], lit: 0, tr: 0, col: [1, 0.5, 0.2], quality: Math.min(2, devicePixelRatio || 1), spin: 0, spinP: 0, drag: false, still: !!opts.still };
+    let last = 0, frames = [], cam = null;
+    const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return v.map((x) => x / l); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    function camera() {
+      const cp = Math.cos(pi.pitch), t = pi.target;
+      const ro = [t[0] + pi.dist * cp * Math.sin(pi.yaw), t[1] + pi.dist * Math.sin(pi.pitch), t[2] + pi.dist * cp * Math.cos(pi.yaw)];
+      const f = norm([t[0] - ro[0], t[1] - ro[1], t[2] - ro[2]]), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+      return { ro, f, r, u };
+    }
+    pi.drag2 = (dx, dy) => { pi.yaw -= dx * 0.006; pi.pitch = Math.max(0.2, Math.min(1.35, pi.pitch + dy * 0.005)); pi.spin = -dx * 0.006; pi.spinP = dy * 0.005; };
+    // (on a narrow screen it steps back, so the whole board fits across)
+    pi.fovAt = (w, h) => pi.fov * Math.max(1, 1.3 * h / Math.max(1, w));
+    pi.project = (pt) => {
+      const c = cam || camera(), w = canvas.clientWidth, h = canvas.clientHeight;
+      const rel = [pt[0] - c.ro[0], pt[1] - c.ro[1], pt[2] - c.ro[2]];
+      const z = rel[0] * c.f[0] + rel[1] * c.f[1] + rel[2] * c.f[2];
+      const x = rel[0] * c.r[0] + rel[1] * c.r[1] + rel[2] * c.r[2], y = rel[0] * c.u[0] + rel[1] * c.u[1] + rel[2] * c.u[2];
+      const fv = pi.fovAt(w, h);
+      return [w / 2 + (x / z) / fv * h / 2, h / 2 - (y / z) / fv * h / 2];
+    };
+    pi.frame = function (now) {
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+      last = now;
+      if (!pi.drag) {
+        if (Math.abs(pi.spin) > 0.0002 || Math.abs(pi.spinP) > 0.0002) { pi.yaw += pi.spin; pi.pitch = Math.max(0.2, Math.min(1.35, pi.pitch + pi.spinP)); const f = Math.pow(0.05, dt); pi.spin *= f; pi.spinP *= f; }
+        else if (!pi.still) pi.yaw += Math.sin(now / 5200) * dt * 0.05;
+      }
+      frames.push(dt); if (frames.length > 40) frames.shift();
+      if (frames.length === 40 && frames.reduce((a, b) => a + b, 0) / 40 > 0.034 && pi.quality > 1) { pi.quality = Math.max(1, pi.quality * 0.85); frames = []; }
+      const w = canvas.clientWidth, h = canvas.clientHeight, k = pi.quality, W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      cam = camera();
+      gl.uniform2f(U.uRes, W, H); gl.uniform3fv(U.uRo, cam.ro); gl.uniform3fv(U.uF, cam.f); gl.uniform3fv(U.uR, cam.r); gl.uniform3fv(U.uU, cam.u);
+      gl.uniform1f(U.uFov, pi.fovAt(w, h)); gl.uniform1f(U.uT, now / 1000); gl.uniform1f(U.uLit, pi.lit); gl.uniform1f(U.uTr, pi.tr); gl.uniform3fv(U.uCol, pi.col);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    return pi;
+  }
+  root.PiGL = { create };
+})(window);
+
+// ---- Watch it work: the Raspberry Pi above, running DiceOS, and what happens on it when you use it ----
 (function () {
   'use strict';
   const G = window.DiceGfx, $ = (id) => document.getElementById(id);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const board = $('board'), stage = $('bstage'), log = $('log'), tvs = $('tvs'), desk = $('desk'), win = $('win'), toast = $('toast');
-  if (!board) return;
-  const NS = 'http://www.w3.org/2000/svg';
-  // the parts, on a board 560 by 370 (x, y from the back left corner; w, d across; h tall)
+  const stage = $('bstage'), canvas = $('pi'), tagsEl = $('pitags'), lines = $('pilines'), log = $('log'), tvs = $('tvs'), desk = $('desk'), win = $('win'), toast = $('toast');
+  if (!stage) return;
+  const pi = window.PiGL ? PiGL.create(canvas, { still }) : null;
+  if (!pi) { stage.classList.add('nogl'); }
+  // the parts that do things: which light they are in the drawing, a name, and a point to name it from
   const PARTS = {
-    gpio: ['gold', 54, 12, 330, 30, 9, 'The pins'],
-    wifi: ['metal', 36, 70, 70, 54, 7, 'Wi-Fi and Bluetooth'],
-    soc: ['chip', 150, 118, 98, 98, 8, 'Processor'],
-    ram: ['black', 274, 132, 74, 64, 6, 'Memory'],
-    usb1: ['metal', 446, 38, 108, 86, 44, 'USB'],
-    usb2: ['metal', 446, 138, 108, 86, 44, 'USB'],
-    eth: ['metal', 442, 238, 112, 100, 52, 'Ethernet'],
-    usbc: ['metal', 58, 334, 54, 34, 12, 'Power (USB-C)'],
-    hdmi0: ['metal', 150, 338, 42, 30, 10, 'HDMI'],
-    hdmi1: ['metal', 208, 338, 42, 30, 10, ''],
-    audio: ['black', 300, 328, 40, 40, 22, 'Sound'],
-    sd: ['card', -26, 162, 66, 70, 3, 'microSD card'],
-    kb: ['black', 640, 30, 120, 300, 7, 'Keyboard'],
+    soc: [0, 'Processor', [-1.2, 0.2, -0.1]], ram: [1, 'Memory', [0.55, 0.12, -0.1]], wifi: [2, 'Wi-Fi and Bluetooth', [-3.1, 0.16, -1.25]],
+    usb1: [3, 'USB', [3.6, 1.62, -1.75]], kb: [3, 'Keyboard', [6.4, 1.3, -1.75]], usb2: [4, 'USB 3', [3.6, 1.62, 0.02]], eth: [5, 'Ethernet', [3.55, 1.38, 1.82]],
+    usbc: [6, 'Power (USB-C)', [-3.13, 0.34, 2.45]], hdmi0: [7, 'HDMI, to the TV', [-1.65, 0.32, 2.45]], audio: [8, 'Sound', [1.15, 0.62, 2.25]],
+    sd: [9, 'microSD card', [-4.55, -0.2, 0]], gpio: [10, 'The pins', [-1.0, 0.86, -2.45]],
   };
-  const LEDS = { pwr: [16, 298, '#ff4040'], act: [16, 318, '#3cdc6c'] };
-  // the copper between them (in the same units)
-  const TRACES = {
-    pwr: 'M85 334V282H199V216', sd: 'M40 197H118V167H150', ram: 'M248 158H274M248 176H274', wifi: 'M106 96H172V118',
-    usb: 'M232 118V100H446', usb2: 'M248 204H418V181H446', eth: 'M240 216V288H442', hdmi: 'M171 216V338',
-    audio: 'M226 216V300H320V328', gpio: 'M199 118V42', kb: 'M640 81H554',
-  };
+  const TBIT = { pwr: 0, sd: 1, ram: 2, wifi: 3, usb: 4, usb2: 5, eth: 6, hdmi: 7, audio: 8, gpio: 9 };
   const SCEN = [
     { key: 'on', name: 'Switch it on', c: '#f06b1f', steps: [
       ['0.0 s', ['usbc'], ['pwr'], 'Power: 5 volts come in through USB-C', { tv: 'off', pwr: 1 }],
@@ -1381,14 +1694,14 @@
       ['14 s', ['soc', 'hdmi0'], ['hdmi'], 'The graphics part of the processor draws the desktop', { tv: 'desk' }],
       ['19 s', ['hdmi0'], ['hdmi'], 'DiceWeb is on the TV', { tv: 'desk' }]] },
     { key: 'key', name: 'Press a key', c: '#2f8fe0', steps: [
-      ['0 ms', ['kb'], ['kb'], 'You press D on the keyboard', { tv: 'desk', win: 'type', text: '' }],
-      ['1 ms', ['usb1', 'soc'], ['kb', 'usb'], 'USB tells the processor (it asks a thousand times a second)', {}],
+      ['0 ms', ['kb'], [], 'You press D on the keyboard', { tv: 'desk', win: 'type', text: '' }],
+      ['1 ms', ['usb1', 'soc'], ['usb'], 'USB tells the processor (it asks a thousand times a second)', {}],
       ['3 ms', ['soc', 'ram'], ['ram'], 'Linux hands the key to cage, the screen\'s keeper, then to Chromium', {}],
       ['6 ms', ['soc', 'ram'], ['ram'], 'DiceWeb puts a D in the box you\'re typing in', {}],
       ['11 ms', ['soc', 'hdmi0'], ['hdmi'], 'The graphics part draws it', { text: 'D' }],
       ['16 ms', ['hdmi0'], ['hdmi'], 'It\'s on the TV, one frame after you pressed it', { text: 'D' }]] },
     { key: 'web', name: 'Open a website', c: '#6fbf4a', steps: [
-      ['0 ms', ['kb', 'usb1', 'soc'], ['kb', 'usb'], 'You type an address into SereneTab', { tv: 'desk', win: 'web0' }],
+      ['0 ms', ['kb', 'usb1', 'soc'], ['usb'], 'You type an address into SereneTab', { tv: 'desk', win: 'web0' }],
       ['20 ms', ['soc', 'wifi'], ['wifi'], 'The Wi-Fi asks the website for its page', {}],
       ['180 ms', ['wifi', 'soc', 'ram'], ['wifi', 'ram'], 'The page comes back, and Shield takes out the ads and trackers', {}],
       ['260 ms', ['soc', 'ram'], ['ram'], 'Chromium lays it out, in a SereneTab tab', {}],
@@ -1397,94 +1710,61 @@
       ['0 s', ['wifi', 'soc'], ['wifi'], 'The video streams in over Wi-Fi, a few seconds ahead', { tv: 'desk', win: '' }],
       ['0.1 s', ['soc', 'ram'], ['ram'], 'The video part of the processor unpacks each picture', {}],
       ['0.2 s', ['soc', 'hdmi0'], ['hdmi'], '60 pictures a second go out to the TV', { tv: 'video' }],
-      ['0.2 s', ['hdmi0', 'audio'], ['hdmi'], 'The sound goes with them, down the same cable', { tv: 'video' }]] },
+      ['0.2 s', ['hdmi0', 'audio'], ['hdmi', 'audio'], 'The sound goes with them, down the same cable', { tv: 'video' }]] },
     { key: 'bell', name: 'Ring the doorbell', c: '#f2607a', steps: [
       ['0 s', ['wifi'], ['wifi'], 'Your laptop rings DiceLink\'s doorbell, from far away', { tv: 'off', win: '' }],
       ['2 s', ['wifi', 'soc'], ['wifi'], 'diced hears it, even with the screen off', {}],
       ['2.1 s', ['soc', 'hdmi0'], ['hdmi'], 'It wakes the TV, over the HDMI cable', { tv: 'desk' }],
-      ['3 s', ['soc', 'hdmi0', 'audio'], ['hdmi'], 'Ding-dong: "someone rang the doorbell"', { toast: 'DiceLink: someone rang the doorbell. You\'ll be asked before it connects.' }],
+      ['3 s', ['soc', 'hdmi0'], ['hdmi'], 'Ding-dong: "someone rang the doorbell"', { toast: 'DiceLink: someone rang the doorbell. You\'ll be asked before it connects.' }],
       ['9 s', ['wifi', 'soc'], ['wifi'], 'You say yes, and your laptop shows this screen', { toast: '' }]] },
     { key: 'app', name: 'Install an app', c: '#1fb5a5', steps: [
-      ['0 s', ['kb', 'usb1', 'soc'], ['kb', 'usb'], 'You pick an app in the Store', { tv: 'desk', win: 'store', prog: 0 }],
+      ['0 s', ['kb', 'usb1', 'soc'], ['usb'], 'You pick an app in the Store', { tv: 'desk', win: 'store', prog: 0 }],
       ['0.3 s', ['wifi', 'soc'], ['wifi'], 'diced asks Flathub for it', { prog: 12 }],
       ['4 s', ['wifi', 'soc', 'ram'], ['wifi', 'ram'], 'It comes down over Wi-Fi', { prog: 55 }],
       ['31 s', ['soc', 'sd'], ['sd'], 'And goes onto the microSD card', { prog: 90, act: 1 }],
       ['38 s', ['soc', 'hdmi0'], ['hdmi'], 'Installed. It\'s with your apps', { prog: 100 }]] },
   ];
-
-  // ---- build the board ----
-  const make = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; (parent || board).appendChild(e); return e; };
-  make('div', 'shadow'); const pcb = make('div', 'pcb'); make('div', 'edge-f'); make('div', 'edge-r');
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('class', 'tr'); svg.setAttribute('viewBox', '0 0 560 370');
-  board.appendChild(svg);
-  // the copper you can't follow (it's everywhere on a real board), and the holes it's screwed down by
-  const fine = document.createElementNS(NS, 'path');
-  let d = '';
-  for (let i = 0; i < 26; i++) { const y = 40 + i * 11; d += 'M' + (256 + (i % 5) * 6) + ' ' + y + 'h' + (150 - (i % 7) * 14) + 'v' + ((i % 3) * 6); }
-  fine.setAttribute('d', d); fine.setAttribute('class', 't'); fine.style.strokeWidth = '1'; fine.style.opacity = '.55';
-  svg.appendChild(fine);
-  [[22, 22], [399, 22], [22, 348], [399, 348]].forEach(([x, y]) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 9); c.setAttribute('class', 'hole'); svg.appendChild(c); });
-  const traces = {};
-  for (const [k, path] of Object.entries(TRACES)) {
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', path); p.setAttribute('class', 't');
-    svg.appendChild(p);
-    traces[k] = p;
+  // the names of what's busy, on white tabs with a hairline to it
+  const NS = 'http://www.w3.org/2000/svg';
+  const tags = {};
+  for (const [k, [, name]] of Object.entries(PARTS)) {
+    const t = document.createElement('div'); t.className = 'ptag'; t.textContent = name; tagsEl.appendChild(t);
+    const l = document.createElementNS(NS, 'path'); lines.appendChild(l);
+    tags[k] = { t, l };
   }
-  // little parts: resistors and capacitors, everywhere a real board has them
-  for (let i = 0; i < 34; i++) {
-    const x = 120 + ((i * 53) % 290), y = 232 + ((i * 37) % 80);
-    if (x > 280 && x < 350 && y > 300) continue;
-    const b = make('div', 'part black');
-    b.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + (i % 3 ? 12 : 8) + 'px;height:' + (i % 3 ? 7 : 12) + 'px;--h:3px';
-    make('b', 't', b); make('b', 'f', b); make('b', 'r', b);
-  }
-  const parts = {}, tags = {};
-  for (const [k, [kind, x, y, w, dd, h, name]] of Object.entries(PARTS)) {
-    const b = make('div', 'part ' + kind);
-    b.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + dd + 'px;--h:' + h + 'px';
-    make('b', 't', b); make('b', 'f', b); make('b', 'r', b);
-    parts[k] = b;
-    if (k === 'kb') { // keys on the keyboard
-      const keys = make('div', '', b);
-      keys.style.cssText = 'position:absolute;inset:8px;transform:translateZ(' + (h + 1) + 'px);display:grid;grid-template-columns:repeat(4,1fr);gap:5px';
-      for (let i = 0; i < 28; i++) { const kk = make('i', '', keys); kk.style.cssText = 'display:block;border-radius:3px;background:' + (i === 13 ? 'var(--kc,#3a3a40)' : '#3a3a40') + ';box-shadow:0 2px 0 #0a0a0b'; if (i === 13) parts.key = kk; }
-    }
-    if (name) {
-      const t = make('div', 'tag3');
-      t.textContent = name;
-      t.style.left = (x + w * 0.5) + 'px'; t.style.top = (y + dd * 0.5) + 'px';
-      t.style.transform = 'translateZ(' + (h + 26) + 'px) rotateZ(calc(-1 * var(--bz, -30deg))) rotateX(calc(-1 * var(--bx, 54deg)))';
-      tags[k] = t;
+  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  let lit = [];
+  function place() {
+    if (!pi) return;
+    const W = stage.clientWidth, done = [];
+    const on = Object.entries(tags).filter(([k, { t, l }]) => {
+      const yes = lit.includes(k);
+      t.classList.toggle('on', yes); l.style.opacity = yes ? '1' : '0';
+      return yes;
+    }).map(([k, tg]) => ({ k, ...tg, at: pi.project(PARTS[k][2]) })).sort((a, b) => a.at[1] - b.at[1]);
+    // each name sits above its part; if it would cover one already placed, it goes up a row
+    for (const g of on) {
+      const [x, y] = g.at, tw = g.t.offsetWidth, th = g.t.offsetHeight;
+      const left = Math.max(4, Math.min(W - tw - 4, x - tw / 2));
+      let ly = y - 46;
+      for (let n = 0; n < 6 && done.some((r) => left < r[2] + 6 && left + tw > r[0] - 6 && ly > r[1] - 4 && ly - th < r[3] + 4); n++) ly -= th + 8;
+      done.push([left, ly - th, left + tw, ly]);
+      g.t.style.transform = 'translate(' + left.toFixed(1) + 'px,' + (ly - th).toFixed(1) + 'px)';
+      g.l.setAttribute('d', 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'V' + ly.toFixed(1));
     }
   }
-  const leds = {};
-  for (const [k, [x, y, c]] of Object.entries(LEDS)) {
-    const b = make('div', 'part');
-    b.style.cssText = 'left:' + x + 'px;top:' + y + 'px;width:10px;height:10px;--h:2px';
-    const l = make('i', 'led', b);
-    l.style.setProperty('--lc', c);
-    leds[k] = l;
-  }
-  // the pulses that run along the copper
-  const pulses = [];
-  for (let i = 0; i < 8; i++) { const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', '5'); c.setAttribute('class', 'pulse'); c.style.display = 'none'; svg.appendChild(c); pulses.push(c); }
 
-  // the TV: the die, while it starts
+  // ---- the TV ----
   const tvd = $('tvdie');
   if (tvd && G) tvd.getContext('2d').drawImage(G.die(16, null, { key: 'tv' }), 0, 0);
   $('tvdock').innerHTML = ['#ff707a', '#f5c431', '#8fd16a', '#2bc4b2', '#3a9be8', '#d39cf5'].map((c) => '<i style="background:linear-gradient(180deg,color-mix(in srgb,' + c + ' 80%,#fff),' + c + ')"></i>').join('');
 
-  // ---- the size, and a little tilt towards the pointer ----
-  function fit() { const w = stage.clientWidth; board.style.setProperty('--bs', Math.min(1.18, Math.max(0.42, w / (w < 700 ? 880 : 780))).toFixed(3)); }
-  fit(); addEventListener('resize', fit);
-  stage.addEventListener('pointermove', (e) => {
-    if (still) return;
-    const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-    board.style.setProperty('--bx', (54 - y * 10).toFixed(2) + 'deg'); board.style.setProperty('--bz', (-30 + x * 14).toFixed(2) + 'deg');
-  });
-  stage.addEventListener('pointerleave', () => { board.style.setProperty('--bx', '54deg'); board.style.setProperty('--bz', '-30deg'); });
+  // ---- turning the board ----
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { if (!pi || e.button !== 0) return; drag = { x: e.clientX, y: e.clientY }; pi.drag = true; try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } stage.classList.add('grabbing'); });
+  canvas.addEventListener('pointermove', (e) => { if (!drag) return; pi.drag2(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; });
+  const up = () => { if (!drag) return; drag = null; pi.drag = false; stage.classList.remove('grabbing'); };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 
   // ---- playing what happens ----
   const buttons = $('scen');
@@ -1494,13 +1774,13 @@
     b.addEventListener('click', () => { play(i, true); });
     buttons.appendChild(b);
   });
-  let cur = -1, step = -1, timer = 0, activeT = [], visible = false, chosen = false;
-  const state = { tv: 'off', win: '', text: '', toast: '', prog: 0, pwr: 0 };
+  let cur = -1, step = -1, timer = 0, visible = false, chosen = false;
+  const state = { tv: 'off', win: '', text: '', toast: '', prog: 0, pwr: 0, act: 0 };
   function tv() {
-    for (const el of tvs.children) el.classList.toggle('on', el.dataset.s === (state.tv === 'video' ? 'video' : state.tv === 'boot' ? 'boot' : state.tv === 'desk' ? 'desk' : 'off'));
+    for (const el of tvs.children) el.classList.toggle('on', el.dataset.s === state.tv);
     if (state.win) desk.setAttribute('data-w', state.win); else desk.removeAttribute('data-w');
     if (state.toast) { desk.setAttribute('data-toast', ''); toast.textContent = state.toast; } else desk.removeAttribute('data-toast');
-    if (state.win === 'type') win.innerHTML = '<div>Notes</div><div class="box"></div>', win.querySelector('.box').textContent = state.text;
+    if (state.win === 'type') { win.innerHTML = '<div>Notes</div><div class="box"></div>'; win.querySelector('.box').textContent = state.text; }
     else if (state.win === 'web0' || state.win === 'web') win.innerHTML = state.win === 'web' ? '<div class="page"><i></i><i></i><i></i><i style="width:70%"></i><i></i></div>' : '<div class="box">djp7.pythonanywhere.com</div>';
     else if (state.win === 'store') win.innerHTML = '<div>Store</div><div style="font-weight:400;color:#555">Installing…</div><div class="prog"><i style="--p:' + state.prog + '%"></i></div>';
   }
@@ -1509,8 +1789,9 @@
     chosen = !!byHand || chosen;
     cur = i; step = -1;
     const sc = SCEN[i];
-    board.style.setProperty('--pc', sc.c);
+    if (pi) pi.col = hex(sc.c);
     log.style.setProperty('--pc', sc.c);
+    stage.style.setProperty('--pc', sc.c);
     buttons.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
     log.innerHTML = '';
     if (sc.key === 'on') Object.assign(state, { tv: 'off', win: '', text: '', toast: '', prog: 0, pwr: 0 });
@@ -1524,16 +1805,17 @@
       timer = setTimeout(() => { if (visible) play((cur + 1) % SCEN.length); }, chosen ? 4200 : 1800);
       return;
     }
-    const [at, lit, trs, words, st] = sc.steps[step];
+    const [at, parts, trs, words, st] = sc.steps[step];
+    state.act = 0;
     Object.assign(state, st);
-    if (st.pwr) state.pwr = 1;
-    for (const [k, el] of Object.entries(parts)) el.classList.toggle('lit', lit.includes(k));
-    for (const [k, t] of Object.entries(tags)) t.classList.toggle('dim', !lit.includes(k));
-    for (const [k, p] of Object.entries(traces)) p.classList.toggle('on', trs.includes(k));
-    activeT = trs.map((k) => traces[k]);
-    if (parts.key) parts.key.style.background = sc.key === 'key' && step === 0 ? sc.c : '#3a3a40';
-    leds.pwr.classList.toggle('on', !!state.pwr);
-    leds.act.classList.toggle('on', !!st.act);
+    lit = parts;
+    if (pi) {
+      let m = 0;
+      for (const k of parts) m |= 1 << PARTS[k][0];
+      if (state.act) m |= 1 << 11;
+      pi.lit = m;
+      pi.tr = trs.reduce((a, k) => a | (1 << TBIT[k]), 0);
+    }
     tv();
     const li = document.createElement('li');
     li.innerHTML = '<time></time><span></span>';
@@ -1541,32 +1823,21 @@
     li.querySelector('span').textContent = words;
     log.appendChild(li);
     while (log.children.length > 6) log.firstChild.remove();
-    timer = setTimeout(next, still ? 2200 : 1500);
+    timer = setTimeout(next, still ? 2200 : 1600);
   }
-  // pulses running along whatever's lit (and the activity light flickering while the card's busy)
-  function pulseLoop(now) {
-    if (visible) {
-      let n = 0;
-      for (const p of activeT) {
-        const L = p.getTotalLength();
-        for (let k = 0; k < 2 && n < pulses.length; k++, n++) {
-          const pt = p.getPointAtLength(((now / 1100 + k * 0.5) % 1) * L);
-          pulses[n].setAttribute('cx', pt.x.toFixed(1)); pulses[n].setAttribute('cy', pt.y.toFixed(1)); pulses[n].style.display = still ? 'none' : '';
-          pulses[n].style.fill = SCEN[cur] ? SCEN[cur].c : '#fff';
-        }
-      }
-      for (; n < pulses.length; n++) pulses[n].style.display = 'none';
-      if (leds.act.classList.contains('on')) leds.act.style.opacity = (Math.sin(now / 45) > 0 ? 1 : 0.35).toString();
-      else leds.act.style.opacity = '1';
-    }
-    requestAnimationFrame(pulseLoop);
+  let raf = 0;
+  function loop(now) {
+    raf = 0;
+    if (!visible) return;
+    if (pi) { pi.frame(now); place(); }
+    raf = requestAnimationFrame(loop);
   }
-  requestAnimationFrame(pulseLoop);
   new IntersectionObserver((es) => {
     visible = es[0].isIntersecting;
+    if (visible && !raf) raf = requestAnimationFrame(loop);
     if (visible && cur < 0) play(0);
     else if (visible && step >= SCEN[cur].steps.length) play((cur + 1) % SCEN.length);
-  }, { threshold: 0.25 }).observe($('work'));
+  }, { threshold: 0.2 }).observe($('work'));
 })();
 </script>
 </body>

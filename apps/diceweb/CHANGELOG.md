@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.2
+
+- **This Dice has everything inside it now, not gears.** Open it up and there are the things themselves: the computer at the bottom (a little circuit board), diced up the middle as a column, and round it Linux (an engine with cooling fins), the screen (with the desktop on it), DiceWeb's windows, Shield, Deuce in its two rings, DiceLink's laptop sending its signal and Dice Cloud, each wired to diced with light running along the cable. Open it further and they rise right up out of the box into a tower, and the lid lies back out of the way.
+- Fixed: the two sides that swing out had a smudge under them, from a floor inside each side that isn't really there.
+
 ## 2.9.1
 
 - **This Dice opens like a cabinet now**, instead of its sides falling off: the lid lifts and two sides swing out on hinges, and inside is a machine, nine geared plates turning on a shaft (one for each part of this Dice, from the computer up), with brass gear trains, pillars and chips with lights on. The same die as on the DiceOS page, drawn sharper (as many dots as the screen has).
