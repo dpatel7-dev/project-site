@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dice Workstation - the DiceOS desktop, on your Mac</title>
+<meta name="description" content="Dice Workstation is the DiceOS desktop as an app on your Mac: the same desktop, apps and look, in a window of its own. No administrator password, only your own files, and your Mac's rules stay in charge.">
+<style>
+  /* Dice Workstation: a Mac, with Dice in a window on it. The picture shows the
+     two layers on purpose: the Mac's bar and Dock outside (its rules), DiceOS
+     inside (yours). */
+  .page { --c: #ff707a; }
+  .ws { position: relative; width: min(860px, calc(100vw - 48px)); aspect-ratio: 16 / 10; overflow: hidden; border-radius: 14px;
+        background: radial-gradient(120% 90% at 15% 10%, #b8c6e6 0%, transparent 60%), radial-gradient(90% 80% at 90% 100%, #e7b9c9 0%, transparent 60%), #cdd3e3;
+        font: 12px/1.35 var(--read); color: #111113; }
+  /* the Mac's own bar along the top, and its Dock along the bottom: the Mac's, not Dice's */
+  .ws .macbar { position: absolute; inset: 0 0 auto; height: 4.6%; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: rgba(246, 246, 248, .72);
+                backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: 11px; font-weight: 600; }
+  .ws .macbar b { font-weight: 800; }
+  .ws .macbar span:last-child { margin-left: auto; font-weight: 500; }
+  .ws .macdock { position: absolute; left: 50%; bottom: 1.6%; transform: translateX(-50%); display: flex; gap: 6px; padding: 5px 7px; border-radius: 14px;
+                 background: rgba(246, 246, 248, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5); }
+  .ws .macdock i { width: 26px; height: 26px; border-radius: 7px; background: var(--t, #e8e8ee); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .08); }
+  .ws .macdock i.cubby { background: #f1f0ec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14' shape-rendering='crispEdges'%3E%3Cpath fill='%232a2833' d='M3 1h10v1H3zM2 2h1v10H2zM13 2h1v10h-1zM2 12h12v1H2zM4 13h2v1H4zM10 13h2v1h-2z'/%3E%3Cpath fill='%23f7f4ec' d='M3 2h10v10H3z'/%3E%3Cpath fill='%231a1e2a' d='M5 6h1v2H5zM10 6h1v2h-1zM7 9h2v1H7z'/%3E%3Cpath fill='%23ff707a' d='M11 3h1v1h-1z'/%3E%3C/svg%3E") center / 80% no-repeat; position: relative; }
+  .ws .macdock i.cubby::after { content: ""; position: absolute; left: 50%; bottom: -4px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: #3a3a40; }
+  /* Dice's window: DiceOS inside it */
+  .ws .win { position: absolute; left: 5%; right: 5%; top: 8.5%; bottom: 13%; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .18), 0 24px 50px -20px rgba(20, 20, 40, .55); }
+  .ws .sky { position: absolute; inset: 0; background: linear-gradient(#1b2347, #2c3a6e 55%, #445c8c); }
+  .ws .sky::before { content: ""; position: absolute; inset: 0 0 40%; background-image: radial-gradient(1.2px 1.2px at 12% 20%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 33% 12%, #fff 50%, transparent 51%),
+                     radial-gradient(1.4px 1.4px at 58% 26%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 76% 9%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 89% 31%, #fff 50%, transparent 51%),
+                     radial-gradient(1px 1px at 22% 40%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 67% 44%, #fff 50%, transparent 51%); opacity: .9; }
+  .ws .hill { position: absolute; left: -10%; right: -10%; border-radius: 50% 50% 0 0; }
+  .ws .hill.a { bottom: -30%; height: 62%; background: #2f5a4c; }
+  .ws .hill.b { bottom: -44%; height: 66%; left: 30%; background: #27493f; }
+  .ws .dbar { position: absolute; top: 3%; left: 2%; right: 2%; display: flex; justify-content: space-between; }
+  .ws .pill { display: flex; align-items: center; gap: 9px; padding: 4px 10px; border-radius: 10px; color: #fff; font-size: 10.5px; font-weight: 600;
+              background: rgba(30, 32, 48, .5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .ws .pill b { font-size: 12px; }
+  .ws .glass { position: absolute; border-radius: 10px; overflow: hidden; background: rgba(24, 26, 38, .86); color: #f2f2f6; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 16px 30px -14px rgba(0, 0, 0, .6); }
+  .ws .glass .tl { display: flex; gap: 4px; padding: 7px 8px; align-items: center; font-size: 10px; font-weight: 700; color: #c9c9d4; }
+  .ws .glass .tl i { width: 7px; height: 7px; border-radius: 50%; background: #ff5f57; }
+  .ws .glass .tl i + i { background: #febc2e; }
+  .ws .glass .tl i + i + i { background: #28c840; margin-right: 6px; }
+  .ws .files { left: 6%; top: 15%; width: 47%; height: 56%; }
+  .ws .files .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; padding: 8px 12px; }
+  .ws .files .f { display: grid; justify-items: center; gap: 4px; font-size: 9.5px; color: #d7d7e0; }
+  .ws .files .f i { width: 34px; height: 26px; border-radius: 4px 4px 5px 5px; background: linear-gradient(#8fcbff, #5aa8f0); position: relative; }
+  .ws .files .f i::before { content: ""; position: absolute; left: 0; top: -4px; width: 14px; height: 6px; border-radius: 3px 3px 0 0; background: #6ab4f5; }
+  .ws .files .f.doc i { width: 24px; height: 30px; border-radius: 3px; background: #f4f2ec; }
+  .ws .files .f.doc i::before { display: none; }
+  .ws .plan { left: 50%; top: 23%; width: 43%; height: 52%; }
+  .ws .plan .day { padding: 2px 12px 8px; display: grid; gap: 6px; }
+  .ws .plan .row { display: grid; grid-template-columns: 6px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 7px; background: rgba(255, 255, 255, .06); font-size: 10px; }
+  .ws .plan .row i { width: 6px; height: 100%; min-height: 14px; border-radius: 3px; background: var(--t); }
+  .ws .plan .row span { color: #a9a9b6; font-size: 9px; }
+  .ws .plan .row.done { opacity: .5; text-decoration: line-through; }
+  .ws .ddock { position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); display: flex; gap: 5px; padding: 5px 7px; border-radius: 12px;
+               background: rgba(30, 32, 48, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+  .ws .ddock i { width: 20px; height: 20px; border-radius: 6px; background: var(--t); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .18); }
+  .ws .tag { position: absolute; padding: 4px 9px; border-radius: 99px; font-size: 10.5px; font-weight: 700; background: #111113; color: #fff; white-space: nowrap; }
+  .ws .tag.mac { right: 3%; bottom: 3.2%; background: rgba(255, 255, 255, .85); color: #111113; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08); }
+  .ws .tag.dice { left: 7%; bottom: 15%; background: #ff707a; color: #241014; }
+  @media (max-width: 720px) {
+    .ws { aspect-ratio: 4 / 5; }
+    .ws .files { left: 5%; width: 90%; height: 34%; }
+    .ws .plan { left: 5%; width: 90%; top: 52%; height: 32%; }
+    .ws .tag.dice { display: none; }
+  }
+
+  /* what's Dice's, and what stays the Mac's */
+  .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+  .split > div { border-radius: 22px; padding: 22px 24px; box-shadow: inset 0 0 0 1px var(--line); }
+  .split > div:first-child { background: color-mix(in srgb, #ff707a 9%, var(--bg)); }
+  .split > div:last-child { background: var(--soft); }
+  .split h3 { margin: 0 0 10px; font-size: 1.15rem; }
+  .split ul { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; }
+  @media (max-width: 720px) { .split { grid-template-columns: 1fr; } }
+  .faq dt { font-weight: 700; margin-top: 16px; }
+  .faq dd { margin: 4px 0 0; color: var(--muted); max-width: 68ch; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="ahero wrap">
+    <div>
+      <h1>Dice Workstation</h1>
+      <p class="tagline">The DiceOS desktop, on your Mac.</p>
+      <p class="lede">Can't put DiceOS on the computer you use every day, like a school Mac? Dice Workstation is the same desktop as an <b>app</b>: DiceOS's windows, Files, Terminal, the Axiom planner, hum, gossip and the look you set up, in a window of its own. It isn't an operating system. Your Mac keeps its own, with <b>its settings and its rules</b>, and Dice works inside them. Cubby, the die with feet, keeps it.</p>
+      <p class="ahero-go"><a class="btn" href="#get">Get Dice Workstation</a><span>Free. Version {{workstation_version}}. For Macs (and Linux).</span></p>
+    </div>
+    <div class="stage" id="stage" role="img" aria-label="Cubby, the die with feet" style="--c:#ff707a"><canvas class="stage-bg"></canvas><canvas class="stage-who"></canvas></div>
+  </header>
+
+  <section class="wrap demo" aria-label="What Dice Workstation looks like">
+    <div class="ws" role="img" aria-label="A Mac's screen. Along the top is the Mac's own menu bar and along the bottom its own Dock. In the middle, Dice's window shows the DiceOS desktop: a Files window with the Mac user's own folders, the Axiom planner with today's homework, and Dice's own dock.">
+      <div class="macbar" aria-hidden="true"><b>Dice</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span><span>Tue 8:05 AM</span></div>
+      <div class="win" aria-hidden="true">
+        <div class="sky"></div><div class="hill a"></div><div class="hill b"></div>
+        <div class="dbar"><span class="pill"><b>Files</b> File Edit View</span><span class="pill">Tue, Sep 9 8:05 AM</span></div>
+        <div class="glass files"><div class="tl"><i></i><i></i><i></i>Home - Files</div>
+          <div class="grid"><span class="f"><i></i>Desktop</span><span class="f"><i></i>Documents</span><span class="f"><i></i>Downloads</span><span class="f"><i></i>Pictures</span>
+            <span class="f doc"><i></i>essay.docx</span><span class="f doc"><i></i>lab notes.md</span><span class="f"><i></i>Bio project</span></div></div>
+        <div class="glass plan"><div class="tl"><i></i><i></i><i></i>Axiom - Today</div>
+          <div class="day"><div class="row" style="--t:#8fd16a"><i></i>Math: worksheet 3.2<span>due 2nd</span></div>
+            <div class="row" style="--t:#f5c431"><i></i>English: essay draft<span>Thu</span></div>
+            <div class="row done" style="--t:#7cc4ff"><i></i>Bio: read ch. 4<span>done</span></div>
+            <div class="row" style="--t:#d39cf5"><i></i>Spanish quiz<span>Fri</span></div></div></div>
+        <div class="ddock"><i style="--t:#7cc4ff"></i><i style="--t:#f2b25c"></i><i style="--t:#3a3d4a"></i><i style="--t:#ef9f3a"></i><i style="--t:#f5c431"></i><i style="--t:#6fc3ff"></i><i style="--t:#ff7a8a"></i><i style="--t:#8a92a8"></i></div>
+      </div>
+      <span class="tag dice" aria-hidden="true">Dice: yours</span>
+      <div class="macdock" aria-hidden="true"><i style="--t:#e3e6ee"></i><i style="--t:#cfe3ff"></i><i style="--t:#f4e1c9"></i><i class="cubby"></i><i style="--t:#dfe9d6"></i><i style="--t:#ece2f4"></i></div>
+      <span class="tag mac" aria-hidden="true">The Mac: its own rules</span>
+    </div>
+  </section>
+
+  <section class="wrap" id="get" aria-labelledby="get-title">
+    <div class="gethead"><h2 id="get-title">Get Dice Workstation</h2></div>
+    <div class="getbox">
+    <ol class="steps3">
+      <li><b>On your Mac, open <span class="where">Terminal</span></b><p>Press ⌘ Space, type <b>Terminal</b>, press Return. <a href="/start">The picture guide shows you.</a></p></li>
+      <li><b>Copy the line below, paste it in, press Return</b><p>No administrator password: everything goes in your own home folder. Already have pca? Pick <b>dice workstation</b> there instead.</p></li>
+      <li><b>Type <code>dice</code></b><p>Or open <b>Dice</b> from Launchpad or Spotlight. It opens in a window of its own, in Chrome if you have it.</p></li>
+    </ol>
+    <div class="cmd"><code id="cmd">curl -fsSL {{origin}}/workstation/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="split-title">
+    <h2 id="split-title">What's Dice's, and what stays your Mac's</h2>
+    <div class="split">
+      <div>
+        <h3>In Dice</h3>
+        <ul>
+          <li>The DiceOS desktop: windows, the dock, widgets, DiceTV, Dice Home and your look.</li>
+          <li><b>Files</b> with your own files (your home folder, and USB sticks), and <b>Terminal</b>, as you.</li>
+          <li>The apps: the <b>Axiom</b> planner, Notes, hum, gossip, tidy, den, Calculator, Sketch, Photos, Deuce.</li>
+          <li>Websites as apps, and games that run in the cloud.</li>
+          <li>Dice Cloud: the same settings and files as your Dice PC at home.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Stays with your Mac</h3>
+        <ul>
+          <li>Wi-Fi, Bluetooth, the screen, and restarting or shutting down: in the Mac's own settings.</li>
+          <li>Installing apps: the way your Mac allows it (the App Store, or your school's Self Service).</li>
+          <li>Websites open in your Mac's own browser, so its filters and rules apply to them, the same as always.</li>
+          <li>Any rule whoever looks after the Mac has set. Dice never gets around one: if something isn't allowed, Dice says so.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="use-title">
+    <h2 id="use-title">In the terminal</h2>
+    <dl class="uses">
+      <dt><code>dice</code></dt><dd>open Dice (Launchpad and Spotlight have it too)</dd>
+      <dt><code>dice stop</code></dt><dd>close it, and its helper (your windows come back next time)</dd>
+      <dt><code>dice update</code></dt><dd>get the newest (pca keeps it up to date by itself)</dd>
+      <dt><code>dice status</code></dt><dd>is it running?</dd>
+      <dt><code>dice uninstall</code></dt><dd>remove it (your own files were never in it)</dd>
+    </dl>
+  </section>
+
+  <section class="wrap" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions</h2>
+    <dl class="faq">
+      <dt>Is it an operating system?</dt>
+      <dd>No. DiceOS is one (on a Raspberry Pi or a PC). Dice Workstation is DiceOS's desktop as an app, on top of macOS: Dice's helper runs as you, and only does what you can already do.</dd>
+      <dt>Does it need an administrator password?</dt>
+      <dd>No, never. It installs into <code>~/.dice-workstation</code>. If your Mac has no Python of its own, Dice gets a private copy in that folder.</dd>
+      <dt>Can I use it on a school Mac?</dt>
+      <dd>It's built to follow a managed Mac's rules, not to get around them. Your school's rules about what you install still count, though: if you aren't sure, ask first. If the Mac doesn't allow it to run, it stops and tells you.</dd>
+      <dt>Can other people on the same Mac get into my Dice?</dt>
+      <dd>No. Each person's Dice has its own key, kept where only they can read it, and only opens from their own account.</dd>
+      <dt>Windows or a Chromebook?</dt>
+      <dd>Not yet. <a href="/dice">DiceWeb</a> runs the same desktop in any browser, with no install.</dd>
+    </dl>
+  </section>
+
+  {{neighbours}}
+  <footer class="wrap foot"><a href="https://github.com/dpatel7-dev/DiceOS/tree/main/workstation">Dice Workstation's source code</a><a href="/dice">DiceOS</a><a href="/pca">pca, for all the apps</a></footer>
+</main>
+<script>
+{{art}}
+drawStage(document.getElementById('stage'), 'workstation');
+setupGet('workstation');
+// for Macs: the Terminal line, whatever computer is reading this
+document.getElementById('cmd').textContent = 'curl -fsSL ' + location.origin + '/workstation/install.sh | sh';
+document.querySelectorAll('.where').forEach((w) => { w.textContent = 'Terminal'; });
+</script>
+</body>
+</html>

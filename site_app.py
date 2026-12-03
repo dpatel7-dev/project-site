@@ -82,7 +82,7 @@ PROJECTS = [
 
 APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted')
 # newest news first: the order "what's new" lists the apps in (move an app up when it changes)
-NEWS_ORDER = ('tinted', 'dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'pca', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
+NEWS_ORDER = ('pca', 'tinted', 'dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
 NAMES = {'gossip': 'gossip', 'tot': 'Tree of Thought', 'pigeon': 'pigeon', 'pca': 'Project CLI Access', 'tidy': 'tidy',
          'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink', 'tinted': 'tinted'}
 
@@ -109,6 +109,8 @@ def _read(*parts):
 
 def version(app):
     try:
+        if app == 'workstation':  # (Dice Workstation lives in DiceOS, in its workstation/ folder)
+            return json.loads(_read('apps', 'dice', 'workstation', 'package.json'))['version']
         return json.loads(_read('apps', app, 'package.json'))['version']
     except Exception:
         return '?'
@@ -148,7 +150,9 @@ def _lead(point):
     if m:
         lead = m.group(1).rstrip(':').rstrip()
         rest = re.split(r'(?<=[.!?])\s+', m.group(2))[0] if len(lead) < 30 and m.group(2) else ''
-        out = lead + (': ' + rest.replace('**', '') if rest else '')
+        rest = rest.replace('**', '')
+        # (a lead that goes on mid-sentence, "**Windows apps on your Mac**, with Wine.", keeps its comma)
+        out = lead + ((rest if rest[:1] in ',;' else ': ' + rest) if rest else '')
         return out if len(out) <= 140 else out[:137].rsplit(' ', 1)[0] + '…'
     parts = re.split(r'(?<=[.!?])\s+', point)
     out = parts[0]
@@ -212,6 +216,7 @@ def fill(page, environ, extra=None, here=''):
         'locket_version': version('locket'),
         'dicelink_version': version('dicelink'),
         'tinted_version': version('tinted'),
+        'workstation_version': version('workstation'),
         'art': _read('pages', 'art.js') or '',
     })
     raw = {'art'}
@@ -336,7 +341,7 @@ MASCOTS = {'gossip': 'Pebble the penguin', 'tot': 'Rowan the tree', 'pigeon': 'C
            'scout': 'Pip the owl', 'roomy': 'Shelly the hermit crab', 'hey': 'Biscuit the dog', 'morph': 'Luma the jellyfish', 'shoo': 'Bramble the hedgehog',
            'magpie': 'Pica the magpie', 'medic': 'Lotl the axolotl', 'flash': 'Blink the firefly',
            'hum': 'Bumble the bumblebee', 'usual': 'Rocco the raccoon', 'locket': 'Bastion the armadillo',
-           'dicelink': 'Ping the little die', 'tinted': 'Rosé the chameleon'}
+           'dicelink': 'Ping the little die', 'tinted': 'Rosé the chameleon', 'workstation': 'Cubby the die'}
 
 
 def check_page(environ, start_response, path):
@@ -423,6 +428,69 @@ def _walk(base):
         for name in sorted(files):
             if not name.startswith('.') and not name.endswith('.pyc'):
                 yield os.path.join(root, name)
+
+
+# ── the planner: Axiom on its own, for anyone with a browser ───────────────
+# /planner is DiceWeb's page with only Axiom in it (js/planner.js), installable as an app and working with
+# no internet. Its files are DiceWeb's own, under /diceweb/; the planner's service worker keeps a copy.
+
+PLANNER_HEAD = ('<base href="/diceweb/"><script>window.DICE_PLANNER=1</script>'
+                '<link rel="manifest" href="/planner.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes">'
+                '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Axiom">'
+                '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+                '<link rel="apple-touch-icon" href="/planner-192.png">')
+PLANNER_MANIFEST = {
+    'name': 'Axiom - school planner', 'short_name': 'Axiom', 'id': '/planner', 'start_url': '/planner', 'scope': '/planner',
+    'display': 'standalone', 'background_color': '#0a0c10', 'theme_color': '#0a0c10',
+    'description': 'Classes, homework, tests, a calendar, notes and study sessions. Works with no internet; Dice Cloud keeps it the same everywhere.',
+    'icons': [{'src': '/planner-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': '/planner-512.png', 'sizes': '512x512', 'type': 'image/png'}],
+}
+# the newest when there's internet, the copy this browser kept when there isn't (and never the
+# "are you a person?" page, which has the same address as the page it stands in for)
+PLANNER_SW = r"""// Axiom's offline copy: the planner page and DiceWeb's files, kept as they were last time.
+const CACHE = 'axiom-planner-1';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;
+  const page = u.pathname === '/planner' || u.pathname === '/planner/';
+  if (!page && !u.pathname.startsWith('/diceweb/') && !/^\/planner[-.]/.test(u.pathname)) return;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE), key = page ? '/planner' : r;
+    try {
+      const res = await fetch(r);
+      if (res.ok) {
+        if (!page) await c.put(key, res.clone());
+        else { const t = await res.clone().text(); if (t.includes('DICE_PLANNER')) await c.put(key, new Response(t, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); }
+      }
+      return res;
+    } catch (err) {
+      const hit = await c.match(key, { ignoreSearch: page });
+      if (hit) return hit;
+      throw err;
+    }
+  })());
+});
+"""
+
+
+def planner_routes(environ, start_response, path):
+    """/planner and its app bits; None if it's not one of them."""
+    if path in ('/planner', '/planner/'):
+        page = _read('apps', 'diceweb', 'index.html')
+        if page is None:
+            return _send(start_response, '404 Not Found', 'not found\n', 'text/plain; charset=utf-8')
+        page = page.replace('<head>', '<head>' + PLANNER_HEAD, 1).replace('<title>DiceWeb</title>', '<title>Axiom</title>', 1)
+        page = page.replace('<meta name="theme-color" content="#ffffff">', '<meta name="theme-color" content="#0a0c10">', 1)
+        return _send(start_response, '200 OK', page)
+    if path == '/planner.webmanifest':
+        return _send(start_response, '200 OK', json.dumps(PLANNER_MANIFEST), 'application/manifest+json')
+    if path == '/planner-sw.js':
+        return _send(start_response, '200 OK', PLANNER_SW, 'text/javascript; charset=utf-8')
+    if path in ('/planner-192.png', '/planner-512.png'):
+        return _static(start_response, os.path.join(HERE, 'pages'), path.lstrip('/'))
+    return None
 
 
 def dice_tarball():
@@ -952,6 +1020,17 @@ def dice_routes(environ, start_response, path, method):
         return _static(start_response, DICEWEB, path[len('/diceweb/'):])
     if path.startswith('/dice/3d/'):
         return _static(start_response, DICE3D, path[len('/dice/3d/'):])
+    if path in ('/workstation/install.sh', '/workstation/install.ps1'):
+        # Dice Workstation (the DiceOS desktop as an app on a Mac): from here, it downloads Dice from here too
+        kind = path.rsplit('.', 1)[1]
+        text = _read('apps', 'dice', 'workstation', 'install.' + kind)
+        if text is None:
+            return _send(start_response, '404 Not Found', 'not found\n', 'text/plain; charset=utf-8')
+        o = origin(environ)
+        if o and kind == 'sh':
+            head, _, rest = text.partition('\n')
+            text = '%s\nDICE_SITE="${DICE_SITE:-%s}"\n%s' % (head, o, rest)
+        return _send(start_response, '200 OK', text, 'text/plain; charset=utf-8')
     if path == '/dice/install.sh':
         text = _read('apps', 'dice', 'install.sh')
         if text is None:
@@ -1116,7 +1195,11 @@ def application(environ, start_response):
 
     if path.startswith('/dice/link/'):
         return site_link.route(environ, start_response, path, method)
-    if path.startswith('/dice'):
+    if path.startswith('/planner'):
+        answer = planner_routes(environ, start_response, path)
+        if answer is not None:
+            return answer
+    if path.startswith('/dice') or path.startswith('/workstation/'):
         answer = dice_routes(environ, start_response, path, method)
         if answer is not None:
             return answer
@@ -1148,7 +1231,7 @@ def application(environ, start_response):
     pages = {'/apps': ('home', 'home'), '/apps/': ('home', 'home'), '/tot': ('tot', 'tot'), '/tot/': ('tot', 'tot'),
              '/pca': ('pca', 'pca'), '/pca/': ('pca', 'pca'), '/tidy': ('tidy', 'tidy'), '/tidy/': ('tidy', 'tidy'),
              '/den': ('den', 'den'), '/den/': ('den', 'den')}
-    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted'):
+    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'workstation'):
         pages['/' + name] = pages['/%s/' % name] = (name, name)
     for p, name in (('/start', 'start'), ('/new', 'new')):
         pages[p] = pages[p + '/'] = (name, name)
@@ -1158,7 +1241,7 @@ def application(environ, start_response):
         if page is not None:
             return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here=here), here, 'page', name not in OWN_LOOK)))
     if path == '/versions.json':  # what pca compares against to keep everything up to date
-        found = {app: version(app) for app in APPS + ('diceweb',) if version(app) != '?'}
+        found = {app: version(app) for app in APPS + ('diceweb', 'workstation') if version(app) != '?'}
         dv = (_read('apps', 'dice', 'VERSION') or '').strip()
         if dv:
             found['dice'] = dv

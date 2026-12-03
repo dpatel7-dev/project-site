@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.0
+
+- **The planner, on its own (`?planner=1`, and the website's /planner).** Axiom with nothing else of DiceWeb around it, for anyone with a browser: a school Mac, a Chromebook or a phone. Classes, homework, tests, the calendar, notes, study sessions and reminders, the same as in DiceOS. It installs as an app where the browser allows it ("Install as an app", or Add to Home Screen on an iPhone), works with no internet once it has opened, and **Sync** turns on Dice Cloud, so it's the same on your Dice PC, DiceWeb, Dice Workstation and your phone.
+- **Dice Workstation** (DiceOS's desktop as an app, on a Mac or Linux): DiceWeb knows when it's one. It's called Dice Workstation; Restart and Shut down become **Restart Dice** and **Quit Dice** (the computer itself is left alone); Settings leaves out Wi-Fi, Bluetooth, the screen, Shield, the password and the computer's name, time zone and keyboard, which are the computer's own; the Store's apps come from the computer (the App Store, or a school's Self Service); games and websites open in the computer's own browser. After an update, Dice restarts itself onto the new one.
+
 ## 2.12.3
 
 - **Settings, Power and updates: "Something not working? Make a report."** It gathers what DiceOS sees (its version, the screen, the graphics chip, whether apps are in windows, and the page's own recent errors) as text to copy or save in Downloads, for whoever is helping you. No passwords, keys, network names or addresses go in it.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.15.0
+- New: **Dice Workstation** (Cubby, the die with feet): the DiceOS desktop as an app on your Mac. The same desktop, apps, Files, Terminal and look as DiceOS, in a window of its own, for computers that can't run DiceOS (a school Mac, say). It needs no admin password, uses only your own files and permissions, and never changes the Mac's settings or gets around its rules: Wi-Fi, restarting and installing apps stay with the Mac. Type `dice` to open it.
+
 ## 1.14.0
 - New: **tinted** (Rosé, a chameleon who changes colour now and then): Windows apps on your Mac. Give it an installer or the app itself and it runs it with Wine, in a bottle of its own, with the app's real icon in Launchpad, Spotlight and the Dock. Getting Wine is one button and needs no password.
 

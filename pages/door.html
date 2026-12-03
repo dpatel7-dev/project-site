@@ -3,126 +3,481 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>djp7 - DiceOS, and little apps for your Terminal</title>
-<meta name="description" content="Two things live here. DiceOS: your own operating system for a Raspberry Pi or a PC, that you can also use in your browser. And sixteen little apps you open by typing one word in Terminal.">
+<title>djp7 - Dice, on whatever you've got</title>
+<meta name="description" content="DiceOS is an operating system for a Raspberry Pi or a PC. Can't install one? Dice comes as an app for a Mac, a school planner for any browser or phone, and a whole desktop in one tab. And little apps you open by typing one word.">
 <style>
-  /* The front door: two doors, each a little living pixel world. DiceOS on the
-     left (the Dice die floating by a Raspberry Pi on a hill), the apps on the right (all
-     the mascots wandering about a meadow). Plain white by day, black at night. */
-  body { min-height: 100svh; display: flex; flex-direction: column; }
-  .top { display: flex; align-items: center; justify-content: space-between; padding: 22px clamp(18px, 3vw, 34px) 0; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 1.5rem/1 var(--pixel); text-decoration: none; letter-spacing: .01em; }
-  .brand canvas { width: 32px; height: 32px; image-rendering: pixelated; }
-  .me { display: inline-flex; align-items: center; padding: 8px 15px; border-radius: 999px; color: var(--ink); text-decoration: none; font-size: .95rem; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
-  .me:hover { background: var(--soft); }
-  .me:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  main { flex: 1; display: flex; flex-direction: column; padding: 18px clamp(12px, 2vw, 22px) 22px; gap: 16px; }
-  .ask { margin: 8px clamp(6px, 1.4vw, 14px) 0; font: 700 clamp(1.9rem, 3.4vw, 2.8rem)/1.05 var(--pixel); letter-spacing: -.01em; }
-  .doors { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: min(640px, calc(100svh - 190px)); }
-  .door { position: relative; border-radius: 32px; overflow: hidden; isolation: isolate; box-shadow: inset 0 0 0 1px var(--line); background: var(--soft); cursor: pointer; display: flex; flex-direction: column; }
-  .door canvas.world { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; image-rendering: pixelated; transition: transform .8s var(--ease, cubic-bezier(.2,.8,.2,1)); transform-origin: 50% 80%; }
-  .door:hover canvas.world, .door:focus-within canvas.world { transform: scale(1.025); }
-  .panel { margin: clamp(14px, 2.4vw, 26px); padding: 24px 26px 26px; border-radius: 26px; max-width: 470px; }
-  .panel h2 { font: 700 clamp(2.6rem, 5vw, 4.4rem)/.92 var(--pixel); margin: 0 0 14px; letter-spacing: -.015em; }
-  .panel p { margin: 0; color: var(--muted); font-size: 1.1rem; max-width: 30em; }
-  .panel p b { color: var(--ink); }
-  .panel .go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  /* The front door. One question: what are you on? The die answers it first (it rolls in and lands on
+     the face for this computer), and each face is a computer: 1 a Raspberry Pi, 2 a PC, 3 a Mac, 4 a
+     Chromebook, 5 a phone, 6 a TV. Each shows what works there, drawn on that computer's own screen.
+     DiceOS's paper and grid, the apps' own colours, Pixelify Sans for names and Atkinson to read. */
+  .door { --c: #ff707a; }
+  .door section { padding-top: 0; }
+
+  /* ── the die, and what it says ── */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(300px, .92fr); align-items: center; gap: 8px 40px; padding-top: clamp(26px, 5vh, 58px); }
+  .hero h1 { margin: 0; font: 700 clamp(2.7rem, 6.2vw, 5.4rem)/1.02 var(--pixel); letter-spacing: -.025em; }
+  .hero h1 .lead { display: block; white-space: nowrap; }
+  /* the word that rolls: a slot, one computer's name showing at a time */
+  .reel { position: relative; display: block; width: fit-content; height: 1.28em; overflow: hidden; transition: width .45s cubic-bezier(.2, .8, .2, 1); margin-top: -.06em; }
+  .reel::after { content: ""; position: absolute; left: 0; right: 0; bottom: .1em; height: .09em; background: var(--dc, var(--c)); transition: background .4s; }
+  .reel .strip { display: flex; flex-direction: column; align-items: flex-start; will-change: transform; }
+  .reel .strip span { display: block; width: max-content; height: 1.28em; line-height: 1.28; white-space: nowrap; }
+  .reel .strip span::after { content: "."; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hero .lede { margin: 18px 0 0; max-width: 33em; color: var(--muted); font-size: 1.16rem; }
+  .hero .lede b { color: var(--ink); }
+  .go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
   .btn.soft { background: var(--glass); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
   .btn.soft:hover { background: var(--bg); }
-  .door[data-c] .btn.main { background: var(--c); color: #141416; }
-  .door[data-c] .btn.main:hover { background: color-mix(in oklab, var(--c) 86%, #fff); }
-  .door .facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 16px; font-size: .9rem; color: var(--muted); }
-  .door .facts span { display: inline-flex; align-items: center; gap: 7px; }
-  .door .facts span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--c); }
-  footer { padding: 4px clamp(18px, 3vw, 34px) 26px; color: var(--muted); font-size: .9rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-  footer a { color: inherit; }
-  @media (max-width: 860px) {
-    .doors { grid-template-columns: 1fr; }
-    .door { min-height: 540px; }
+  .btn.main { background: var(--dc, var(--ink)); color: #141416; transition: background .4s; }
+  .btn.main:hover { background: color-mix(in oklab, var(--dc, var(--ink)) 86%, #fff); }
+
+  .diebox { position: relative; aspect-ratio: 1; width: 100%; max-width: 560px; justify-self: center; touch-action: none; }
+  .diebox canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  .diebox canvas:active { cursor: grabbing; }
+  .diebox .floor { position: absolute; left: 22%; right: 22%; bottom: 8%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(17, 17, 19, .22), transparent); filter: blur(4px); }
+  .diebox .flat { position: absolute; inset: 18%; width: 64%; height: 64%; image-rendering: pixelated; display: none; }
+  .diebox.nogl canvas#die { display: none; }
+  .diebox.nogl .flat { display: block; }
+  .roll { position: absolute; right: 6%; bottom: 4%; font: 700 .92rem/1 var(--read); padding: 10px 14px; border-radius: 12px; border: 0; cursor: pointer;
+    background: var(--glass); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .roll:hover { background: var(--bg); }
+  .roll:focus-visible, .face:focus-visible, .way:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+  /* ── what are you on: the six faces ── */
+  .on { padding-top: clamp(40px, 7vh, 78px) !important; }
+  .on h2 { font: 700 clamp(1.9rem, 4vw, 2.7rem)/1.1 var(--pixel); margin: 0 0 16px; }
+  .faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .face { --fc: #888; display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 16px; border: 0; cursor: pointer; text-align: left; color: var(--muted);
+    font: 700 1rem/1.15 var(--read); background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); transition: background .25s, color .25s, box-shadow .25s; }
+  .face:hover { color: var(--ink); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--fc) 70%, transparent); }
+  .face[aria-selected=true] { color: #141416; background: var(--fc); box-shadow: none; }
+  .face svg { flex: none; width: 30px; height: 30px; }
+  .face svg rect { fill: var(--bg); stroke: currentColor; stroke-width: 1.4; }
+  .face[aria-selected=true] svg rect { fill: #fff; stroke: #141416; }
+  .face svg circle { fill: currentColor; }
+  .face[aria-selected=true] svg circle { fill: #141416; }
+
+  .deck { margin-top: 12px; border-radius: 30px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), var(--shadow); overflow: hidden; }
+  .panel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 10px 34px; padding: clamp(18px, 3vw, 34px); }
+  .panel[hidden] { display: none; }
+  .panel.in .show { animation: show-in .5s cubic-bezier(.2, .8, .2, 1); }
+  .panel.in .what > * { animation: what-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+  .panel.in .what > :nth-child(2) { animation-delay: .04s; }
+  .panel.in .what > :nth-child(3) { animation-delay: .08s; }
+  @keyframes show-in { from { opacity: 0; transform: scale(.97); } }
+  @keyframes what-in { from { opacity: 0; transform: translateX(12px); } }
+  .what h3 { margin: 0; font: 700 clamp(1.7rem, 3.2vw, 2.4rem)/1.05 var(--pixel); }
+  .what > p { margin: 10px 0 0; color: var(--muted); font-size: 1.06rem; max-width: 30em; }
+  .ways { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 8px; }
+  .way { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 14px 16px; border-radius: 18px; text-decoration: none;
+    background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s, background .2s; }
+  .way:hover { background: color-mix(in oklab, var(--wc) 10%, var(--bg)); box-shadow: inset 0 0 0 2px var(--wc); }
+  .way::before { content: ""; width: 12px; height: 12px; background: var(--wc); grid-row: span 2; align-self: start; margin-top: 5px; box-shadow: 3px 3px 0 color-mix(in oklab, var(--wc) 40%, transparent); }
+  .way b { font: 700 1.25rem/1.15 var(--pixel); }
+  .way span { grid-column: 2; color: var(--muted); font-size: .98rem; }
+  .way em { grid-column: 3; grid-row: 1 / span 2; font-style: normal; font-weight: 700; font-size: .92rem; padding: 8px 12px; border-radius: 11px; background: var(--wc); color: #141416; white-space: nowrap; }
+
+  /* ── each computer, with Dice on its screen ── */
+  .show { position: relative; display: grid; place-items: center; min-height: 340px; }
+  .dev { position: relative; }
+  .scr { position: relative; overflow: hidden; background: #1b2347; }
+  /* a monitor (the Pi's, the PC's) */
+  .mon { width: min(440px, 100%); }
+  .mon .bez { padding: 10px; border-radius: 16px; background: #1c1c21; box-shadow: 0 18px 30px -18px rgba(0, 0, 0, .6); }
+  .mon .scr { aspect-ratio: 16 / 10; border-radius: 6px; }
+  .mon .neck { width: 16%; height: 34px; margin: 0 auto; background: linear-gradient(90deg, #2a2a30, #3c3c44, #2a2a30); }
+  .mon .foot { width: 40%; height: 10px; margin: 0 auto; border-radius: 8px 8px 3px 3px; background: #2f2f36; }
+  .pi-board { position: absolute; left: -6%; bottom: -2px; width: 34%; image-rendering: pixelated; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .25)); }
+  .tower { position: absolute; right: -14%; bottom: 0; width: 21%; aspect-ratio: 2 / 4.4; border-radius: 10px; background: linear-gradient(90deg, #26262c, #34343c); box-shadow: 0 16px 26px -16px rgba(0, 0, 0, .6); }
+  .tower::before { content: ""; position: absolute; left: 14%; right: 14%; top: 10%; height: 3px; border-radius: 2px; background: linear-gradient(90deg, #ff707a, #f5c431, #8fd16a, #7cc4ff, #d39cf5); }
+  .tower::after { content: ""; position: absolute; left: 50%; top: 18%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #8fd16a; box-shadow: 0 0 8px #8fd16a; }
+  /* a laptop (a Mac, a Chromebook) */
+  .lap { width: min(470px, 100%); }
+  .lap .bez { padding: 9px 9px 12px; border-radius: 16px 16px 4px 4px; background: #18181c; }
+  .lap.cb .bez { background: #2b2b33; padding: 12px 12px 14px; }
+  .lap .scr { aspect-ratio: 16 / 10; border-radius: 4px; }
+  .lap .base { height: 14px; margin: 0 -6%; border-radius: 2px 2px 14px 14px; background: linear-gradient(#d3d3d9, #a9a9b2); box-shadow: 0 16px 24px -14px rgba(0, 0, 0, .5); position: relative; }
+  .lap.cb .base { background: linear-gradient(#4a4a54, #34343c); }
+  .lap .base::after { content: ""; position: absolute; left: 42%; right: 42%; top: 0; height: 5px; border-radius: 0 0 6px 6px; background: rgba(0, 0, 0, .18); }
+  /* a phone */
+  .ph { width: 200px; }
+  .ph .bez { padding: 9px; border-radius: 34px; background: #18181c; box-shadow: 0 20px 34px -18px rgba(0, 0, 0, .6); }
+  .ph .scr { aspect-ratio: 9 / 19; border-radius: 26px; }
+  /* a TV */
+  .tvset { width: min(500px, 100%); }
+  .tvset .bez { padding: 7px; border-radius: 8px; background: #111114; box-shadow: 0 18px 30px -18px rgba(0, 0, 0, .6); }
+  .tvset .scr { aspect-ratio: 16 / 9; border-radius: 2px; }
+  .tvset .legs { display: flex; justify-content: space-between; padding: 0 12%; }
+  .tvset .legs i { width: 6px; height: 18px; background: #2a2a30; border-radius: 0 0 3px 3px; }
+  .remote { position: absolute; right: -2%; bottom: -12px; width: 28px; height: 86px; border-radius: 14px; background: #26262c; transform: rotate(14deg); box-shadow: 0 10px 16px -8px rgba(0, 0, 0, .5); }
+  .remote::before { content: ""; position: absolute; left: 7px; top: 12px; width: 14px; height: 14px; border-radius: 50%; background: #4a4a54; box-shadow: 0 22px 0 -3px #ff707a, 0 36px 0 -3px #7cc4ff; }
+
+  /* what's on the screens: DiceOS's desktop, Dice Workstation, the planner, DiceTV (simple, in blocks) */
+  .s-sky { position: absolute; inset: 0; background: linear-gradient(#1b2347, #2c3a6e 55%, #4b6595); }
+  .s-sky::before { content: ""; position: absolute; inset: 0 0 45%; opacity: .9; background-image: radial-gradient(1.2px 1.2px at 12% 22%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 36% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 61% 28%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 80% 10%, #fff 50%, transparent 51%), radial-gradient(1.2px 1.2px at 90% 33%, #fff 50%, transparent 51%); }
+  .s-hill { position: absolute; left: -12%; right: 30%; bottom: -36%; height: 64%; border-radius: 50% 50% 0 0; background: #2f5a4c; }
+  .s-hill.b { left: 34%; right: -14%; bottom: -46%; height: 70%; background: #27493f; }
+  .s-bar { position: absolute; left: 3%; right: 3%; top: 4%; height: 7%; border-radius: 6px; background: rgba(30, 32, 48, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+  .s-win { position: absolute; border-radius: 6px; background: rgba(24, 26, 38, .88); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 20px -10px rgba(0, 0, 0, .6); }
+  .s-win::before { content: ""; position: absolute; left: 5%; top: 7%; width: 18%; height: 5%; min-height: 3px; border-radius: 3px;
+    background: radial-gradient(circle at 12% 50%, #ff5f57 26%, transparent 27%), radial-gradient(circle at 50% 50%, #febc2e 26%, transparent 27%), radial-gradient(circle at 88% 50%, #28c840 26%, transparent 27%); }
+  .s-win i { position: absolute; left: 8%; right: 8%; height: 7%; border-radius: 3px; background: var(--t, rgba(255, 255, 255, .14)); }
+  .s-dock { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); display: flex; gap: 3%; width: 46%; padding: 1.4% 2%; border-radius: 8px; background: rgba(30, 32, 48, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+  .s-dock i { flex: 1; aspect-ratio: 1; border-radius: 26%; background: var(--t); }
+  .s-macbar { position: absolute; inset: 0 0 auto; height: 6%; background: rgba(246, 246, 248, .8); }
+  .s-macdock { position: absolute; left: 50%; bottom: 2%; transform: translateX(-50%); display: flex; gap: 2%; width: 34%; padding: 1% 1.4%; border-radius: 7px; background: rgba(246, 246, 248, .6); }
+  .s-macdock i { flex: 1; aspect-ratio: 1; border-radius: 24%; background: var(--t, #e3e6ee); }
+  .s-mac { position: absolute; inset: 0; background: radial-gradient(120% 90% at 15% 10%, #b8c6e6 0%, transparent 60%), radial-gradient(90% 80% at 90% 100%, #e7b9c9 0%, transparent 60%), #cdd3e3; }
+  .s-inner { position: absolute; left: 6%; right: 6%; top: 11%; bottom: 15%; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .2), 0 14px 26px -12px rgba(20, 20, 40, .55); }
+  .s-plan { position: absolute; inset: 0; background: linear-gradient(170deg, #1c1626 0%, #3b2a3a 46%, #b0664f 82%, #e5a35d 100%); }
+  .s-plan::before { content: ""; position: absolute; left: 32%; right: 4%; bottom: 0; height: 46%; clip-path: polygon(0 100%, 38% 18%, 46% 8%, 54% 8%, 62% 18%, 100% 100%); background: #2a2436; }
+  .s-plan::after { content: ""; position: absolute; left: 32%; right: 4%; bottom: 0; height: 46%; clip-path: polygon(38% 18%, 46% 8%, 54% 8%, 62% 18%, 57% 28%, 52% 22%, 47% 29%, 42% 23%); background: #f3ead9; }
+  .s-side { position: absolute; left: 0; top: 0; bottom: 0; width: 18%; background: rgba(8, 10, 14, .55); display: grid; align-content: start; gap: 6%; padding: 6% 3%; z-index: 1; }
+  .s-side i { height: 5px; border-radius: 3px; background: rgba(243, 234, 217, .3); }
+  .s-side i:first-child { height: 12px; width: 12px; border-radius: 3px; background: #d4a857; margin-bottom: 6px; }
+  .s-cards { position: absolute; left: 22%; right: 4%; top: 8%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4%; z-index: 1; }
+  .s-cards.one { left: 6%; right: 6%; top: 15%; grid-template-columns: 1fr; gap: 3%; }
+  .s-card { padding: 7% 7% 8%; border-radius: 6px; background: rgba(14, 16, 22, .78); box-shadow: inset 0 0 0 1px rgba(243, 234, 217, .12); display: grid; gap: 6px; }
+  .s-card > b { display: block; height: 5px; width: 50%; border-radius: 3px; background: rgba(243, 234, 217, .5); }
+  .s-task { display: grid; grid-template-columns: 3px 1fr; gap: 6px; align-items: center; }
+  .s-task::before { content: ""; height: 100%; min-height: 12px; border-radius: 2px; background: var(--t); }
+  .s-task i { height: 5px; border-radius: 3px; background: rgba(243, 234, 217, .78); }
+  .s-task.done i { background: rgba(243, 234, 217, .25); }
+  .ph .s-plan::before, .ph .s-plan::after { left: 8%; right: 8%; height: 30%; }
+  .s-tabs { position: absolute; left: 0; right: 0; top: 0; height: 9%; display: flex; align-items: center; gap: 6%; padding: 0 8% 0 8%; background: rgba(8, 10, 14, .55); z-index: 1; }
+  .s-tabs i { height: 5px; flex: 1; border-radius: 3px; background: rgba(243, 234, 217, .3); }
+  .s-tabs i:first-child { flex: none; width: 14px; height: 14px; border-radius: 4px; background: #d4a857; }
+  .s-tabs i:nth-child(2) { background: #f3ead9; }
+  .s-tv { position: absolute; inset: 0; background: linear-gradient(#141018, #1f1a2a); }
+  .s-tvhero { position: absolute; left: 4%; right: 4%; top: 8%; height: 46%; border-radius: 8px; background: radial-gradient(80% 120% at 80% 30%, #f5c431 0%, transparent 55%), linear-gradient(120deg, #2b5f8a, #6a3f8f); }
+  .s-tvhero::after { content: ""; position: absolute; left: 6%; bottom: 14%; width: 38%; height: 12%; border-radius: 4px; background: rgba(255, 255, 255, .85); box-shadow: 0 -14px 0 -4px rgba(255, 255, 255, .5); }
+  .s-row { position: absolute; left: 4%; right: 4%; bottom: 10%; height: 26%; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.5%; }
+  .s-row i { border-radius: 8px; background: var(--t); }
+  .s-row i:first-child { box-shadow: 0 0 0 3px #fff; }
+
+  /* ── the apps ── */
+  .apps { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px 38px; align-items: center; padding-top: clamp(60px, 9vh, 96px) !important; }
+  .parade { position: relative; aspect-ratio: 16 / 9; border-radius: 30px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); background: var(--soft); }
+  .parade canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .apps h2, .lately h2 { font: 700 clamp(1.9rem, 4vw, 2.7rem)/1.1 var(--pixel); margin: 0 0 14px; }
+  .apps p { margin: 0; color: var(--muted); font-size: 1.08rem; max-width: 30em; }
+  .apps p b { color: var(--ink); }
+  .apps .cmd { margin-top: 20px; }
+
+  /* ── what's new ── */
+  .lately { padding-top: clamp(60px, 9vh, 96px) !important; }
+  .lately .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
+  .lately article { padding: 16px 18px; border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .lately article header { display: flex; align-items: baseline; gap: 10px; }
+  .lately article header a { font: 700 1.2rem/1.2 var(--pixel); text-decoration: none; }
+  .lately article header span { color: var(--faint); font-size: .88rem; }
+  .lately article ul { margin: 8px 0 0; padding-left: 1.1em; color: var(--muted); font-size: .96rem; }
+  .lately .all { display: inline-block; margin-top: 14px; color: var(--muted); }
+  .foot { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-top: 44px; padding-bottom: 20px; color: var(--muted); font-size: .95rem; }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; }
+    .diebox { order: -1; max-width: 300px; }
+    .faces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .panel { grid-template-columns: 1fr; }
+    .show { min-height: 280px; order: -1; }
+    .apps { grid-template-columns: 1fr; }
   }
-  @media (prefers-reduced-motion: reduce) { .door canvas.world { transition: none; } }
+  @media (max-width: 560px) {
+    .faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .face { font-size: .95rem; }
+    .way { grid-template-columns: 12px minmax(0, 1fr); }
+    .way em { grid-column: 2; grid-row: auto; justify-self: start; margin-top: 6px; }
+    .tower { right: -4%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reel, .reel .strip, .btn.main, .reel::after { transition: none !important; }
+    .panel.in .show, .panel.in .what > * { animation: none; }
+  }
 </style>
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="/" aria-label="djp7, the start"><canvas id="logo" width="32" height="32" aria-hidden="true"></canvas>djp7</a>
-  <a class="me" href="/me">Made by Dhruv</a>
-</header>
-<main>
-  <h1 class="ask">Pick a door</h1>
-  <div class="doors">
-    <section class="door" data-href="/dice" data-c style="--c:#ff707a" aria-labelledby="d-dice">
-      <canvas class="world" id="w-dice" aria-hidden="true"></canvas>
-      <div class="panel glass">
-        <h2 id="d-dice">DiceOS</h2>
-        <p>Your own operating system, set up just how you like before it ever starts. Put it on a <b>Raspberry Pi</b>'s microSD card or NVMe drive, or on a <b>PC</b> from a USB stick. Or use it here in your browser.</p>
-        <div class="go"><a class="btn main" href="/dice">Make it yours</a><a class="btn soft" href="/diceweb/">Try it in your browser</a></div>
-        <div class="facts"><span>Raspberry Pi or PC</span><span>Real Wi-Fi, files and Terminal</span><span>Day and night</span></div>
-      </div>
-    </section>
-    <section class="door" data-href="/apps" data-c style="--c:#7c9cff" aria-labelledby="d-apps">
-      <canvas class="world" id="w-apps" aria-hidden="true"></canvas>
-      <div class="panel glass">
-        <h2 id="d-apps">The apps</h2>
-        <p>Sixteen little apps you open by typing <b>one word</b> in Terminal: chat, your own drive, music, passwords, tidy folders, ask anything, and more.</p>
-        <div class="go"><a class="btn main" href="/apps">See the apps</a><a class="btn soft" href="/apps#get">Get them all</a></div>
-        <div class="facts"><span>Mac, Windows and Linux</span><span>No accounts</span><span>Free</span></div>
-      </div>
-    </section>
-  </div>
+<main class="door">
+  <section class="wrap hero" aria-labelledby="hi">
+    <div>
+      <h1 id="hi"><span class="lead">Dice, on your</span><span class="reel" aria-hidden="true"><span class="strip"></span></span><span class="sr" id="said">computer.</span></h1>
+      <p class="lede"><b>DiceOS</b> is an operating system for a Raspberry Pi or a PC. Can't put an operating system on yours? Dice still comes to you: as an <b>app on a Mac</b>, a <b>school planner</b> in any browser, and a <b>whole desktop</b> in one tab.</p>
+      <div class="go"><a class="btn main" id="go1" href="/dice">Make DiceOS yours</a><a class="btn soft" id="go2" href="/diceweb/">Try it in your browser</a></div>
+    </div>
+    <div class="diebox" id="diebox">
+      <span class="floor" aria-hidden="true"></span>
+      <canvas id="die" role="img" aria-label="The Dice die. Drag it to roll it."></canvas>
+      <canvas class="flat" id="flat" width="48" height="48" aria-hidden="true"></canvas>
+      <button class="roll" id="roll" type="button">Roll it</button>
+    </div>
+  </section>
+
+  <section class="wrap on" aria-labelledby="on-h">
+    <h2 id="on-h">What are you on?</h2>
+    <div class="faces" role="tablist" aria-label="Your computer" id="faces"></div>
+    <div class="deck" id="deck"></div>
+  </section>
+
+  <section class="wrap apps" aria-labelledby="apps-h">
+    <div class="parade"><canvas id="parade" aria-hidden="true"></canvas></div>
+    <div>
+      <h2 id="apps-h">Little apps, one word each</h2>
+      <p>Chat with friends, your own drive, music at the side of the screen, passwords, study cards, a code editor, tidy folders and more. You open each one by typing <b>one word</b> in Terminal, and <b>pca</b> gets them all for you.</p>
+      <div class="go"><a class="btn" href="/apps">See the apps</a><a class="btn soft" href="/start">Never used Terminal?</a></div>
+    </div>
+  </section>
+
+  <section class="wrap lately" aria-labelledby="news-h">
+    <h2 id="news-h">New lately</h2>
+    <div class="list">{{news_short}}</div>
+    <a class="all" href="/new">Everything that's new</a>
+  </section>
+
+  <footer class="wrap foot"><a href="/me">Made by Dhruv</a><a href="/start">Start here</a><a href="/new">What's new</a><a href="https://github.com/dpatel7-dev">GitHub</a></footer>
 </main>
-<footer><span>Two doors, one Dhruv.</span><span><a href="/new">What's new</a> &nbsp; <a href="/start">Start here</a></span></footer>
 
 <script src="/diceweb/js/art.js"></script>
 <script src="/diceweb/js/catalog.js"></script>
 <script src="/diceweb/js/die3d.js"></script>
 <script src="/diceweb/js/gfx.js"></script>
+<script src="/diceweb/js/diegl.js"></script>
 <script>
 (function () {
+  'use strict';
   const G = window.DiceGfx;
-  const night = () => (typeof djp7Night === 'function' ? djp7Night() : matchMedia('(prefers-color-scheme: dark)').matches);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const night = () => (typeof djp7Night === 'function' ? djp7Night() : matchMedia('(prefers-color-scheme: dark)').matches);
+  const $ = (s) => document.querySelector(s);
 
-  // the Dice die by the name (the same one DiceWeb draws), and the tab's icon
-  const logo = G.die(32, null, { key: 'logo', outline: night() ? [60, 60, 70] : null });
-  document.getElementById('logo').getContext('2d').drawImage(logo, 0, 0);
-  try { const l = document.querySelector('link[rel=icon]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' })); l.href = logo.toDataURL('image/png'); } catch (e) { /* keep the usual icon */ }
+  // ── what each face of the die is: a computer, and what works on it ──────────────────────────
+  const T = { dice: '#ff707a', link: '#8fb6ff', apps: '#7c9cff', ws: '#ff707a', plan: '#d4a857', web: '#2bc4b2', tv: '#f5c431' };
+  const DEV = [
+    { word: 'Raspberry Pi', tab: 'Raspberry Pi', c: '#8fd16a', dev: 'pi', title: 'A Raspberry Pi', text: 'DiceOS was made for it. Pick your apps, Wi-Fi and look on the website first, then put it on the Pi\'s microSD card or NVMe drive.',
+      ways: [['DiceOS', 'Your own operating system, set up before it starts', '/dice', 'Make it yours', T.dice], ['DiceLink', 'Use your Pi from your laptop, anywhere', '/dicelink', 'Get it', T.link]] },
+    { word: 'PC', tab: 'A PC', c: '#ff8a5b', dev: 'pc', title: 'A PC', text: 'A spare PC can run DiceOS from a USB stick, games included. On a PC that has to stay as it is, the apps run on Windows, and the planner in any browser.',
+      ways: [['DiceOS', 'From a USB stick, on a PC you can install on', '/dice', 'Make it yours', T.dice], ['The apps', 'One word each, in PowerShell', '/apps', 'See them', T.apps], ['Axiom', 'Your school planner, in a tab', '/planner', 'Open it', T.plan]] },
+    { word: 'Mac', tab: 'A Mac', c: '#7c9cff', dev: 'mac', title: 'A Mac, even a school one', text: 'Dice Workstation is the DiceOS desktop as an app. No administrator password, only your own files, and the Mac\'s own rules stay in charge.',
+      ways: [['Dice Workstation', 'The DiceOS desktop, in a window on your Mac', '/workstation', 'Get it', T.ws], ['The apps', 'Little apps you open with one word', '/apps', 'See them', T.apps], ['Axiom', 'Your school planner', '/planner', 'Open it', T.plan]] },
+    { word: 'Chromebook', tab: 'Chromebook', c: '#d4a857', dev: 'cb', title: 'A Chromebook', text: 'Nothing to install. Axiom keeps your classes, homework and tests, installs from the browser (where it\'s allowed), and works with no internet.',
+      ways: [['Axiom', 'Classes, homework, tests, a calendar and study sessions', '/planner', 'Open it', T.plan], ['DiceWeb', 'The whole Dice desktop, in one tab', '/diceweb/', 'Try it', T.web]] },
+    { word: 'phone', tab: 'A phone', c: '#2bc4b2', dev: 'phone', title: 'A phone', text: 'Put Axiom on your home screen: what\'s due today, your tests and your timetable, the same as on your laptop with Dice Cloud.',
+      ways: [['Axiom', 'Your school planner, in your pocket', '/planner', 'Open it', T.plan], ['Dice Cloud', 'The same planner on every computer you use', '/planner', 'Sync it', T.link]] },
+    { word: 'TV', tab: 'A TV', c: '#f5c431', dev: 'tv', title: 'A TV', text: 'A Raspberry Pi behind the TV makes it DiceTV: streaming apps, news, games in the cloud and your own things, with the remote you already have.',
+      ways: [['DiceOS', 'Starts as DiceTV, made for a remote', '/dice', 'Make it yours', T.dice], ['DiceWeb', 'See DiceTV in your browser first', '/diceweb/?start=tv', 'Try it', T.web]] },
+  ];
 
-  // a Raspberry Pi board, to sit by the die (a plain green board, no logo)
+  // ── the screens: Dice on each computer, in simple blocks ─────────────────────────────────────
+  const tiles = (cls, cols) => '<span class="' + cls + '">' + cols.map((c) => '<i style="--t:' + c + '"></i>').join('') + '</span>';
+  const DOCK = ['#7cc4ff', '#f2b25c', '#3a3d4a', '#ef9f3a', '#f5c431', '#6fc3ff', '#ff7a8a', '#8a92a8'];
+  const desk = () => '<span class="s-sky"></span><span class="s-hill"></span><span class="s-hill b"></span><span class="s-bar"></span>' +
+    '<span class="s-win" style="left:7%;top:17%;width:46%;height:52%"><i style="top:24%;width:60%"></i><i style="top:38%;--t:rgba(124,196,255,.6);width:40%"></i><i style="top:52%"></i><i style="top:66%;width:50%"></i></span>' +
+    '<span class="s-win" style="left:46%;top:27%;width:44%;height:46%"><i style="top:26%;--t:#8fd16a;width:30%"></i><i style="top:42%"></i><i style="top:58%;width:64%"></i></span>' + tiles('s-dock', DOCK);
+  const task = (c, done) => '<span class="s-task' + (done ? ' done' : '') + '" style="--t:' + c + '"><i></i></span>';
+  const plan = () => '<span class="s-plan"></span><span class="s-side"><i></i><i></i><i></i><i></i><i></i></span><span class="s-cards">' +
+    '<span class="s-card"><b></b>' + task('#8fd16a') + task('#7cc4ff', true) + '</span><span class="s-card"><b></b>' + task('#f5c431') + task('#d39cf5') + '</span><span class="s-card"><b></b>' + task('#ff8a5b') + '</span></span>';
+  const planPhone = () => '<span class="s-plan"></span><span class="s-tabs"><i></i><i></i><i></i><i></i></span><span class="s-cards one">' +
+    '<span class="s-card"><b></b>' + task('#8fd16a') + task('#7cc4ff', true) + '</span><span class="s-card"><b></b>' + task('#f5c431') + task('#d39cf5') + '</span><span class="s-card"><b></b>' + task('#ff8a5b') + '</span></span>';
+  const ws = () => '<span class="s-mac"></span><span class="s-macbar"></span><span class="s-inner">' + desk() + '</span>' + tiles('s-macdock', ['#e3e6ee', '#cfe3ff', '#f4e1c9', '#ff707a', '#dfe9d6']);
+  const tv = () => '<span class="s-tv"></span><span class="s-tvhero"></span>' + tiles('s-row', ['#e5484d', '#3d86d6', '#8fd16a', '#d39cf5', '#f0a43a']);
+  const SHOW = {
+    pi: () => '<div class="dev mon"><div class="bez"><div class="scr">' + desk() + '</div></div><div class="neck"></div><div class="foot"></div><canvas class="pi-board" width="24" height="13" data-board></canvas></div>',
+    pc: () => '<div class="dev mon" style="margin-right:12%"><div class="bez"><div class="scr">' + desk() + '</div></div><div class="neck"></div><div class="foot"></div><span class="tower"></span></div>',
+    mac: () => '<div class="dev lap"><div class="bez"><div class="scr">' + ws() + '</div></div><div class="base"></div></div>',
+    cb: () => '<div class="dev lap cb"><div class="bez"><div class="scr">' + plan() + '</div></div><div class="base"></div></div>',
+    phone: () => '<div class="dev ph"><div class="bez"><div class="scr">' + planPhone() + '</div></div></div>',
+    tv: () => '<div class="dev tvset"><div class="bez"><div class="scr">' + tv() + '</div></div><div class="legs"><i></i><i></i></div><span class="remote"></span></div>',
+  };
+
+  // a die's face, as a picture: n spots where a die has them
+  const SPOTS = { 1: [[2, 2]], 2: [[1, 1], [3, 3]], 3: [[1, 1], [2, 2], [3, 3]], 4: [[1, 1], [3, 1], [1, 3], [3, 3]], 5: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3]], 6: [[1, 1], [3, 1], [1, 2], [3, 2], [1, 3], [3, 3]] };
+  const pips = (n) => '<svg viewBox="0 0 30 30" aria-hidden="true"><rect x="2" y="2" width="26" height="26" rx="7"/>' + SPOTS[n].map(([x, y]) => '<circle cx="' + (x * 6.5 + 2) + '" cy="' + (y * 6.5 + 2) + '" r="2.6"/>').join('') + '</svg>';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const faces = $('#faces'), deck = $('#deck');
+  DEV.forEach((d, i) => {
+    const n = i + 1;
+    const b = document.createElement('button');
+    b.className = 'face'; b.type = 'button'; b.id = 'f' + n; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'p' + n); b.style.setProperty('--fc', d.c);
+    b.innerHTML = pips(n) + '<span>' + esc(d.tab) + '</span>';
+    b.addEventListener('click', () => pick(n, true));
+    faces.appendChild(b);
+    const p = document.createElement('div');
+    p.className = 'panel'; p.id = 'p' + n; p.hidden = true; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'f' + n);
+    p.innerHTML = '<div class="show">' + SHOW[d.dev]() + '</div><div class="what"><h3>' + esc(d.title) + '</h3><p>' + esc(d.text) + '</p><ul class="ways">' +
+      d.ways.map(([name, line, href, verb, c]) => '<li><a class="way" href="' + href + '" style="--wc:' + c + '"><b>' + esc(name) + '</b><span>' + esc(line) + '</span><em>' + esc(verb) + '</em></a></li>').join('') + '</ul></div>';
+    deck.appendChild(p);
+  });
+  // arrows move between the faces, as tabs do
+  faces.addEventListener('keydown', (e) => {
+    const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!k) return;
+    e.preventDefault();
+    const n = ((cur - 1 + k + 6) % 6) + 1;
+    pick(n, true); $('#f' + n).focus();
+  });
+  // the Pi's board, beside its screen (a plain green board, no logo)
   const BOARD = ['gggggggggggggggggggggggg', 'gYgYgYgYgYgYgYgYgYgYgYgg', 'gYgYgYgYgYgYgYgYgYgYgYgg', 'gGGGGGGGGGGGGGGGGGGGGGgS', 'gGGGGGGGGGGGGGGGGGGGGGSS',
     'gGGGKKKKKKGGGGGGGGGGGSSS', 'gGGGKMMMMKGGGGkkGGGGGSSS', 'gGGGKMMMMKGGGGkkGGGGGGGg', 'gGGGKMMMMKGGGGGGGGGGGSSS', 'gGGGKKKKKKGGGGGGGGGGGSSS', 'gGGGGGGGGGGGGGGGGGGGGSSS', 'goGGGGGGGGGGGGGGGGGGGGog', 'gggggggggggggggggggggggg'];
   const BINK = { g: '#1f6b42', G: '#2f9a5d', Y: '#e8b83a', K: '#26262c', M: '#b8bcc8', k: '#3a3d4a', S: '#c9ced6', o: '#8a8f99' };
+  document.querySelectorAll('[data-board]').forEach((cv) => { try { cv.getContext('2d').drawImage(G.sprite(BOARD, BINK, 'pi-board'), 0, 0); } catch (e) { /* no board */ } });
 
-  function door(canvas, make, extra) {
-    let world = null, raf = 0, last = 0, W = 0, H = 0;
-    const g = canvas.getContext('2d');
-    function size() {
-      const r = canvas.getBoundingClientRect();
-      const cell = Math.max(4, Math.round(r.width / 120));
-      W = Math.max(40, Math.round(r.width / cell)); H = Math.max(40, Math.round(r.height / cell));
-      canvas.width = W; canvas.height = H;
-      world = make(W, H);
-      draw(performance.now(), true);
+  // ── the word that rolls ─────────────────────────────────────────────────────────────────────
+  const reel = $('.reel'), strip = $('.reel .strip'), LAPS = 4;
+  for (let k = 0; k < LAPS; k++) DEV.forEach((d) => { const s = document.createElement('span'); s.textContent = d.word; strip.appendChild(s); });
+  const widths = [];
+  function measure() { [...strip.children].slice(0, 6).forEach((s, i) => { widths[i] = s.getBoundingClientRect().width; }); }
+  let at = 0;
+  function reelTo(n, spin) {
+    const i = n - 1, lh = strip.firstChild.getBoundingClientRect().height;
+    if (!widths.length) measure();
+    if (spin && !still) {
+      strip.style.transition = 'none';
+      strip.style.transform = 'translateY(' + (-(at % 6) * lh) + 'px)';
+      void strip.offsetHeight;
+      at = 6 * (LAPS - 1) + i;
+      strip.style.transition = 'transform 1.05s cubic-bezier(.12, .72, .18, 1)';
+    } else {
+      at = 6 * (LAPS - 1) + i;
+      strip.style.transition = still ? 'none' : 'transform .45s cubic-bezier(.2, .8, .2, 1)';
     }
-    function draw(now, force) {
-      if (!world) return;
-      if (!force && now - last < 50) return;
-      last = now;
-      world.draw(g, now / 1000, still);
-      if (extra) extra(g, world, now / 1000);
-    }
-    const loop = (now) => { draw(now); raf = requestAnimationFrame(loop); };
-    new ResizeObserver(() => { clearTimeout(size.t); size.t = setTimeout(size, 60); }).observe(canvas);
-    size();
-    if (!still) raf = requestAnimationFrame(loop);
+    strip.style.transform = 'translateY(' + (-at * lh) + 'px)';
+    reel.style.width = Math.ceil(widths[i]) + 'px';
   }
-  // the die floats at the right, clear of the panel, with the Pi to its left
-  door(document.getElementById('w-dice'), (W, H) => { const w = new G.World({ land: 'hills', c: '#ff707a', who: 'cubby', night: night(), W, H, layout: 'cover', seed: 'door-dice' }); w.mx = W - 28; return w; },
-    (g, w) => { const b = G.sprite(BOARD, BINK, 'pi-board'); g.drawImage(b, w.mx - b.width - 6, w.gy - b.height + 2); });
-  door(document.getElementById('w-apps'), (W, H) => new G.World({ land: 'meadow', c: '#7c9cff', who: null, night: night(), W, H, layout: 'wall', gang: true, gangDie: false, seed: 'door-apps' }));
+  addEventListener('resize', () => { widths.length = 0; measure(); reelTo(cur, false); });
 
-  // the whole door opens its page, not just the button
-  document.querySelectorAll('.door').forEach((d) => d.addEventListener('click', (e) => { if (!e.target.closest('a')) location.href = d.dataset.href; }));
+  // what a button says: Get Dice Workstation, Open Axiom, See the apps...
+  const say = ([name, , , verb]) => ({ 'Make it yours': 'Make ' + name + ' yours', 'Get it': 'Get ' + name, 'Open it': 'Open ' + name, 'See them': 'See ' + name.replace(/^The /, 'the '),
+    'Try it': 'Try ' + name, 'Sync it': 'Sync with ' + name })[verb] || name;
+
+  // ── picking a face: the word, the buttons, the panel, and the die ─────────────────────────────
+  let cur = 0;
+  function pick(n, turnDie, spinWord) {
+    const d = DEV[n - 1];
+    const changed = n !== cur;
+    cur = n;
+    document.documentElement.style.setProperty('--dc', d.c);
+    reelTo(n, spinWord);
+    $('#said').textContent = d.word + '.';
+    const [a, b] = d.ways;
+    const go1 = $('#go1'), go2 = $('#go2');
+    go1.href = a[2]; go1.textContent = say(a);
+    go2.href = b[2]; go2.textContent = say(b);
+    faces.querySelectorAll('.face').forEach((f, i) => { f.setAttribute('aria-selected', String(i === n - 1)); f.tabIndex = i === n - 1 ? 0 : -1; });
+    deck.querySelectorAll('.panel').forEach((p, i) => {
+      const on = i === n - 1;
+      p.hidden = !on;
+      if (on && changed) { p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); }
+    });
+    if (turnDie && D) D.show(n, true);
+  }
+
+  // ── the die: glossy, real 3D; drag it to roll it, and it lands on a face ───────────────────────
+  const box = $('#diebox'), cv = $('#die');
+  const DiceGL = window.DiceGL;
+  const AXES = { 1: [1, 0, 0], 6: [-1, 0, 0], 2: [0, 1, 0], 5: [0, -1, 0], 4: [0, 0, 1], 3: [0, 0, -1] };
+  const nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // where a face looks, once it's landed: at you, tipped a little so the top and a side show too
+  const FACING = nrm([-0.36, -0.42, 0.83]);
+  let D = null;
+  try { D = DiceGL && DiceGL.create(cv, { idle: false, maxDpr: 2 }); } catch (e) { D = null; }
+  if (!D) {
+    // no WebGL: the die as pixel art, the same one
+    box.classList.add('nogl');
+    try { $('#flat').getContext('2d').drawImage(G.die(48, null, { key: 'door' }), 0, 0); } catch (e) { /* nothing to draw */ }
+    D = null;
+  } else {
+    const Q = DiceGL.Q;
+    D.set({ zoom: 1.12, still });
+    const world = (q, a) => { const c = Q.toCols(q); return [c[0][0] * a[0] + c[1][0] * a[1] + c[2][0] * a[2], c[0][1] * a[0] + c[1][1] * a[1] + c[2][1] * a[2], c[0][2] * a[0] + c[1][2] * a[1] + c[2][2] * a[2]]; };
+    const arc = (u, v) => {
+      const d = dot(u, v);
+      if (d < -0.9999) return Q.axis(Math.abs(u[0]) < 0.9 ? cross(u, [1, 0, 0]) : cross(u, [0, 1, 0]), Math.PI);
+      const c = cross(u, v);
+      return Q.norm([c[0], c[1], c[2], 1 + d]);
+    };
+    let landing = null, want = 0, rolling = false;
+    const nearest = () => { let best = 1, top = -2; for (const n of [1, 2, 3, 4, 5, 6]) { const z = dot(world(D.q, AXES[n]), FACING); if (z > top) { top = z; best = n; } } return best; };
+    // turn so face n looks at you (over a moment, or straight away)
+    D.show = function (n, roll) {
+      if (still) { D.q = Q.mul(arc(world(D.q, AXES[n]), FACING), D.q); D.frame(performance.now()); return; }
+      if (roll) { want = n; rolling = true; landing = null; const a = Math.random() * Math.PI * 2; D.spin = [Math.cos(a) * 0.16, Math.sin(a) * 0.16]; return; }
+      landTo(n);
+    };
+    function landTo(n) {
+      const from = D.q.slice(), to = Q.mul(arc(world(D.q, AXES[n]), FACING), D.q);
+      D.spin = [0, 0];
+      landing = { from, to, t0: performance.now(), n };
+    }
+    // roll it: a good spin, and wherever it stops is your face
+    function roll() { want = 0; rolling = true; landing = null; const a = Math.random() * Math.PI * 2, s = 0.3 + Math.random() * 0.12; D.spin = [Math.cos(a) * s, Math.sin(a) * s]; }
+    $('#roll').addEventListener('click', roll);
+    // dragging turns it; let go fast and it rolls
+    let down = null, moved = 0;
+    cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; moved = 0; landing = null; rolling = false; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down[0], dy = e.clientY - down[1]; moved += Math.hypot(dx, dy); down = [e.clientX, e.clientY]; D.drag(dx, dy); });
+    const up = () => { if (!down) return; down = null; D.release(); if (moved < 6) roll(); else { want = 0; rolling = true; } };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); roll(); } });
+    cv.tabIndex = 0;
+
+    let on = true;
+    new IntersectionObserver((es) => { on = es[0].isIntersecting; }).observe(box);
+    const ease = (t) => 1 - Math.pow(1 - t, 3) * (1 - 1.7 * t * (1 - t)); // (ends with a little settle)
+    function frame(now) {
+      if (on && !document.hidden) {
+        if (landing) {
+          const t = Math.min(1, (now - landing.t0) / 620);
+          D.q = Q.slerp(landing.from, landing.to, Math.max(0, Math.min(1.04, ease(t))));
+          if (t >= 1) { D.q = landing.to; landing = null; }
+        } else if (rolling && !D.dragging && Math.hypot(D.spin[0], D.spin[1]) < 0.022) {
+          // slow enough: it falls onto a face (the one asked for, or whichever is nearest)
+          rolling = false;
+          const n = want || nearest();
+          landTo(n);
+          if (n !== cur || !want) pick(n, false, !want);
+        }
+        D.frame(now);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ── which computer this is, as far as the browser says: the die lands there first ──────────────
+  const ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  const mine = /SMART-TV|SmartTV|Tizen|Web0S|webOS|AFT[A-Z]|CrKey|BRAVIA/i.test(ua) ? 6 : /CrOS/.test(ua) ? 4 : /iPhone|iPod|iPad|Android/.test(ua) || touchMac ? 5
+    : /Macintosh/.test(ua) ? 3 : /Windows/.test(ua) ? 2 : /aarch64|armv7l|armv8l|Raspbian/.test(ua) ? 1 : /Linux/.test(ua) ? 2 : 3;
+  document.fonts && document.fonts.ready ? document.fonts.ready.then(() => { widths.length = 0; start(); }) : start();
+  let started = false;
+  function start() {
+    if (started) return; started = true;
+    measure();
+    pick(mine, false, false);
+    // the one moment: the die tumbles in and lands on this computer's face
+    if (D && D.show) D.show(mine, !still);
+  }
+  setTimeout(start, 1200); // (if the fonts are slow)
+
+  // ── the apps, wandering about a meadow ─────────────────────────────────────────────────────────
+  const pc = $('#parade');
+  if (pc && G.World) {
+    const g = pc.getContext('2d');
+    let world = null, last = 0, vis = true;
+    const size = () => {
+      const r = pc.getBoundingClientRect(), cell = Math.max(4, Math.round(r.width / 120));
+      const W = Math.max(40, Math.round(r.width / cell)), H = Math.max(30, Math.round(r.height / cell));
+      pc.width = W; pc.height = H;
+      world = new G.World({ land: 'meadow', c: '#7c9cff', who: null, night: night(), W, H, layout: 'wall', gang: true, gangDie: false, seed: 'door-apps' });
+      world.draw(g, performance.now() / 1000, still);
+    };
+    new ResizeObserver(() => { clearTimeout(size.t); size.t = setTimeout(size, 80); }).observe(pc);
+    new IntersectionObserver((es) => { vis = es[0].isIntersecting; }).observe(pc);
+    if (!still) (function loop(now) { if (vis && world && !document.hidden && now - last > 50) { last = now; world.draw(g, now / 1000, false); } requestAnimationFrame(loop); })(0);
+  }
 })();
 </script>
 </body>

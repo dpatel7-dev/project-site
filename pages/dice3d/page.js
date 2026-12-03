@@ -37,6 +37,121 @@
   $('pl-date').textContent = new Date().toLocaleDateString('en-US');
   $('pl-form').addEventListener('submit', (e) => { e.preventDefault(); scrollTo({ top: story.offsetTop + innerHeight * 1.2, behavior: still ? 'auto' : 'smooth' }); });
 
+  // ---------------------------------------------------------------- the plain old page breaks
+  // Scrolling, the old page cracks out from the middle, where the die is behind it, along lines like broken
+  // glass; then it breaks, and its pieces fly out past you as the die punches through, spinning, with a ring
+  // going out round it. All of it follows the scroll (back up, and it mends). The pieces are copies of the
+  // page itself, each cut to its shape and only as big as itself.
+  const SH = (function () {
+    if (still) return null;
+    const NS = 'http://www.w3.org/2000/svg';
+    const box = document.createElement('div'); box.className = 'st-shards'; box.setAttribute('aria-hidden', 'true');
+    const crack = document.createElementNS(NS, 'svg'); crack.setAttribute('class', 'st-crack'); crack.setAttribute('aria-hidden', 'true');
+    const shock = document.createElement('div'); shock.className = 'st-shock'; shock.setAttribute('aria-hidden', 'true');
+    pin.appendChild(box); pin.appendChild(crack); pin.appendChild(shock);
+    let pieces = [], cracks = [], Wd = 0, Ht = 0, hit = [0, 0], far = 1, snap = null;
+    const rnd = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    function build() {
+      Wd = pin.clientWidth; Ht = pin.clientHeight;
+      if (!Wd || !Ht) return;
+      hit = [Wd * 0.5, Ht * 0.52]; far = Math.hypot(Wd / 2, Ht / 2);
+      box.innerHTML = ''; crack.innerHTML = ''; pieces = []; cracks = [];
+      crack.setAttribute('viewBox', '0 0 ' + Wd + ' ' + Ht);
+      const r = rnd(9), N = Wd < 700 ? 9 : 12, RINGS = [0.07, 0.17, 0.32, 0.54, 0.84, 1.3];
+      // the corners: rays out from where it's hit, crossed by rings (each a little out of true)
+      const th = [...Array(N)].map((_, k) => (k + (r() - 0.5) * 0.55) / N * Math.PI * 2);
+      const V = [Array(N).fill(hit)].concat(RINGS.map((rad) => th.map((a) => { const d = rad * far * (1 + (r() - 0.5) * 0.3); return [hit[0] + Math.cos(a) * d, hit[1] + Math.sin(a) * d]; })));
+      const tpl = plain.cloneNode(true);
+      tpl.removeAttribute('id'); tpl.classList.remove('peel'); tpl.style.cssText = '';
+      tpl.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+      tpl.querySelectorAll('canvas').forEach((c) => { const im = document.createElement('img'); im.className = 'pl-snap'; im.alt = ''; c.replaceWith(im); });
+      tpl.querySelectorAll('input, button, a').forEach((e) => { e.tabIndex = -1; });
+      for (let m = 0; m < RINGS.length; m++) {
+        for (let k = 0; k < N; k++) {
+          const k2 = (k + 1) % N, poly = m === 0 ? [hit, V[1][k], V[1][k2]] : [V[m][k], V[m + 1][k], V[m + 1][k2], V[m][k2]];
+          const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]);
+          const bx = Math.max(0, Math.floor(Math.min(...xs))), by = Math.max(0, Math.floor(Math.min(...ys)));
+          const bx2 = Math.min(Wd, Math.ceil(Math.max(...xs))), by2 = Math.min(Ht, Math.ceil(Math.max(...ys)));
+          if (bx2 - bx < 2 || by2 - by < 2) continue; // (off the screen)
+          const el = document.createElement('div'); el.className = 'st-shard';
+          el.style.cssText = 'left:' + bx + 'px;top:' + by + 'px;width:' + (bx2 - bx) + 'px;height:' + (by2 - by) + 'px;clip-path:polygon(' +
+            poly.map((q) => (q[0] - bx).toFixed(1) + 'px ' + (q[1] - by).toFixed(1) + 'px').join(',') + ')';
+          const c = tpl.cloneNode(true);
+          c.style.cssText = 'position:absolute;left:' + (-bx) + 'px;top:' + (-by) + 'px;width:' + Wd + 'px;height:' + Ht + 'px';
+          el.appendChild(c);
+          // (a shade over it, darker as it turns away from the light: they read as flat pieces, tumbling)
+          const shade = document.createElement('i'); shade.className = 'st-shade';
+          el.appendChild(shade);
+          box.appendChild(el);
+          const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+          el.style.transformOrigin = (cx - bx).toFixed(1) + 'px ' + (cy - by).toFixed(1) + 'px';
+          const dx = cx - hit[0], dy = cy - hit[1], dl = Math.hypot(dx, dy) || 1;
+          const sp = 0.45 + r() * 0.6;
+          pieces.push({ el, shade, d: dl / far, dir: [dx / dl + (r() - 0.5) * 0.5, dy / dl + (r() - 0.5) * 0.5], sp, z: 260 + r() * 820,
+            ax: [r() - 0.5, r() - 0.5, (r() - 0.5) * 0.6], turn: 80 + r() * 300, drop: 0.12 + r() * 0.22 });
+        }
+      }
+      // the cracks: along the rays first, out from the middle, then round the rings
+      const seg2 = (a, b, at) => {
+        const p = document.createElementNS(NS, 'path'), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        p.setAttribute('d', 'M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'L' + b[0].toFixed(1) + ' ' + b[1].toFixed(1));
+        p.style.strokeDasharray = len.toFixed(1); p.style.strokeDashoffset = len.toFixed(1);
+        crack.appendChild(p); cracks.push({ p, len, at });
+      };
+      for (let m = 0; m < RINGS.length; m++) for (let k = 0; k < N; k++) {
+        seg2(V[m][k], V[m + 1][k], m / RINGS.length * 0.75);
+        if (m > 0 && m < 4) seg2(V[m][k], V[m][(k + 1) % N], 0.25 + m / RINGS.length * 0.75);
+      }
+      shock.style.left = hit[0] + 'px'; shock.style.top = hit[1] + 'px';
+    }
+    let crossed = false, built = false, size = '';
+    // p: 0, the old page whole; .14, cracked all over; after that, broken and flying; 1, gone
+    function set(p) {
+      const key = pin.clientWidth + 'x' + pin.clientHeight;
+      if (p > 0 && (!built || key !== size)) { build(); built = true; size = key; }
+      if (!built) return;
+      const C = 0.14;
+      // cracking
+      const ck = seg(p, 0.005, C);
+      crack.style.opacity = p < C ? 1 : 0;
+      for (const c of cracks) c.p.style.strokeDashoffset = (c.len * (1 - clamp((ck - c.at) / 0.25, 0, 1))).toFixed(1);
+      // the old page shivers, just before it goes
+      const shiver = seg(p, C - 0.05, C) * (p < C ? 1 : 0);
+      plain.style.transform = shiver ? 'translate(' + (Math.sin(p * 900) * 3 * shiver).toFixed(2) + 'px,' + (Math.cos(p * 1300) * 2 * shiver).toFixed(2) + 'px)' : '';
+      const broken = p >= C && p < 1;
+      plain.style.visibility = p >= C ? 'hidden' : 'visible';
+      plain.setAttribute('aria-hidden', p >= C ? 'true' : 'false');
+      box.style.visibility = broken ? 'visible' : 'hidden';
+      if (broken && !snap) {
+        // the spinning die of 1998, as it was when it broke
+        try { snap = $('pl-spin').toDataURL(); box.querySelectorAll('.pl-snap').forEach((im) => { im.src = snap; }); } catch (e) { snap = 'none'; }
+      }
+      if (!broken) snap = null;
+      if (broken) {
+        for (const q of pieces) {
+          const t = clamp((p - C - q.d * 0.2) / 0.62, 0, 1), e = Math.pow(t, 1.25);
+          if (!t) { q.el.style.transform = ''; q.el.style.opacity = '1'; continue; }
+          const x = q.dir[0] * e * Wd * q.sp, y = q.dir[1] * e * Ht * q.sp + e * e * Ht * q.drop;
+          q.el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,' + (e * q.z).toFixed(1) + 'px) rotate3d(' + q.ax.map((v) => v.toFixed(3)).join(',') + ',' + (e * q.turn).toFixed(1) + 'deg)';
+          q.el.style.opacity = (1 - seg(t, 0.5, 1)).toFixed(3);
+          q.shade.style.opacity = (Math.abs(Math.sin(e * q.turn * Math.PI / 180)) * 0.38).toFixed(3);
+        }
+      }
+      // the ring that goes out as it breaks
+      const sk = seg(p, C, C + 0.42);
+      shock.style.opacity = sk > 0 && sk < 1 ? ((1 - sk) * 0.9).toFixed(3) : '0';
+      shock.style.transform = 'translate(-50%, -50%) scale(' + (0.15 + outE(sk) * 5).toFixed(3) + ')';
+      // the moment it goes: the die gets a shove, and the paper's dots ripple out
+      if (p >= C && !crossed) {
+        crossed = true;
+        if (cube) cube.spin = [0.42, 0.16];
+        ripple(hit[0], hit[1], 1.5);
+      } else if (p < C - 0.02) crossed = false;
+    }
+    addEventListener('resize', () => { built = false; });
+    return { set };
+  })();
+
   // ---------------------------------------------------------------- the pieces, and what's on each
   // (the points are on each thing, in its own space: y up from the face it stands on, about 1 high)
   const FEAT = [
@@ -192,11 +307,14 @@
     const s = scrolled = clamp(-r.top / h, 0, 30);
     copies.feat.dataset.x = narrow ? '' : 'translateY(-50%) ';
     storyBox = { left: 0, top: 0, width: glc.clientWidth || w, height: glc.clientHeight || h };
-    // the plain old page slides away (and the real header and dock come in)
-    const p0 = ease(seg(s, 0.03, 0.9));
-    plain.style.transform = p0 ? 'perspective(1600px) translateX(' + (-p0 * 106).toFixed(2) + 'vw) rotateY(' + (p0 * 24).toFixed(2) + 'deg)' : '';
-    plain.style.visibility = p0 >= 1 ? 'hidden' : 'visible';
-    plain.setAttribute('aria-hidden', p0 >= 1 ? 'true' : 'false');
+    // the plain old page breaks (and the real header and dock come in); with less motion, it just fades
+    const p0 = seg(s, 0.01, 0.95);
+    if (SH) SH.set(p0);
+    else {
+      plain.style.opacity = (1 - p0).toFixed(3);
+      plain.style.visibility = p0 >= 1 ? 'hidden' : 'visible';
+      plain.setAttribute('aria-hidden', p0 >= 1 ? 'true' : 'false');
+    }
     document.body.classList.toggle('plain-on', s < 0.55);
     // the paper's grid and dots only while the story's on the screen
     bg.style.opacity = (1 - seg(-r.bottom / h, -0.6, -0.1)).toFixed(3);
@@ -210,7 +328,8 @@
     const burst = ease(seg(s, B0 + 0.1, B0 + 0.6)) * (1 - ease(seg(s, B1 - 0.45, B1)));
     const ringK = seg(s, B0 + 0.25, B0 + 0.6) * (1 - seg(s, B1 - 0.45, B1 - 0.1));
     const endK = ease(seg(s, B1, B1 + 0.35));
-    let zoom = lerp(0.62, 1, outE(seg(s, 0.2, 1.1)));
+    const punch = seg(s, 0.13, 0.8), backOut = (t) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
+    let zoom = still ? lerp(0.62, 1, outE(seg(s, 0.2, 1.1))) : lerp(0.3, 1, backOut(punch));
     zoom = lerp(zoom, narrow ? 0.74 : 0.88, kL);
     zoom = lerp(zoom, 0.74, burst);
     zoom = lerp(zoom, 0.62, endK);
@@ -251,7 +370,7 @@
     // a ripple from each piece as it comes out to face you
     if (cube && fi >= 0 && fi === lastI && lastT < 0.3 && ft >= 0.3) { const c = cube.project(cube.hero); ripple(c[0], c[1], 1, [FCOL[fi], hex(COLS[fi][1]), hex(COLS[fi][2])]); }
     lastT = ft; lastI = fi;
-    if (!revealed && s > 0.85 && cube) { revealed = true; const c = cube.project(cube.place); ripple(c[0], c[1], 1.1); }
+    if (!revealed && s > 0.85 && cube && !SH) { revealed = true; const c = cube.project(cube.place); ripple(c[0], c[1], 1.1); }
     // a soft light of its colour behind it
     if (cube && fi >= 0) {
       const c = cube.project(cube.hero);

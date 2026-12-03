@@ -111,6 +111,45 @@ class Site(unittest.TestCase):
         for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'tidy', 'pigeon'):
             self.assertIn(app, v)
 
+    def test_planner(self):
+        # Axiom on its own, for anyone with a browser: DiceWeb's page, installable, and kept for no internet
+        code, h, body = call('/planner')
+        self.assertEqual(code, 200)
+        text = body.decode()
+        self.assertIn('<head><base href="/diceweb/"><script>window.DICE_PLANNER=1</script>', text)
+        self.assertIn('<link rel="manifest" href="/planner.webmanifest">', text)
+        self.assertIn('<title>Axiom</title>', text)
+        self.assertIn('js/planner.js', text)
+        code, h, body = call('/planner.webmanifest')
+        self.assertEqual(code, 200)
+        m = json.loads(body)
+        self.assertEqual((m['start_url'], m['scope'], m['display']), ('/planner', '/planner', 'standalone'))
+        for icon in m['icons']:
+            code, h, png = call(icon['src'])
+            self.assertEqual((code, h['Content-Type'], png[:4]), (200, 'image/png', b'\x89PNG'))
+        code, h, body = call('/planner-sw.js')
+        self.assertEqual(code, 200)
+        self.assertTrue(h['Content-Type'].startswith('text/javascript'))
+        self.assertIn(b"includes('DICE_PLANNER')", body)  # (never keeps the "are you a person?" page in its place)
+
+    def test_dice_workstation(self):
+        text = self.page('/workstation', 'workstation')
+        self.assertIn('/workstation/install.sh | sh', text)
+        self.assertIn('"workstation":{"name":"Cubby"', text)
+        self.assertIn('Stays with your Mac', text)
+        code, h, body = call('/workstation/install.sh')
+        self.assertEqual(code, 200)
+        self.assertTrue(h['Content-Type'].startswith('text/plain'))
+        lines = body.decode().split('\n')
+        self.assertEqual(lines[0], '#!/bin/sh')
+        self.assertEqual(lines[1], 'DICE_SITE="${DICE_SITE:-https://djp7.pythonanywhere.com}"')
+        self.assertIn('no sudo, no admin password', body.decode())
+        code, _, body = call('/workstation/install.ps1')
+        self.assertEqual(code, 200)
+        self.assertIn(b'Macs and Linux', body)
+        v = json.loads(call('/versions.json')[2])
+        self.assertEqual(v['workstation'], v['dice'])  # (the same as DiceOS, which it comes with)
+
     def test_installers_remember_this_site(self):
         for path, line in [
             ('/install.sh', 'GOSSIP_HUB="${GOSSIP_HUB:-https://djp7.pythonanywhere.com}"'),
@@ -161,7 +200,7 @@ class Site(unittest.TestCase):
         self.assertEqual(code, 200)
         v = json.loads(body)
         # pca only looks at the apps it knows, so Dice and DiceWeb being here too is fine
-        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'dice', 'diceweb'})
+        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'dice', 'diceweb', 'workstation'})
         self.assertTrue(all(isinstance(x, str) and x.count('.') == 2 for x in v.values()))
 
     def test_the_dock(self):
@@ -264,7 +303,12 @@ class Site(unittest.TestCase):
 
     def test_personal_page(self):
         code, h, body = call('/')
-        self.assertIn('<a class="me" href="/me">Made by Dhruv</a>', body.decode())
+        door = body.decode()
+        self.assertIn('<a href="/me">Made by Dhruv</a>', door)
+        # the front door: what are you on, a face of the die each, and what works there
+        for bit in ('What are you on?', '/diceweb/js/diegl.js', "'/workstation'", "'/planner'", "'/dice'", '<header class="stop">', 'href="/planner"'):
+            self.assertIn(bit, door)
+        self.assertNotRegex(door, r'\{\{\w+\}\}')
         code, h, body = call('/me')
         me = body.decode()
         self.assertEqual(code, 200)
