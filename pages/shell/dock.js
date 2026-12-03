@@ -259,3 +259,86 @@
     window.dockShow.t = setTimeout(() => { el.classList.remove('dk-lit'); el.firstElementChild.style.transform = ''; lit = null; }, 2200);
   };
 })();
+
+// ── the paper, alive (only on the site's own pages, the ones with the top bar) ──
+// The die in the top bar tumbles to a new face as you read down the page (and when you point at it),
+// a hairline in the page's own colour fills along the bottom of the bar, and the paper's grid lights
+// up in that colour around the pointer. Nothing moves for people who've asked for less motion.
+(function () {
+  'use strict';
+  const bar = document.querySelector('.stop');
+  if (!bar) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const page = document.querySelector('.page, main') || document.body;
+  const colour = (getComputedStyle(page).getPropertyValue('--c') || '#7c9cff').trim();
+  bar.style.setProperty('--c', colour);
+
+  // the die: twelve pixels square, drawn face by face
+  const img = bar.querySelector('.brand img');
+  const cv = document.createElement('canvas');
+  cv.width = 12; cv.height = 12; cv.className = 'pix sdie'; cv.setAttribute('aria-hidden', 'true');
+  const PIPS = { 1: [[5, 5]], 2: [[2, 2], [8, 8]], 3: [[2, 2], [5, 5], [8, 8]], 4: [[2, 2], [8, 2], [2, 8], [8, 8]],
+    5: [[2, 2], [8, 2], [5, 5], [2, 8], [8, 8]], 6: [[2, 2], [8, 2], [2, 5], [8, 5], [2, 8], [8, 8]] };
+  function draw(n) {
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, 12, 12);
+    // (at night its edge is a lighter grey, or the black die would vanish into the dark)
+    g.fillStyle = document.documentElement.getAttribute('data-look') === 'dark' ? '#6a6a74' : '#111113';
+    g.fillRect(2, 0, 8, 12); g.fillRect(0, 2, 12, 8); g.fillRect(1, 1, 10, 10);
+    g.fillStyle = '#2a2a30'; g.fillRect(2, 1, 8, 10); g.fillRect(1, 2, 10, 8);
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(2, 1, 7, 1); // the gloss along its top edge
+    g.fillStyle = '#f6f5f0';
+    PIPS[n].forEach(([x, y]) => g.fillRect(x, y, 2, 2));
+  }
+  let face = 1, rolling = false, want = 1;
+  draw(face);
+  addEventListener('djp7look', () => draw(face));
+  if (img) img.replaceWith(cv); else bar.querySelector('.brand').prepend(cv);
+  // a roll: a quarter turn in three pixel steps, the new face showing from halfway
+  function roll(to) {
+    want = to;
+    if (rolling || to === face) return;
+    if (still.matches) { face = to; draw(face); return; }
+    rolling = true;
+    const dir = Math.random() < 0.5 ? -1 : 1, steps = [30, 60, -30, 0];
+    let i = 0;
+    (function step() {
+      if (i === 2) { face = want; draw(face); }
+      cv.style.transform = steps[i] ? 'rotate(' + dir * steps[i] + 'deg)' : '';
+      if (++i < steps.length) return setTimeout(step, 55);
+      rolling = false;
+      if (want !== face) roll(want);
+    })();
+  }
+  // how far down the page you are: the face (one to six), and the hairline
+  let ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const p = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+      bar.style.setProperty('--sp', p.toFixed(4));
+      roll(1 + Math.min(5, Math.floor(p * 6)));
+    });
+  }
+  addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+  bar.querySelector('.brand').addEventListener('pointerenter', () => { let n; do { n = 1 + Math.floor(Math.random() * 6); } while (n === face); roll(n); });
+
+  // the grid, lit in the page's colour around the pointer (a mouse or a pen: not a finger)
+  if (still.matches || !matchMedia('(pointer: fine)').matches) return;
+  const glow = document.createElement('div');
+  glow.className = 'paper-glow'; glow.setAttribute('aria-hidden', 'true');
+  glow.style.setProperty('--c', colour);
+  document.body.prepend(glow);
+  let mx = -999, my = -999, queued = false;
+  addEventListener('pointermove', (e) => {
+    mx = e.clientX; my = e.clientY;
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; glow.style.setProperty('--mx', mx + 'px'); glow.style.setProperty('--my', my + 'px'); glow.classList.add('on'); });
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => glow.classList.remove('on'));
+})();

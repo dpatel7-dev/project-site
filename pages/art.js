@@ -78,11 +78,7 @@ function drawStage(stage, id) {
     const ground = Math.round(rows * 0.79);
     skyGradient(g, cols, ground, top, low);
     if (night) {
-      for (let y = 1; y < ground * 0.7; y++) for (let x = 0; x < cols; x++) {
-        const r = rnd(x * 3.1, y * 1.7);
-        if (r > 0.99) { g.fillStyle = r > 0.997 ? '#fff6c8' : '#ffffff'; g.globalAlpha = 0.45 + (r - 0.99) * 55; g.fillRect(x, y, 1, 1); }
-      }
-      g.globalAlpha = 1;
+      // (the stars are in the air, below: they twinkle)
       const mx = Math.round(cols * 0.76), my = Math.round(rows * 0.2), R = 4;
       for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
         if (x * x + y * y > R * R + 2) continue;
@@ -96,12 +92,7 @@ function drawStage(stage, id) {
         if (d <= R * R + 1) { g.fillStyle = '#ffd96b'; g.fillRect(sx + x, sy + y, 1, 1); }
         else if (d <= (R + 1) * (R + 1) + 1) { g.fillStyle = 'rgba(255,230,150,.55)'; g.fillRect(sx + x, sy + y, 1, 1); }
       }
-      const CLOUD = ['...WWW....', '.WWWWWWW.W', 'WWWWWWWWWW', '.wwwwwwww.'];
-      [[0.08, 0.13], [0.42, 0.06]].forEach(([fx, fy]) => CLOUD.forEach((row, r) => [...row].forEach((ch, k) => {
-        if (ch === '.') return;
-        g.fillStyle = ch === 'W' ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.6)';
-        g.fillRect(Math.round(cols * fx) + k, Math.round(rows * fy) + r, 1, 1);
-      })));
+      // (the clouds are in the air, below: they drift)
     }
     // the ground: a light edge, then the app's colour with darker flecks
     const turf = night ? mixHex(c, '#000000', 0.42) : c;
@@ -127,6 +118,90 @@ function drawStage(stage, id) {
   paint();
   addEventListener('resize', paint);
   addEventListener('djp7look', paint);
+  stageAir(stage, bg, who, rnd);
+}
+
+// The air over an app's little world, which moves a little: by day two clouds drift across, at night
+// the stars twinkle and now and then one shoots. The mascot looks around now and then, and hops when
+// you click it. Ten pictures a second (it's pixels), only while it's on the screen, and not at all for
+// people who've asked for less motion.
+function stageAir(stage, bg, who, rnd) {
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const cv = document.createElement('canvas');
+  cv.className = 'stage-air'; cv.setAttribute('aria-hidden', 'true');
+  bg.after(cv);
+  const CLOUD = ['...WWW....', '.WWWWWWW.W', 'WWWWWWWWWW', '.wwwwwwww.'];
+  let on = false, timer = 0, shoot = null, nextShoot = 0;
+  const t0 = performance.now();
+  function frame() {
+    const cols = bg.width, rows = bg.height;
+    if (!cols) return;
+    if (cv.width !== cols || cv.height !== rows) { cv.width = cols; cv.height = rows; cv.style.width = bg.style.width; cv.style.height = bg.style.height; }
+    const g = cv.getContext('2d'), t = (performance.now() - t0) / 1000, night = isNight(), ground = Math.round(rows * 0.79);
+    g.clearRect(0, 0, cols, rows);
+    if (night) {
+      for (let y = 1; y < ground * 0.7; y++) for (let x = 0; x < cols; x++) {
+        const r = rnd(x * 3.1, y * 1.7);
+        if (r <= 0.99) continue;
+        // each star at its own pace: some barely, a few in and out
+        const tw = 0.5 + 0.5 * Math.sin(t * (0.6 + r * 40 % 1.8) + r * 90);
+        g.globalAlpha = Math.max(0.15, (0.45 + (r - 0.99) * 55) * (0.55 + 0.45 * tw));
+        g.fillStyle = r > 0.997 ? '#fff6c8' : '#ffffff';
+        g.fillRect(x, y, 1, 1);
+      }
+      g.globalAlpha = 1;
+      // a shooting star, every so often: a short streak, gone in under a second
+      if (!shoot && t > nextShoot) { shoot = { x: cols * (0.15 + Math.random() * 0.5), y: rows * (0.05 + Math.random() * 0.18), at: t }; nextShoot = t + 7 + Math.random() * 9; }
+      if (shoot) {
+        const k = (t - shoot.at) / 0.8;
+        if (k >= 1) shoot = null;
+        else for (let i = 0; i < 6; i++) {
+          g.globalAlpha = (1 - k) * (1 - i / 6);
+          g.fillStyle = '#ffffff';
+          g.fillRect(Math.round(shoot.x + k * cols * 0.3 - i), Math.round(shoot.y + k * rows * 0.12 - i * 0.4), 1, 1);
+        }
+        g.globalAlpha = 1;
+      }
+    } else {
+      // two clouds, drifting at their own speeds, round and round
+      [[0.08, 0.13, 0.55], [0.42, 0.06, 0.35]].forEach(([fx, fy, sp]) => {
+        const span = cols + 12, x0 = Math.round(((cols * fx + t * sp) % span + span) % span) - 11;
+        CLOUD.forEach((row, r) => [...row].forEach((ch, k) => {
+          if (ch === '.') return;
+          g.fillStyle = ch === 'W' ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.6)';
+          g.fillRect(x0 + k, Math.round(rows * fy) + r, 1, 1);
+        }));
+      });
+    }
+  }
+  function run() { clearInterval(timer); timer = 0; frame(); if (on && !still.matches && !document.hidden) timer = setInterval(frame, 100); }
+  new IntersectionObserver((es) => { on = es[0].isIntersecting; run(); }).observe(stage);
+  document.addEventListener('visibilitychange', run);
+  addEventListener('djp7look', () => setTimeout(frame, 0));
+  addEventListener('resize', () => setTimeout(frame, 0));
+  if (still.matches) return;
+  // the mascot: looks the other way now and then, and hops when you click it
+  const base = 'translateX(-50%)';
+  let busy = false;
+  setInterval(() => {
+    if (!on || busy || document.hidden) return;
+    busy = true;
+    who.style.transform = base + ' scaleX(-1)';
+    setTimeout(() => { who.style.transform = base; busy = false; }, 1400 + Math.random() * 900);
+  }, 7000 + Math.random() * 4000);
+  stage.style.cursor = 'pointer';
+  stage.addEventListener('click', () => {
+    if (busy) return;
+    busy = true;
+    const flip = who.style.transform.includes('scaleX(-1)') ? ' scaleX(-1)' : '';
+    const hop = [-6, -11, -13, -11, -6, 0, -2, 0];
+    let i = 0;
+    (function step() {
+      who.style.transform = base + ' translateY(' + hop[i] + 'px)' + flip;
+      if (++i < hop.length) return setTimeout(step, 45);
+      busy = false;
+    })();
+  });
 }
 
 // "Get it": the Mac / Windows switch and the Copy button, for one app's install command.

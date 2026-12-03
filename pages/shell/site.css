@@ -72,6 +72,16 @@ kbd { font: 700 .82em/1 var(--read); display: inline-block; min-width: 1.9em; te
 .stop nav a:hover { color: var(--ink); background: var(--soft); }
 .stop nav a[aria-current=page] { color: var(--ink); background: color-mix(in oklab, var(--c) 22%, var(--soft)); }
 @media (max-width: 720px) { .stop { gap: 10px; padding-block: 10px; } .stop nav a { padding: 7px 9px; font-size: .86rem; } .stop nav .sx { display: none; } }
+/* how far down the page you are: a hairline in the page's colour, along the bottom of the bar */
+.stop::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 2px; width: calc(var(--sp, 0) * 100%); background: var(--c); border-radius: 0 2px 2px 0; }
+.stop .brand .sdie { width: 28px; height: 28px; image-rendering: pixelated; }
+/* the paper's grid, lit in the page's own colour where the pointer is */
+.paper-glow { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .5s;
+  background-image: linear-gradient(color-mix(in oklab, var(--c) 70%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--c) 70%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px; background-position: 50% 0;
+  -webkit-mask: radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), rgba(0, 0, 0, .55), transparent 72%);
+  mask: radial-gradient(240px circle at var(--mx, -999px) var(--my, -999px), rgba(0, 0, 0, .55), transparent 72%); }
+.paper-glow.on { opacity: 1; }
 
 /* glass: the panel that floats over things */
 .glass { position: relative; background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
@@ -106,7 +116,7 @@ kbd { font: 700 .82em/1 var(--read); display: inline-block; min-width: 1.9em; te
 .ahero-go span { color: var(--muted); font-size: .95rem; }
 .stage { position: relative; aspect-ratio: 1; border-radius: 34px; overflow: hidden; background: var(--c-soft); box-shadow: inset 0 0 0 1px var(--line); }
 .stage canvas { position: absolute; display: block; }
-.stage .stage-bg { left: 0; top: 0; }
+.stage .stage-bg, .stage .stage-air { left: 0; top: 0; }
 .stage .stage-who { left: 50%; bottom: 21%; transform: translateX(-50%); }
 
 /* the picture of the app, in a window like the real one */

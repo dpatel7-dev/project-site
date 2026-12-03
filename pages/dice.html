@@ -224,6 +224,12 @@
   .plain { inset: 0; z-index: 5; background: #fff; color: #000; font: 16px/1.25 "Times New Roman", Times, serif; padding: 8px; cursor: auto; user-select: text; -webkit-user-select: text; transform-origin: 0 50%;
     box-shadow: 1px 0 0 rgba(0, 0, 0, .2), 24px 0 50px rgba(0, 0, 0, .18); will-change: transform; }
   .plain .pl-h { font: bold 2em/1.1 "Times New Roman", Times, serif; margin: .67em 0; }
+  /* a spinning die, as every page had in 1998 */
+  .plain #pl-spin { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: -3px; margin-left: 4px; }
+  /* now and then, if you haven't scrolled yet, the old page lifts at its edge: a hint of what scrolling does */
+  .plain.peel { animation: pl-peel 1.5s cubic-bezier(.3, .7, .25, 1); }
+  @keyframes pl-peel { 0%, 100% { transform: none; } 38% { transform: perspective(1600px) translateX(-2.2vw) rotateY(5deg); box-shadow: 18px 0 40px -20px rgba(0, 0, 0, .35); } }
+  @media (prefers-reduced-motion: reduce) { .plain.peel { animation: none; } }
   .plain p { margin: 1em 0; }
   .plain a { color: #0000ee; text-decoration: underline; }
   .plain a:visited { color: #551a8b; }
@@ -378,7 +384,7 @@
     <div class="st-copy" id="c-ring"><h2>And everything it does.</h2><p id="c-ring-n">All of it already inside, the first time you switch it on.</p></div>
     <div class="st-copy st-end" id="c-end"><h2>Now, a real computer.</h2><p>Keep scrolling, and watch it go in.</p></div>
     <div class="plain" id="plain">
-      <div class="pl-h">DiceOS</div>
+      <div class="pl-h">DiceOS <canvas id="pl-spin" width="16" height="16" aria-hidden="true"></canvas></div>
       <p>An operating system for the Raspberry Pi and PCs.</p>
       <form id="pl-form"><input type="text" id="pl-in" aria-label="Search this page" autocomplete="off"> <button type="submit">Go</button></form>
       <p><a href="#make">Download</a></p>
@@ -1133,6 +1139,41 @@
 
   // the Dice family's marks
   document.querySelectorAll('.prod').forEach((a) => a.querySelector('.pi').appendChild(G.productIcon(a.dataset.p, 52)));
+
+  // the plain old page: its spinning die (eight pictures a second, round its middle), and, while
+  // nobody's scrolled yet, the page lifting at its edge now and then (three times at most)
+  (function () {
+    const cv = $('#pl-spin'), plain = $('#plain');
+    if (!cv || !plain) return;
+    const g = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const PIPS = { 1: [[7, 7]], 2: [[4, 4], [10, 10]], 3: [[4, 4], [7, 7], [10, 10]], 4: [[4, 4], [10, 4], [4, 10], [10, 10]],
+      5: [[4, 4], [10, 4], [7, 7], [4, 10], [10, 10]], 6: [[4, 4], [10, 4], [4, 7], [10, 7], [4, 10], [10, 10]] };
+    let k = 0, face = 1;
+    function frame() {
+      const w = Math.max(1, Math.round(Math.abs(Math.cos(k * Math.PI / 8)) * 14));
+      if (w <= 2 && k % 8 === 4) face = face % 6 + 1;
+      g.clearRect(0, 0, 16, 16);
+      const x0 = Math.round(8 - w / 2);
+      g.fillStyle = '#000'; g.fillRect(x0, 1, w, 14);
+      if (w > 3) { g.fillStyle = '#fff'; PIPS[face].forEach(([x, y]) => g.fillRect(Math.round(x0 + (x - 1) / 14 * w), y, Math.max(1, Math.round(2 * w / 14)), 2)); }
+      // the edge turning towards you, a shade lighter
+      g.fillStyle = '#555'; g.fillRect(k % 16 < 8 ? x0 + w - 1 : x0, 1, 1, 14);
+      k = (k + 1) % 16;
+    }
+    frame();
+    if (still) return;
+    let spin = setInterval(frame, 125);
+    document.addEventListener('visibilitychange', () => { clearInterval(spin); if (!document.hidden) spin = setInterval(frame, 125); });
+    let quiet = Date.now(), peels = 0;
+    ['scroll', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, () => { quiet = Date.now(); }, { passive: true }));
+    plain.addEventListener('animationend', () => plain.classList.remove('peel'));
+    const nudge = setInterval(() => {
+      if (scrollY > 4 || peels >= 3) { if (scrollY > 4) clearInterval(nudge); return; }
+      if (Date.now() - quiet < 3500 || plain.classList.contains('peel') || document.hidden) return;
+      peels++; quiet = Date.now() + 3000;
+      plain.classList.add('peel');
+    }, 700);
+  })();
 
   // the die by the name, and as the tab's icon
   (function () {
