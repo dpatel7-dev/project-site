@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.1
+
+- **Smooth, for real.** With Smooth on, the world behind the desktop now stays still unless the computer has frames to spare. Then it moves at 30 frames a second. A picture moving 7 times a second looked broken; a still one looks calm, and typing gets the computer's whole attention. Without Smooth, the world moves at 30 frames a second (it was 20).
+- **Settings, Performance shows whether the graphics chip is drawing.** On DiceOS it says why when it isn't, and offers to get the drivers. When DiceOS has got them, it asks to restart so they're put to work.
+
 ## 2.10.0
 
 - **SereneTab is now Lens, and on DiceOS it's a real browser.** SereneTab showed websites inside the desktop, which lots of sites refuse, so signing in, films and music were sent to a full-screen window with no way out but a key you had to know. On DiceOS, Lens is now Chromium itself, on top of Dice, in Dice's colours: every site works, signing in and videos too, and Dice's start page is in every new tab. To come back to Dice, close the last tab, press Back to Dice (on Lens's bar, or at the bottom of the start page), or hold Esc. Your tabs are there next time.
