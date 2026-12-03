@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.12.0
+
+- **Smooth moves the world on a Raspberry Pi.** It used to wait for 50 frames a second before letting the world behind the desktop move, so a Pi at 45 kept a still picture. Now 38 is enough, and on a computer that's only just keeping up the world moves 20 times a second (30 with plenty to spare), so everything else keeps its speed.
+- **Full glass can't freeze the screen any more.** Choosing it is a try: if the screen stops, or crawls under 10 frames a second, in the first 20 seconds (or DiceOS starts again in the middle of it), it goes back to Smooth by itself and says why.
+- **Settings, Screen says whether apps are really opening in windows,** and if not, why: labwc (what gives apps their windows) isn't installed, is too old, stopped when it started, or is ready and only needs the desktop to restart. A button does whatever's next: Get it, Restart desktop, or Try again.
+- **DiceGaming: Shadow PC and Boosteroid.** Shadow PC is a whole Windows PC in the cloud, so it's the one for Minecraft: Java Edition with your mods (the others don't have it). A new Minecraft card says what plays where, and opens or gets Prism Launcher.
+
 ## 2.11.1
 
 - **Settings, Performance says who's really drawing,** the graphics chip or the processor, for the screen and for the desktop, and why (the drivers missing, the desktop started without the chip after trouble, or the switch below). It also shows which DiceOS this is.
