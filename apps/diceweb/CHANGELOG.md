@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.1
+
+- **Dice Cloud PC: where to rent one for games.** Four companies with graphics cards that can stream games, with what to pick, the price by the hour (December 2026), the region nearest the US East Coast, and the one thing each asks first: Google Cloud (L4), Amazon Web Services (T4), DigitalOcean (RTX 4000 Ada) and TensorDock (RTX A-series, the cheapest). It also says which cards can't stream at all (A100, H100, H200: no video encoder).
+- **DiceGaming pairs with your Dice Cloud PC by itself.** Its Dice Cloud server hands Sunshine the PIN, so there's nothing to type, and Sunshine's own page never has to be open to the internet.
+- Dice Cloud PC shows which graphics card a Cloud PC has, and its steps say which ports games need and what to do after the driver arrives.
+
 ## 2.12.0
 
 - **Smooth moves the world on a Raspberry Pi.** It used to wait for 50 frames a second before letting the world behind the desktop move, so a Pi at 45 kept a still picture. Now 38 is enough, and on a computer that's only just keeping up the world moves 20 times a second (30 with plenty to spare), so everything else keeps its speed.
