@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.2
+
+- **Dice Cloud PC: Set one up for games, step by step.** A tutorial for Google Cloud, Amazon Web Services or DigitalOcean: signing in, asking for a graphics card, keeping its address, letting the games through, making the computer, running DiceOS's setup (with a Copy button), the restart for the driver, adding it here, playing, and switching it off. Each step has a button to the right page; the steps down the side tick off as you go, and it remembers where you were (asking for a graphics card can take a day). DiceGaming opens it too.
+- **When apps aren't opening in windows, DiceOS says why as it starts,** with the button that fixes it (Get it, Restart the desktop, or Try again), instead of leaving it in Settings, Screen.
+- The desktop's own password box (Wi-Fi's) no longer gets Chromium offering to save the password: the desktop is drawn by a web engine, and that was the engine's offer showing through.
+
 ## 2.12.1
 
 - **Dice Cloud PC: where to rent one for games.** Four companies with graphics cards that can stream games, with what to pick, the price by the hour (December 2026), the region nearest the US East Coast, and the one thing each asks first: Google Cloud (L4), Amazon Web Services (T4), DigitalOcean (RTX 4000 Ada) and TensorDock (RTX A-series, the cheapest). It also says which cards can't stream at all (A100, H100, H200: no video encoder).
