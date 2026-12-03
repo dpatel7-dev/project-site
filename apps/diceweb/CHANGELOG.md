@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.0
+
+- **Settings, Screen, "Apps open": In windows or Full screen.** In windows (the new way on DiceOS), Lens, Store apps and games each get a window with a title bar over the Dice desktop; Alt + Tab goes between them. Full screen is one thing at a time, which suits a TV and a remote.
+- DiceLink: a laptop that's controlling this screen from beside it, or seeing it through an HDMI capture adapter, gets no picture over the line until it asks again (much less data), and the laptop is told how big this screen is.
+
 ## 2.10.1
 
 - **Smooth, for real.** With Smooth on, the world behind the desktop now stays still unless the computer has frames to spare. Then it moves at 30 frames a second. A picture moving 7 times a second looked broken; a still one looks calm, and typing gets the computer's whole attention. Without Smooth, the world moves at 30 frames a second (it was 20).
