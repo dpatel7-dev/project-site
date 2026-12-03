@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pca - Project CLI Access</title>
 <meta name="description" content="One command for every app here: type pca, pick one, press Enter, and pca installs and opens it, keeps everything up to date, switches every app between light and dark, and can delete it all.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --paper: #ffffff;
@@ -84,6 +81,12 @@
     .card .more, .term .top span { display: none; }
     td:first-child { white-space: normal; width: 40%; padding-right: 14px; }
   }
+
+  /* on DiceOS's paper: still the plain menu in monospace, with the site's pixel headings */
+  :root[data-look=light] { --paper: #f1f0ec; --rule: rgba(17, 17, 19, .14); }
+  :root[data-look=dark] { --paper: #111113; }
+  body { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 48px 48px; background-position: 50% 0; background-attachment: fixed; }
+  h1, h2 { font-family: var(--pixel); }
 </style>
 </head>
 <body>

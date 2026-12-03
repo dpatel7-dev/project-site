@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tidy - an AI that tidies a folder, carefully</title>
 <meta name="description" content="Tell tidy how you want a folder tidied. It reads names, file types and a little of what's inside, shows you every move first, never deletes anything, and one key puts it all back.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..900,0..1,0..1,0..1&display=swap" rel="stylesheet">
 <style>
   /* A walnut desk with manila folders on it. One family (Recursive): casual and
      heavy for headings, plain for reading, monospaced for file names. */
@@ -111,6 +108,13 @@
     .bar .btn { flex: 1; }
   }
   @media (prefers-reduced-motion: reduce) { .card { transform: none !important; } }
+
+  /* on DiceOS's paper, in the site's type: Hazel's manila folders and acorn orange stay */
+  :root { --sans: var(--read); }
+  :root[data-look=light] { --desk: #f1f0ec; --desk-2: #e8e6e0; }
+  :root[data-look=dark] { --desk: #111113; --desk-2: #18181b; }
+  body { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 48px 48px; background-position: 50% 0; background-attachment: fixed; font-variation-settings: normal; }
+  h1, h2, h3 { font-family: var(--pixel); font-variation-settings: normal; }
 </style>
 </head>
 <body class="desk">

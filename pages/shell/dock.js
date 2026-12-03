@@ -223,7 +223,8 @@
 
   // ── day or night ──
   function chosen() {
-    try { return localStorage.getItem('djp7-look') || 'auto'; } catch (e) { return 'auto'; }
+    // (paper, the DiceOS look, unless you've picked Night, or Auto: night from sunset)
+    try { return localStorage.getItem('djp7-look') || 'light'; } catch (e) { return 'light'; }
   }
   function paintLook() {
     if (!sheet) return;
@@ -238,10 +239,10 @@
     if (now !== was) dispatchEvent(new CustomEvent('djp7look'));
   }
   function setLook(v) {
-    try { if (v === 'auto') localStorage.removeItem('djp7-look'); else localStorage.setItem('djp7-look', v); } catch (e) { /* this browser won't remember it */ }
+    try { if (v === 'light') localStorage.removeItem('djp7-look'); else localStorage.setItem('djp7-look', v); } catch (e) { /* this browser won't remember it */ }
     apply(v);
   }
-  addEventListener('storage', (e) => { if (e.key === 'djp7-look') apply(e.newValue || 'auto'); });
+  addEventListener('storage', (e) => { if (e.key === 'djp7-look') apply(e.newValue || 'light'); });
   // on Auto, the sun sets (and rises) while the page is open
   setInterval(() => { if (chosen() === 'auto') apply('auto'); }, 60000);
 

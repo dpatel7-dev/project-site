@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.12.3
+
+- **Settings, Power and updates: "Something not working? Make a report."** It gathers what DiceOS sees (its version, the screen, the graphics chip, whether apps are in windows, and the page's own recent errors) as text to copy or save in Downloads, for whoever is helping you. No passwords, keys, network names or addresses go in it.
+- **The Store: Get set up.** "For work and school" (LibreOffice and Visual Studio Code) and "For Minecraft" (Prism Launcher, with what to pick on a Raspberry Pi 5), each in one go.
+- **While an app of its own is open (Lens, Minecraft, a game), the world behind the desktop keeps still,** so the graphics chip is all theirs.
+- Fixed: the on-screen keyboard stayed on the screen after the app it was typing into had closed, and pushed every app on DiceTV up off the top of the screen.
+- Fixed: Dice Cloud's clouds were hard grey blobs over its title at night. They're soft now, and off to the side.
+
 ## 2.12.2
 
 - **Dice Cloud PC: Set one up for games, step by step.** A tutorial for Google Cloud, Amazon Web Services or DigitalOcean: signing in, asking for a graphics card, keeping its address, letting the games through, making the computer, running DiceOS's setup (with a Copy button), the restart for the driver, adding it here, playing, and switching it off. Each step has a button to the right page; the steps down the side tick off as you go, and it remembers where you were (asking for a graphics card can take a day). DiceGaming opens it too.

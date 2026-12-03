@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tree of Thought - many AI models in one terminal garden</title>
 <meta name="description" content="A terminal chat for AI models. Ask one model or all of them at once; every answer is a branch.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,400..800,100,1&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --soil: #0e1611;
@@ -123,6 +120,13 @@
     .keys { grid-template-columns: 1fr; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  /* on DiceOS's paper, in the site's type: Rowan's garden keeps its greens and blossom pinks */
+  :root { --serif: var(--pixel); --sans: var(--read); }
+  :root[data-look=light] { --soil: #f1f0ec; --moss: #f8f7f3; --moss-2: #e8e6e0; --line: rgba(17, 17, 19, .14); --text: #111113; --dim: #56565e; }
+  :root[data-look=dark] { --soil: #111113; }
+  body { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 48px 48px; background-position: 50% 0; background-attachment: fixed; }
+  h1, h2, h3 { font-variation-settings: normal; font-weight: 700; }
 </style>
 </head>
 <body>

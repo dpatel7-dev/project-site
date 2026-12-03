@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>den - a cozy place to learn to code</title>
 <meta name="description" content="den is a beginner-friendly code editor that opens in your browser. Run your code with one button, and Ember the fox explains words and errors in plain English.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,400..800,100,1&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <style>
   /* Inside the den at night: warm dark wood, one lantern, Ember's orange.
      Fraunces (soft and a little wonky) for headings, Atkinson Hyperlegible
@@ -17,7 +14,6 @@
     --night: #17120e; --burrow: #211a14; --wood: #2d241c; --line: #3d3127;
     --cream: #f3e9dc; --dim: #ad9c86; --faint: #6d5f50;
     --fox: #f0843c; --fox-hi: #ffb07a; --moss: #9ccf7a; --sky: #82b8ff; --sun: #f2c86b; --berry: #e88aa8; --err: #ff7b6b; --teal: #6cc7c0;
-    --display: "Fraunces", Georgia, "Times New Roman", serif;
     --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   }
@@ -130,6 +126,12 @@
     .two { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 480px) { ol.steps { grid-template-columns: minmax(0, 1fr); } .cmd { flex-wrap: wrap; } }
+
+  /* on DiceOS's paper, in the site's type: Ember's fox orange and the burrow's woods stay */
+  :root[data-look=light] { --night: #f1f0ec; --burrow: #f8f7f3; --wood: #e8e6e0; }
+  :root[data-look=dark] { --night: #111113; }
+  body { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 48px 48px; background-position: 50% 0; background-attachment: fixed; }
+  h1, h2, h3 { font-family: var(--pixel); font-variation-settings: normal; }
 </style>
 </head>
 <body>

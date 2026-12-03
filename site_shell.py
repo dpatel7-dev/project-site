@@ -83,6 +83,10 @@ BY_ID = {a['id']: a for a in APPS}
 
 # pictures for the dock's own buttons, and for pca (which has no mascot)
 ICONS = {
+    # DiceOS's die, black and glossy with white spots, as at the top of the DiceOS page
+    'die': (['..KKKKKKKK..', '.KkkkkkkkkK.', 'KkWWkkkkkkkK', 'KkWWkkkkkkkK', 'KkkkkkkkkkkK', 'KkkkkWWkkkkK', 'KkkkkWWkkkkK',
+             'KkkkkkkkkkkK', 'KkkkkkkkWWkK', 'KkkkkkkkWWkK', '.KkkkkkkkkK.', '..KKKKKKKK..'],
+            {'K': '#111113', 'k': '#2a2a30', 'W': '#f6f5f0'}),
     'home': (['.......RR.......', '......RRRR......', '.....RrrrrR.....', '....RRRRRRRR....', '...RrrrrrrrrR...', '..RRRRRRRRRRRR..',
               '.RrrrrrrrrrrrrR.', '..WWWWWWWWWWWW..', '..WbbWWWWWWWWW..', '..WbbWWWWDDWWW..', '..WWWWWWWDdWWW..', '..WWWWWWWDDWWW..',
               'gGGGGGGGGGGGGGGg'],
@@ -310,10 +314,22 @@ CLOCK = ("function(d){d=d||new Date();var y=d.getFullYear(),n=Math.floor((d-new 
          "t=d.getHours()+d.getMinutes()/60;return t<12+s-h||t>=12+s+h}")
 LOOK = ("<script>(function(){var r=document.documentElement,l=null;window.djp7ClockNight=" + CLOCK + ";"
         "try{l=localStorage.getItem('djp7-look')}catch(e){}"
-        "r.setAttribute('data-look',l==='light'||l==='dark'?l:(djp7ClockNight()?'dark':'light'));"
+        "r.setAttribute('data-look',l==='dark'?'dark':l==='auto'?(djp7ClockNight()?'dark':'light'):'light');"
         "window.djp7Night=function(){return r.getAttribute('data-look')==='dark'}})()</script>")
 FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
          '<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">')
+
+
+BAR = [('dice', 'DiceOS', '/dice'), ('home', 'The apps', '/apps'), ('start', 'Start here', '/start'), ('new', "What's new", '/new'), ('me', 'Dhruv', '/me')]
+
+
+def topbar(here=''):
+    """The bar at the top of every page, as on the DiceOS page: the die and the site's name, and the ways around."""
+    uri, w, h = icons()['die']
+    links = ''.join('<a href="%s"%s%s>%s</a>' % (href, ' aria-current="page"' if key == here else '', ' class="sx"' if key in ('new', 'me') else '', html.escape(name))
+                    for key, name, href in BAR)
+    return ('<header class="stop"><a class="brand" href="/" aria-label="djp7, the front page"><img class="pix" src="%s" alt="" width="%d" height="%d">djp7</a>'
+            '<nav aria-label="The site">%s</nav></header>' % (uri, w, h, links))
 
 
 def head(styled, here=''):
@@ -344,6 +360,11 @@ def inject(page, here, kind='page', styled=True, dock=True):
         page = page[:spot.end()] + top + page[spot.end():]
     else:
         bottom = top + bottom
+    # the top bar, on every page of the site's own that hasn't a bar of its own (the DiceOS pages, the front door)
+    if styled and kind == 'page' and here not in ('dice', 'door', 'me', 'emulator') and 'class="dtop"' not in page:
+        b = re.search(r'<body[^>]*>', page, re.I)
+        if b:
+            page = page[:b.end()] + topbar(here) + page[b.end():]
     if re.search(r'</body>', page, re.I):
         idx = [m.start() for m in re.finditer(r'</body>', page, re.I)][-1]
         return page[:idx] + bottom + page[idx:]

@@ -87,7 +87,7 @@ NAMES = {'gossip': 'gossip', 'tot': 'Tree of Thought', 'pigeon': 'pigeon', 'pca'
          'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink', 'tinted': 'tinted'}
 
 # pages with a look all their own (they still get the dock)
-OWN_LOOK = {'tot', 'tidy', 'den', 'pca'}  # (each has its own day and night colours)
+OWN_LOOK = set()  # (tot, tidy, den and pca had looks of their own; since DiceOS 2.12.3's site, every page is on DiceOS's paper, in its own colours)
 
 _cache = {}
 

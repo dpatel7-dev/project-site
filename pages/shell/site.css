@@ -1,13 +1,14 @@
-/* The site's own pages. Plain white by day and plain black at night; the
-   colour comes from the apps themselves: each one has its own, and its own
-   little pixel world. Pixelify Sans for names and headings, Atkinson
-   Hyperlegible (made to be easy to read) for reading, the computer's own
-   monospace for anything you type. */
+/* The site's own pages, on DiceOS's paper: a sheet of drawing paper with a faint grid, the same by day
+   and by night (Night, in All apps, if you'd rather). The colour comes from the apps themselves: each
+   one has its own, and its own little pixel world. Pixelify Sans for names and headings, Atkinson
+   Hyperlegible (made to be easy to read) for reading, the computer's own monospace for anything you
+   type. The DiceOS page (pages/dice.html) is where this paper comes from. */
 :root {
   color-scheme: light;
-  --bg: #ffffff; --ink: #141416; --muted: #5f5f69; --faint: #96969f; --line: rgba(20, 20, 26, .1); --soft: #f4f4f6;
-  --glass: rgba(255, 255, 255, .66); --rim: rgba(255, 255, 255, .95); --rim-2: rgba(255, 255, 255, .35);
-  --shadow: 0 30px 60px -34px rgba(24, 24, 60, .38), 0 2px 8px rgba(24, 24, 60, .05);
+  --bg: #f1f0ec; --ink: #111113; --muted: #56565e; --faint: #8b8b93; --line: rgba(17, 17, 19, .14); --soft: #e8e6e0;
+  --glass: rgba(241, 240, 236, .74); --rim: rgba(255, 255, 255, .9); --rim-2: rgba(255, 255, 255, .3);
+  --shadow: 0 16px 34px -26px rgba(20, 20, 30, .4), 0 1px 2px rgba(20, 20, 30, .06);
+  --card: #f8f7f3; --grid: rgba(17, 17, 19, .045);
   --term: #17171c; --term-ink: #ececf1; --term-dim: #8e8e9a;
   --pixel: "Pixelify Sans", ui-rounded, system-ui, sans-serif;
   --read: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -25,24 +26,29 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-look=light]) {
     color-scheme: dark;
-    --bg: #000000; --ink: #f3f3f5; --muted: #a3a3ad; --faint: #6c6c76; --line: rgba(255, 255, 255, .13); --soft: #121214;
+    --bg: #111113; --ink: #f3f3f5; --muted: #a3a3ad; --faint: #6c6c76; --line: rgba(255, 255, 255, .13); --soft: #1c1c20;
     --glass: rgba(34, 34, 40, .56); --rim: rgba(255, 255, 255, .3); --rim-2: rgba(255, 255, 255, .05);
     --shadow: 0 30px 60px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .04);
-    --term: #121216; --term-ink: #ececf1; --term-dim: #8e8e9a;
+    --card: #18181b; --grid: rgba(255, 255, 255, .04);
+    --term: #0b0b0d; --term-ink: #ececf1; --term-dim: #8e8e9a;
   }
 }
 :root[data-look=dark] {
   color-scheme: dark;
-  --bg: #000000; --ink: #f3f3f5; --muted: #a3a3ad; --faint: #6c6c76; --line: rgba(255, 255, 255, .13); --soft: #121214;
+  --bg: #111113; --ink: #f3f3f5; --muted: #a3a3ad; --faint: #6c6c76; --line: rgba(255, 255, 255, .13); --soft: #1c1c20;
   --glass: rgba(34, 34, 40, .56); --rim: rgba(255, 255, 255, .3); --rim-2: rgba(255, 255, 255, .05);
   --shadow: 0 30px 60px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .04);
-  --term: #121216; --term-ink: #ececf1; --term-dim: #8e8e9a;
+  --card: #18181b; --grid: rgba(255, 255, 255, .04);
+  --term: #0b0b0d; --term-ink: #ececf1; --term-dim: #8e8e9a;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-body { background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.62 var(--read); -webkit-font-smoothing: antialiased; }
+body { background-color: var(--bg); color: var(--ink); font: 400 1.0625rem/1.62 var(--read); -webkit-font-smoothing: antialiased;
+  /* the paper's grid, as on the DiceOS page */
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px; background-position: 50% 0; background-attachment: fixed; }
 a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 ::selection { background: color-mix(in oklab, var(--c) 45%, transparent); }
@@ -54,6 +60,18 @@ code { font: .9em var(--mono); background: var(--soft); box-shadow: inset 0 0 0 
 kbd { font: 700 .82em/1 var(--read); display: inline-block; min-width: 1.9em; text-align: center; padding: 5px 7px 6px; border-radius: 7px; background: var(--bg); color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line), 0 2px 0 var(--line); margin: 0 1px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* the top bar every page shares with the DiceOS page: the die, and the ways around */
+.stop { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 18px; padding: 12px clamp(16px, 3vw, 34px); }
+.stop::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 1px 0 var(--line); }
+.stop .brand { display: inline-flex; align-items: center; gap: 10px; font: 700 1.35rem/1 var(--pixel); text-decoration: none; color: var(--ink); }
+.stop .brand img { width: 28px; height: 28px; image-rendering: pixelated; }
+.stop nav { display: flex; gap: 2px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.stop nav a { padding: 8px 12px; border-radius: 11px; text-decoration: none; font-weight: 700; font-size: .93rem; color: var(--muted); }
+.stop nav a:hover { color: var(--ink); background: var(--soft); }
+.stop nav a[aria-current=page] { color: var(--ink); background: color-mix(in oklab, var(--c) 22%, var(--soft)); }
+@media (max-width: 720px) { .stop { gap: 10px; padding-block: 10px; } .stop nav a { padding: 7px 9px; font-size: .86rem; } .stop nav .sx { display: none; } }
 
 /* glass: the panel that floats over things */
 .glass { position: relative; background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
