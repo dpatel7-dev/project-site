@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.1
+
+- **Settings, Performance says who's really drawing,** the graphics chip or the processor, for the screen and for the desktop, and why (the drivers missing, the desktop started without the chip after trouble, or the switch below). It also shows which DiceOS this is.
+- When the graphics drivers arrive during an update, the "Restart now?" question comes once the desktop is back, even if it reloaded right then.
+- DiceLink: this screen tells you when a laptop's line didn't open.
+
 ## 2.11.0
 
 - **Settings, Screen, "Apps open": In windows or Full screen.** In windows (the new way on DiceOS), Lens, Store apps and games each get a window with a title bar over the Dice desktop; Alt + Tab goes between them. Full screen is one thing at a time, which suits a TV and a remote.
