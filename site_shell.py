@@ -65,8 +65,8 @@ APPS = [
     dict(id='tinted', blurb='Windows apps on your Mac', name='tinted', c='#ec6f97', group='mac', line='Runs Windows apps on your Mac with Wine: a bottle each, and their own icons in Launchpad.',
          words='windows wine exe msi install run program game crossover whisky parallels bottle pc app mac'),
     # Dice, wherever you are
-    dict(id='workstation', blurb='The DiceOS desktop, on your Mac', name='Dice Workstation', short='dice', c='#ff707a', group='dice',
-         line='The DiceOS desktop as an app on your Mac. No administrator password, and the Mac\'s own rules stay in charge.',
+    dict(id='workstation', blurb='Your Dice, on any Mac', name='Dice Workstation', short='dice', c='#ff707a', group='dice',
+         line='A gateway to your Dice PC at home, Dice Cloud, your Cloud PC and your homework, from any Mac. Nothing left behind when you go, and the Mac\'s own rules stay in charge.',
          words='dice diceos desktop workstation mac school laptop os operating system workspace planner files terminal windows'),
     dict(id='dicelink', blurb='Your Dice PC, from anywhere', name='dicelink', c='#8fb6ff', group='dice', line='Use your Dice PC at home from your laptop, anywhere: a sharp picture, sound, keyboard and mouse.',
          words='remote desktop dice diceos pc computer home control screen share wake vnc teamviewer anywhere link'),

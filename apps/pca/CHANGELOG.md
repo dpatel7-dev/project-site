@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.15.1
+- Dice Workstation is "your Dice, on any Mac" now: it opens with its **Gateway** (your Dice PC at home, Dice Cloud, your Cloud PC, Dice Drop, your homework and web apps), and **Leave nothing here** takes everything of yours off a Mac you share when you go.
+
 ## 1.15.0
 - New: **Dice Workstation** (Cubby, the die with feet): the DiceOS desktop as an app on your Mac. The same desktop, apps, Files, Terminal and look as DiceOS, in a window of its own, for computers that can't run DiceOS (a school Mac, say). It needs no admin password, uses only your own files and permissions, and never changes the Mac's settings or gets around its rules: Wi-Fi, restarting and installing apps stay with the Mac. Type `dice` to open it.
 

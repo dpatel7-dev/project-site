@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.14.0
+
+- **Gateway: everything of yours, from here.** A new app, and what Dice Workstation opens with.
+  - **Your Dice**: your other Dice computers from Dice Cloud, and whether they're on. With DiceLink on a Workstation, **Turn on** and **Use it** for your Dice PC at home (its own screen opens in DiceLink's window).
+  - **Continue**: what's due this week in Axiom (late in red), and the notes you last wrote, from any of your computers.
+  - **Dice Drop**: send a link or some text to one computer or all of them, and open, copy or clear what came here.
+  - **Cloud PC**: whether yours is on, its graphics card, and its desktop in a click.
+  - **Your web apps**: the sites you use as apps, with Google Classroom, Drive, Canvas and the like to add in one go, and cloud games (Xbox Cloud Gaming, GeForce NOW, Boosteroid, Amazon Luna).
+  - Not on Dice Cloud yet? **Bring your Dice here**: type your Dice Cloud code, or use a short code from a computer that has it.
+- **Dice Workstation: Leave nothing here.** On a Mac other people use, quit with Leave nothing here (in the Gateway, or when you quit): Dice saves everything to Dice Cloud, says goodbye to it, clears what the browser kept for Dice and Dice's own settings, and quits. If Dice Cloud can't be reached, it asks first.
+- Dice Workstation's dock starts with the Gateway and Axiom; it calls itself "Dice Workstation on (the Mac's name)" in Dice Cloud.
+
 ## 2.13.0
 
 - **The planner, on its own (`?planner=1`, and the website's /planner).** Axiom with nothing else of DiceWeb around it, for anyone with a browser: a school Mac, a Chromebook or a phone. Classes, homework, tests, the calendar, notes, study sessions and reminders, the same as in DiceOS. It installs as an app where the browser allows it ("Install as an app", or Add to Home Screen on an iPhone), works with no internet once it has opened, and **Sync** turns on Dice Cloud, so it's the same on your Dice PC, DiceWeb, Dice Workstation and your phone.

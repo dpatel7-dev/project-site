@@ -227,9 +227,6 @@
   /* a spinning die, as every page had in 1998 */
   .plain #pl-spin { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: -3px; margin-left: 4px; }
   /* now and then, if you haven't scrolled yet, the old page lifts at its edge: a hint of what scrolling does */
-  .plain.peel { animation: pl-peel 1.5s cubic-bezier(.3, .7, .25, 1); }
-  @keyframes pl-peel { 0%, 100% { transform: none; } 38% { transform: perspective(1600px) translateX(-2.2vw) rotateY(5deg); box-shadow: 18px 0 40px -20px rgba(0, 0, 0, .35); } }
-  @media (prefers-reduced-motion: reduce) { .plain.peel { animation: none; } }
   .plain p { margin: 1em 0; }
   .plain a { color: #0000ee; text-decoration: underline; }
   .plain a:visited { color: #551a8b; }
@@ -239,16 +236,6 @@
   .plain hr { margin: 1em 0; }
   .plain small { font-size: 13px; }
   body.plain-on .dtop, body.plain-on .dk { opacity: 0; pointer-events: none; }
-  /* the old page breaking: its cracks, its pieces, and the ring that goes out */
-  .st-crack { inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; overflow: visible; }
-  .st-crack path { fill: none; stroke: #2a2a30; stroke-width: 1.3; stroke-linecap: round; filter: drop-shadow(0 0 1px rgba(255, 255, 255, .9)); }
-  .st-shards { inset: 0; z-index: 6; perspective: 900px; perspective-origin: 50% 52%; pointer-events: none; visibility: hidden; }
-  .st-shard { position: absolute; overflow: hidden; will-change: transform, opacity; backface-visibility: visible; }
-  .st-shard .plain { box-shadow: none; transform: none !important; animation: none !important; }
-  .st-shard .st-shade { position: absolute; inset: 0; background: #111113; opacity: 0; }
-  .st-shard .pl-snap { width: 32px; height: 32px; image-rendering: pixelated; vertical-align: -3px; margin-left: 4px; }
-  .st-shock { z-index: 4; width: 34vmin; height: 34vmin; border-radius: 50%; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.15);
-    box-shadow: 0 0 0 3px #ff707a, 0 0 0 9px rgba(245, 196, 49, .55), 0 0 0 16px rgba(124, 196, 255, .3); }
   .dtop, .dk { transition: opacity .3s; }
 
   /* ---------- watch it work: a Raspberry Pi or a gaming PC, and what happens in it when you use DiceOS ---------- */
@@ -1151,7 +1138,8 @@
   document.querySelectorAll('.prod').forEach((a) => a.querySelector('.pi').appendChild(G.productIcon(a.dataset.p, 52)));
 
   // the plain old page: its spinning die (eight pictures a second, round its middle), and, while
-  // nobody's scrolled yet, the page lifting at its edge now and then (three times at most)
+  // nobody's scrolled yet, the die spinning faster for a moment now and then (three times at most): it's
+  // the one that comes off the page as you scroll
   (function () {
     const cv = $('#pl-spin'), plain = $('#plain');
     if (!cv || !plain) return;
@@ -1172,16 +1160,17 @@
     }
     frame();
     if (still) return;
-    let spin = setInterval(frame, 125);
-    document.addEventListener('visibilitychange', () => { clearInterval(spin); if (!document.hidden) spin = setInterval(frame, 125); });
-    let quiet = Date.now(), peels = 0;
+    let fast = 0;
+    const tick = () => { frame(); if (fast > 0 && --fast > 0) frame(); };
+    let spin = setInterval(tick, 125);
+    document.addEventListener('visibilitychange', () => { clearInterval(spin); if (!document.hidden) spin = setInterval(tick, 125); });
+    let quiet = Date.now(), nudges = 0;
     ['scroll', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => addEventListener(ev, () => { quiet = Date.now(); }, { passive: true }));
-    plain.addEventListener('animationend', () => plain.classList.remove('peel'));
     const nudge = setInterval(() => {
-      if (scrollY > 4 || peels >= 3) { if (scrollY > 4) clearInterval(nudge); return; }
-      if (Date.now() - quiet < 3500 || plain.classList.contains('peel') || document.hidden) return;
-      peels++; quiet = Date.now() + 3000;
-      plain.classList.add('peel');
+      if (scrollY > 4 || nudges >= 3) { if (scrollY > 4) clearInterval(nudge); return; }
+      if (Date.now() - quiet < 3500 || fast > 0 || document.hidden) return;
+      nudges++; quiet = Date.now() + 3000;
+      fast = 14; // (twice the speed, for a couple of turns)
     }, 700);
   })();
 
