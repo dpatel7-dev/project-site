@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/hyperion/style.css">
+<title>Hyperion Lab - test the chip from anywhere</title>
+<meta name="description" content="Run Hyperion's tests, or test a change to it, from the website: GitHub runs them and the report comes back here, ready to copy.">
+<style>
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr); gap: 20px 44px; align-items: center; padding-top: clamp(26px, 5vh, 56px) !important; }
+  .top h1 { margin: 0; font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 1; }
+  .top h1 span { color: var(--mint); }
+  .top .lede { margin: 16px 0 0; color: var(--muted); font-size: 1.12rem; max-width: 34em; }
+  .flow { list-style: none; margin: 0; padding: 20px; display: grid; gap: 10px; }
+  .flow li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: center; }
+  .flow .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font: 700 1.05rem/1 var(--pixel); color: #0a0d18; background: var(--fc); box-shadow: 0 0 18px -6px var(--fc); }
+  .flow b { font: 700 1.05rem/1.2 var(--pixel); display: block; }
+  .flow span { color: var(--muted); font-size: .95rem; }
+
+  .setup { margin-top: 28px; padding: 24px 26px; --k: var(--amber); }
+  .setup h2 { font-size: 1.5rem; margin: 0; color: var(--amber); }
+  .setup ol { margin: 12px 0 0; padding-left: 1.3em; color: var(--muted); }
+  .setup li { margin: 8px 0; }
+  .setup li b { color: var(--ink); }
+  .setup code { background: rgba(8, 11, 22, .7); }
+
+  .work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 18px; align-items: start; padding-top: 28px !important; }
+  .ask { padding: 24px; display: grid; gap: 20px; }
+  .ask h2, .out h2 { font-size: 1.45rem; margin: 0; }
+  .lbl { display: block; font: 700 .82rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin-bottom: 8px; }
+  .field { width: 100%; font: 500 1rem/1.3 var(--mono); padding: 12px 14px; border-radius: 12px; border: 0; color: var(--ink); background: rgba(8, 11, 22, .72); box-shadow: inset 0 0 0 1px var(--line); }
+  .field:focus, .code:focus { outline: 2px solid var(--mint); outline-offset: 1px; }
+  .keyrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: .95rem; cursor: pointer; }
+  .check input { accent-color: var(--mint); width: 16px; height: 16px; }
+  .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 5px; border-radius: 16px; background: rgba(8, 11, 22, .6); box-shadow: inset 0 0 0 1px var(--line); }
+  .modes label { position: relative; text-align: center; padding: 11px 8px; border-radius: 12px; cursor: pointer; font: 700 .98rem/1.15 var(--read); color: var(--muted); transition: background .2s, color .2s; }
+  .modes label small { display: block; font: 500 .78rem/1.2 var(--read); color: var(--faint); margin-top: 3px; }
+  .modes input { position: absolute; opacity: 0; pointer-events: none; }
+  .modes label:has(input:checked) { color: #0a0d18; background: var(--mc); box-shadow: 0 6px 18px -10px var(--mc); }
+  .modes label:has(input:checked) small { color: rgba(10, 13, 24, .7); }
+  .modes label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .files { display: grid; gap: 12px; }
+  .file { border-radius: 16px; background: rgba(8, 11, 22, .55); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .fhead { display: flex; gap: 6px; align-items: center; padding: 8px; background: rgba(255, 255, 255, .03); box-shadow: 0 1px 0 var(--line); }
+  .fhead .field { padding: 9px 11px; font-size: .92rem; }
+  .mini { font: 700 .86rem/1 var(--read); padding: 9px 11px; border-radius: 10px; border: 0; cursor: pointer; white-space: nowrap; color: var(--ink); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px var(--line); }
+  .mini:hover { background: rgba(255, 255, 255, .12); }
+  .mini.x { color: var(--faint); padding-inline: 10px; }
+  .code { display: block; width: 100%; min-height: 220px; resize: vertical; border: 0; padding: 12px 14px; tab-size: 4; font: 500 .86rem/1.55 var(--mono); color: #dfe4fb; background: transparent; }
+  .fmeta { display: flex; justify-content: space-between; padding: 6px 12px 8px; font: 600 .78rem/1 var(--mono); color: var(--faint); }
+  .opts { display: grid; gap: 8px; }
+  .runrow { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .runrow .btn { padding: 15px 22px; font-size: 1.05rem; }
+  .says { color: var(--muted); font-size: .95rem; min-height: 1.4em; }
+  .says.bad { color: var(--bad); }
+
+  /* ── the report side ── */
+  .hyp .out { padding: 24px; min-height: 420px; position: sticky; top: 76px; }
+  .empty { display: grid; place-items: center; text-align: center; gap: 12px; min-height: 340px; color: var(--muted); }
+  .empty canvas { width: 140px; }
+  .steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 4px; }
+  .steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; color: var(--faint); }
+  .steps li::before { content: ""; width: 14px; height: 14px; border-radius: 4px; justify-self: center; box-shadow: inset 0 0 0 2px currentColor; }
+  .steps li.done { color: var(--muted); } .steps li.done::before { background: var(--mint); box-shadow: none; }
+  .steps li.on { color: var(--ink); background: rgba(95, 227, 192, .08); box-shadow: inset 0 0 0 1px rgba(95, 227, 192, .25); }
+  .steps li.on::before { background: var(--mint); animation: blink 1s steps(2) infinite; box-shadow: 0 0 10px var(--mint); }
+  .steps li.bad { color: var(--bad); } .steps li.bad::before { background: var(--bad); box-shadow: none; }
+  .steps em { font: 600 .84rem/1 var(--mono); font-style: normal; color: var(--faint); }
+  @keyframes blink { 50% { opacity: .35; } }
+  .hint { margin-top: 14px; padding: 12px 14px; border-radius: 12px; color: var(--muted); background: rgba(245, 196, 49, .07); box-shadow: inset 0 0 0 1px rgba(245, 196, 49, .25); font-size: .95rem; }
+  .hint.bad { background: rgba(255, 107, 107, .08); box-shadow: inset 0 0 0 1px rgba(255, 107, 107, .3); color: var(--ink); }
+  .verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; margin-top: 4px; }
+  .verdict .mark { grid-row: span 2; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; font: 700 2.2rem/1 var(--pixel); color: #0a0d18; background: var(--vc); box-shadow: 0 0 28px -8px var(--vc); }
+  .verdict b { font: 700 1.6rem/1.1 var(--pixel); color: var(--vc); }
+  .verdict span { color: var(--muted); font: 600 .9rem/1.3 var(--mono); }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .acts .btn { padding: 11px 15px; font-size: .95rem; }
+  .meta { margin-top: 14px; font: 600 .82rem/1.6 var(--mono); color: var(--faint); }
+  .meta a { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chips span { font: 600 .8rem/1 var(--mono); padding: 6px 9px; border-radius: 8px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+  .results { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 4px; max-height: 520px; overflow: auto; }
+  .results > li { border-radius: 12px; background: rgba(255, 255, 255, .025); }
+  .res { display: grid; grid-template-columns: 20px 58px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; font-size: .95rem; }
+  .res .m { font: 700 1rem/1 var(--pixel); }
+  .res .k { font: 700 .7rem/1 var(--mono); letter-spacing: .06em; padding: 4px 6px; border-radius: 6px; text-align: center; color: var(--muted); background: rgba(255, 255, 255, .06); }
+  .res .g { font: 600 .82rem/1 var(--mono); color: var(--faint); white-space: nowrap; }
+  .ok .m { color: var(--mint); } .no .m { color: var(--bad); }
+  li.no { background: rgba(255, 107, 107, .07); box-shadow: inset 0 0 0 1px rgba(255, 107, 107, .25); }
+  li.no details { padding: 0 12px 12px 40px; }
+  li.no summary { cursor: pointer; color: var(--bad); font: 600 .88rem/1.4 var(--read); }
+  li.no pre { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--term); color: var(--term-ink); font: 500 .8rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+
+  .runs { padding-top: 28px !important; }
+  .runs ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .runs a { display: inline-flex; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 12px; text-decoration: none; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
+  .runs a:hover { box-shadow: inset 0 0 0 1px rgba(95, 227, 192, .5); }
+  .runs a span { font: 600 .8rem/1 var(--mono); color: var(--faint); }
+
+  @media (max-width: 960px) { .top, .work { grid-template-columns: 1fr; } .hyp .out { position: relative; top: 0; } }
+  @media (max-width: 560px) { .modes { grid-template-columns: 1fr; } .res { grid-template-columns: 20px 52px minmax(0, 1fr); } .res .g { grid-column: 3; } }
+  @media (prefers-reduced-motion: reduce) { .steps li.on::before { animation: none; } }
+</style>
+</head>
+<body class="hyp">
+<main>
+  <section class="wrap top" aria-labelledby="hi">
+    <div>
+      <p class="eyebrow" style="--k: var(--mint)">Hyperion Lab</p>
+      <h1 id="hi">Test Hyperion <span>from anywhere.</span></h1>
+      <p class="lede">No Codespace needed. Run every test, or paste a new version of any part of the chip. GitHub runs the same tests your Codespace would and sends the report back here, ready to copy and send to Claude.</p>
+    </div>
+    <ol class="pane flow" aria-label="How a run works">
+      <li style="--fc: var(--indigo)"><span class="ic">1</span><div><b>You choose</b><span>every test, a change, or new code</span></div></li>
+      <li style="--fc: var(--amber)"><span class="ic">2</span><div><b>GitHub tests it</b><span>a fresh computer with iverilog and yosys</span></div></li>
+      <li style="--fc: var(--mint)"><span class="ic">3</span><div><b>The report comes back</b><span>usually in 2 to 6 minutes</span></div></li>
+    </ol>
+  </section>
+
+  <section class="wrap" id="setup" hidden style="padding-top:0">
+    <div class="pane setup" role="note">
+      <h2>The Lab isn't set up on this website yet</h2>
+      <ol>
+        <li><b>Merge the hyperion pull request</b> that adds <code>.github/workflows/lab.yml</code> and <code>tools/lab.py</code>.</li>
+        <li><b>Make a GitHub token</b>: github.com → Settings → Developer settings → Fine-grained tokens → Generate new token. Only the <b>hyperion</b> repository, with <b>Actions: Read and write</b>.</li>
+        <li><b>On PythonAnywhere</b>, open a Bash console in this website's folder (<code>~/project-site</code>, or <code>~/DiceWebWorkaround/site</code> on the backup) and run <code>python3 site_hyperion.py setup</code>. It asks for the token and gives you a Lab key and a Lab secret.</li>
+        <li><b>On GitHub</b>: hyperion → Settings → Secrets and variables → Actions → New repository secret, named <code>HYPERION_LAB_SECRET</code>, with the Lab secret.</li>
+        <li>Check it with <code>python3 site_hyperion.py check</code>, then come back here.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="wrap work" aria-label="The Lab">
+    <form class="pane ask" id="ask" novalidate>
+      <h2>What to test</h2>
+      <div>
+        <label class="lbl" for="key">Your Lab key</label>
+        <div class="keyrow">
+          <input class="field" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="like copper-otter-nebula-mint-42">
+          <label class="check"><input type="checkbox" id="remember" checked>Remember it here</label>
+        </div>
+      </div>
+      <div>
+        <span class="lbl" id="mode-l">Run</span>
+        <div class="modes" role="radiogroup" aria-labelledby="mode-l">
+          <label style="--mc: var(--indigo)"><input type="radio" name="mode" value="all" checked>Every test<small>Hyperion as it is on GitHub</small></label>
+          <label style="--mc: var(--amber)"><input type="radio" name="mode" value="change">A change<small>a new version of a part</small></label>
+          <label style="--mc: var(--rose)"><input type="radio" name="mode" value="new">New code<small>a part that isn't there yet</small></label>
+        </div>
+      </div>
+      <div id="files-box" hidden>
+        <span class="lbl">Files</span>
+        <div class="files" id="files"></div>
+        <div class="runrow" style="margin-top:10px"><button type="button" class="mini" id="add">+ Another file</button><button type="button" class="mini" id="add-tb" hidden>+ A testbench for it</button></div>
+        <datalist id="known"></datalist>
+      </div>
+      <div class="opts">
+        <label class="check" id="all-wrap" hidden><input type="checkbox" id="which-all">Run every test with my change, not just the tests that use it</label>
+        <label class="check"><input type="checkbox" id="synth" checked>Also check it turns into gates (synthesis, a couple of minutes more)</label>
+      </div>
+      <div>
+        <label class="lbl" for="note">What did you change? (optional, goes in the report)</label>
+        <input class="field" id="note" maxlength="500" autocomplete="off" placeholder="like: made softmax use a smaller lookup table">
+      </div>
+      <div class="runrow">
+        <button class="btn" type="submit" id="run" style="--k: var(--mint)">Run it on GitHub</button>
+        <span class="says" id="says" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <div class="pane out" id="out" aria-live="polite">
+      <div class="empty" id="empty"><canvas class="chip" id="chip" aria-hidden="true"></canvas><p>Reports show up here.<br>Pick what to test and press <b>Run it on GitHub</b>.</p></div>
+    </div>
+  </section>
+
+  <section class="wrap runs" id="runs" hidden aria-labelledby="runs-h">
+    <h2 id="runs-h" style="font-size:1.3rem">Your runs on this computer</h2>
+    <ul id="runs-list"></ul>
+  </section>
+
+  <footer class="wrap foot"><a href="/hyperion">Hyperion</a><a href="https://github.com/dpatel7-dev/hyperion/actions/workflows/lab.yml">Lab runs on GitHub</a><a href="https://github.com/dpatel7-dev/hyperion">The code</a><a href="/">The front page</a></footer>
+</main>
+
+<script src="/hyperion/chip.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (s, el) => (el || document).querySelector(s);
+  const API = '/hyperion/lab/api/';
+  const PATH_OK = /^(verilog|simulation)\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.v$/;
+  let REPO = 'dpatel7-dev/hyperion';
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } },
+  };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  if (window.HyperionChip) HyperionChip.create($('#chip'), {});
+
+  // ── is the Lab set up here? ──
+  fetch(API + 'status').then((r) => r.json()).then((s) => { REPO = s.repo || REPO; if (!s.ready) $('#setup').hidden = false; loadKnown(); }).catch(() => { loadKnown(); });
+
+  // ── the key ──
+  const key = $('#key'), remember = $('#remember');
+  key.value = store.get('hyperion-lab-key', '') || '';
+  remember.checked = store.get('hyperion-lab-remember', true);
+  remember.addEventListener('change', () => { store.set('hyperion-lab-remember', remember.checked); if (!remember.checked) store.del('hyperion-lab-key'); });
+
+  // ── the files ──
+  const files = $('#files');
+  function fileBlock(path, text, isNew) {
+    const f = el('div', 'file');
+    const head = el('div', 'fhead');
+    const p = el('input', 'field path');
+    p.value = path || ''; p.setAttribute('aria-label', 'File path'); p.spellcheck = false; p.autocomplete = 'off';
+    p.placeholder = isNew ? 'verilog/my_unit.v' : 'pick a file, like verilog/attention_unit.v';
+    if (!isNew) p.setAttribute('list', 'known');
+    head.appendChild(p);
+    if (!isNew) { const load = el('button', 'mini', 'Load from GitHub'); load.type = 'button'; load.addEventListener('click', () => loadFile(p, code, meta)); head.appendChild(load); }
+    const x = el('button', 'mini x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove this file');
+    x.addEventListener('click', () => { f.remove(); if (!files.children.length) addFile(); });
+    head.appendChild(x);
+    const code = el('textarea', 'code');
+    code.spellcheck = false; code.setAttribute('aria-label', 'Verilog code'); code.value = text || '';
+    code.placeholder = isNew ? 'module my_unit (\n    input clk,\n    ...\n);\n\nendmodule' : 'Load the file from GitHub and change it, or paste your new version.';
+    const meta = el('div', 'fmeta');
+    const count = () => { const n = code.value ? code.value.split('\n').length : 0; meta.innerHTML = ''; meta.append(el('span', '', n + ' lines'), el('span', '', 'Tab adds spaces · Esc then Tab to move on')); };
+    code.addEventListener('input', count);
+    let escaped = false;
+    code.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { escaped = true; return; }
+      if (e.key === 'Tab' && !e.shiftKey && !escaped) { e.preventDefault(); const s = code.selectionStart; code.setRangeText('    ', s, code.selectionEnd, 'end'); count(); }
+    });
+    code.addEventListener('blur', () => { escaped = false; });
+    count();
+    f.append(head, code, meta);
+    return f;
+  }
+  function addFile(path, text) { const isNew = mode() === 'new'; files.appendChild(fileBlock(path, text, isNew)); }
+  $('#add').addEventListener('click', () => addFile());
+  $('#add-tb').addEventListener('click', () => {
+    const first = $('.path', files), base = first && first.value.match(/^verilog\/(.+)\.v$/);
+    addFile('simulation/' + (base ? base[1] : 'my_unit') + '_test.v',
+      'module ' + (base ? base[1] : 'my_unit') + '_test;\n    reg clk = 0;\n    always #5 clk = ~clk;\n\n    initial begin\n        // ...\n        $display("it works!");\n        $finish;\n    end\nendmodule\n');
+  });
+  // every Verilog file in the repo, to pick from
+  function loadKnown() {
+    const cached = sessionStorage.getItem('hyperion-files');
+    const fill = (list) => { const dl = $('#known'); dl.innerHTML = ''; list.forEach((p) => { const o = document.createElement('option'); o.value = p; dl.appendChild(o); }); };
+    if (cached) { fill(JSON.parse(cached)); return; }
+    Promise.all(['verilog', 'simulation'].map((d) => fetch('https://api.github.com/repos/' + REPO + '/contents/' + d).then((r) => (r.ok ? r.json() : []))))
+      .then(([a, b]) => { const list = [...a, ...b].filter((x) => x && x.name && x.name.endsWith('.v')).map((x) => x.path); if (list.length) { sessionStorage.setItem('hyperion-files', JSON.stringify(list)); fill(list); } })
+      .catch(() => { /* typing a path still works */ });
+  }
+  function loadFile(p, code, meta) {
+    const path = p.value.trim();
+    if (!PATH_OK.test(path)) { say('Pick a file first, like verilog/attention_unit.v', true); p.focus(); return; }
+    say('Getting ' + path + ' from GitHub…');
+    fetch('https://raw.githubusercontent.com/' + REPO + '/main/' + path).then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'GitHub doesn\'t have ' + path + ' on main' : 'GitHub said ' + r.status); return r.text(); })
+      .then((t) => { code.value = t; code.dispatchEvent(new Event('input')); say('Loaded ' + path + '. Change it, then run.'); code.focus(); })
+      .catch((e) => say(e.message, true));
+  }
+
+  // ── what to run ──
+  const mode = () => (document.querySelector('input[name=mode]:checked') || {}).value || 'all';
+  function onMode() {
+    const m = mode();
+    $('#files-box').hidden = m === 'all';
+    $('#all-wrap').hidden = m === 'all';
+    $('#add-tb').hidden = m !== 'new';
+    files.innerHTML = '';
+    if (m === 'change') addFile();
+    if (m === 'new') addFile('verilog/my_unit.v');
+    $('#run').textContent = m === 'all' ? 'Run every test on GitHub' : 'Test it on GitHub';
+  }
+  document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', onMode));
+  onMode();
+
+  const says = $('#says');
+  function say(text, bad) { says.textContent = text || ''; says.classList.toggle('bad', !!bad); }
+
+  // ── run ──
+  $('#ask').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const k = key.value.trim();
+    if (!k) { say('Type your Lab key first.', true); key.focus(); return; }
+    const m = mode(), list = [];
+    if (m !== 'all') {
+      for (const f of files.children) {
+        const path = $('.path', f).value.trim(), content = $('.code', f).value;
+        if (!path && !content.trim()) continue;
+        if (!PATH_OK.test(path)) { say('"' + (path || '(no name)') + '" should look like verilog/name.v or simulation/name.v', true); $('.path', f).focus(); return; }
+        if (!content.trim()) { say(path + ' is empty.', true); $('.code', f).focus(); return; }
+        list.push({ path, content });
+      }
+      if (!list.length) { say('Add a file to test (or choose Every test).', true); return; }
+    }
+    if (remember.checked) store.set('hyperion-lab-key', k);
+    const body = { key: k, files: list, which: m === 'all' || $('#which-all').checked ? 'all' : 'affected', synth: $('#synth').checked, note: $('#note').value.trim() };
+    $('#run').disabled = true; say('Sending it to GitHub…');
+    fetch(API + 'run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => r.json().then((j) => ({ r, j })))
+      .then(({ r, j }) => {
+        $('#run').disabled = false;
+        if (j && j.id) {
+          say(r.ok ? 'Started. You can leave this page; the run keeps going.' : '');
+          remember_run(j, m === 'all' ? 'every test' : list.map((f) => f.path.split('/')[1]).join(', '));
+          watch(j.id, j);
+        } else {
+          say((j && j.error) || 'That didn\'t work.', true);
+          if (j && j.help === 'key') key.focus();
+          if (j && j.help === 'setup') $('#setup').hidden = false;
+        }
+      })
+      .catch(() => { $('#run').disabled = false; say('Couldn\'t reach the website. Check your internet and try again.', true); });
+  });
+
+  // ── your runs ──
+  function remember_run(job, what) {
+    const runs = store.get('hyperion-lab-runs', []).filter((x) => x.id !== job.id);
+    runs.unshift({ id: job.id, made: job.made, what });
+    store.set('hyperion-lab-runs', runs.slice(0, 12));
+    showRuns();
+  }
+  function showRuns() {
+    const runs = store.get('hyperion-lab-runs', []), ul = $('#runs-list');
+    $('#runs').hidden = !runs.length;
+    ul.innerHTML = '';
+    runs.forEach((x) => {
+      const a = el('a'); a.href = '?run=' + encodeURIComponent(x.id);
+      a.append(el('b', '', x.what || 'a run'), el('span', '', new Date(x.made * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
+      a.addEventListener('click', (e) => { e.preventDefault(); watch(x.id); });
+      const li = el('li'); li.appendChild(a); ul.appendChild(li);
+    });
+  }
+  showRuns();
+
+  // ── watching a run ──
+  const out = $('#out');
+  let timer = null, watching = null;
+  function watch(id, first) {
+    watching = id;
+    clearTimeout(timer);
+    history.replaceState(null, '', '?run=' + encodeURIComponent(id));
+    if (first) draw(first);
+    const tick = () => fetch(API + 'job/' + encodeURIComponent(id)).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((j) => {
+      if (watching !== id) return;
+      draw(j);
+      if (j.state === 'waiting' || j.state === 'running') timer = setTimeout(tick, (j.now - j.made) > 180 ? 5000 : 3000);
+    }).catch((code) => { if (watching === id) { out.innerHTML = ''; out.append(el('h2', '', 'That run isn\'t here')); out.append(el('p', 'says', code === 404 ? 'It may be older than 30 days, or from the other website.' : 'Couldn\'t reach the website.')); } });
+    tick();
+  }
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.max(0, s) % 60).padStart(2, '0');
+  function draw(j) {
+    out.innerHTML = '';
+    const now = j.now || Math.floor(Date.now() / 1000);
+    if (j.state === 'waiting' || j.state === 'running' || (j.state === 'failed' && !j.report)) {
+      out.append(el('h2', '', j.state === 'failed' ? 'It didn\'t start' : 'Testing on GitHub…'));
+      const steps = el('ol', 'steps');
+      const st = [['Sent to GitHub', 'done', ''], ['Waiting for a computer', j.state === 'waiting' ? 'on' : j.state === 'failed' ? 'bad' : 'done', j.state === 'waiting' ? mmss(now - j.made) : ''],
+        ['Running the tests', j.state === 'running' ? 'on' : '', j.state === 'running' && j.started ? mmss(now - j.started) : ''], ['The report', '', '']];
+      st.forEach(([name, cls, time]) => { const li = el('li', cls); li.append(el('span', '', name), el('em', '', time)); steps.appendChild(li); });
+      out.appendChild(steps);
+      if (j.state === 'failed') {
+        const h = el('div', 'hint bad', j.error || 'Something went wrong.');
+        out.appendChild(h);
+      } else if (j.state === 'waiting' && now - j.made > 360) {
+        const h = el('div', 'hint');
+        h.append('GitHub hasn\'t picked it up yet. That can happen when GitHub is busy. ');
+        const a = el('a', '', 'See the Lab runs on GitHub'); a.href = 'https://github.com/' + REPO + '/actions/workflows/lab.yml'; h.append(a, '.');
+        out.appendChild(h);
+      } else {
+        out.appendChild(el('p', 'meta', 'Usually 2 to 6 minutes. You can leave: this run will be here when you come back.'));
+      }
+      if (j.files && j.files.length) { const c = el('div', 'chips'); j.files.forEach((f) => c.appendChild(el('span', '', f.path + ' · ' + f.lines + ' lines'))); out.appendChild(c); }
+      return;
+    }
+    report(j);
+  }
+  function report(j) {
+    const r = j.report || {}, s = r.summary || {}, ok = !!r.ok;
+    const v = el('div', 'verdict'); v.style.setProperty('--vc', ok ? 'var(--mint)' : 'var(--bad)');
+    v.append(el('span', 'mark', ok ? '✓' : '✗'), el('b', '', r.error ? 'It couldn\'t run' : ok ? 'All ' + s.total + ' passed' : (s.failed || 0) + ' of ' + (s.total || 0) + ' failed'));
+    const parts = [];
+    [['sim', 'simulation'], ['synth', 'synthesis'], ['check', 'own checks']].forEach(([k, label]) => { const p = s[k + '_pass'] || 0, f = s[k + '_fail'] || 0; if (p + f) parts.push(label + ' ' + p + '/' + (p + f)); });
+    v.append(el('span', '', parts.join(' · ') || (r.error ? '' : 'nothing ran')));
+    out.appendChild(v);
+    if (r.error) out.appendChild(el('div', 'hint bad', r.error));
+    const acts = el('div', 'acts');
+    const copy = el('button', 'btn', 'Copy report for Claude'); copy.type = 'button'; copy.style.setProperty('--k', 'var(--mint)');
+    copy.addEventListener('click', () => copyText(r.text || '', copy));
+    const dl = el('button', 'btn glass', 'Download .txt'); dl.type = 'button';
+    dl.addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text || ''], { type: 'text/plain' })); a.download = 'hyperion-lab-' + (j.id || 'run').slice(0, 8) + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
+    acts.append(copy, dl);
+    if (r.run_url) { const gh = el('a', 'btn glass', 'See it on GitHub'); gh.href = r.run_url; acts.appendChild(gh); }
+    out.appendChild(acts);
+    const meta = el('p', 'meta');
+    meta.textContent = [r.finished, r.commit && 'commit ' + r.commit, r.seconds && Math.round(r.seconds) + ' s of testing', j.note && '“' + j.note + '”'].filter(Boolean).join(' · ');
+    out.appendChild(meta);
+    if (r.changed && r.changed.length) { const c = el('div', 'chips'); r.changed.forEach((f) => c.appendChild(el('span', '', f.path + (f.new ? ' · new' : ' · edited')))); out.appendChild(c); }
+    const ul = el('ul', 'results');
+    const rows = (r.results || []).slice().sort((a, b) => (a.ok === b.ok ? 0 : a.ok ? 1 : -1));
+    rows.forEach((t) => {
+      const li = el('li', t.ok ? 'ok' : 'no');
+      const row = el('div', 'res');
+      row.append(el('span', 'm', t.ok ? '✓' : '✗'), el('span', 'k', { sim: 'SIM', synth: 'SYNTH', check: 'CHECK' }[t.kind] || t.kind), el('span', '', t.name),
+        el('span', 'g', t.gates ? Number(t.gates).toLocaleString('en-US') + ' gates' : (t.seconds != null ? t.seconds + ' s' : '')));
+      li.appendChild(row);
+      if (!t.ok) {
+        const d = el('details'); d.open = rows.filter((x) => !x.ok).length <= 2;
+        d.appendChild(el('summary', '', t.why || 'failed'));
+        const lines = [];
+        if (t.expect) lines.push('looks for: ' + t.expect);
+        if (t.missing && t.missing.length) lines.push('modules nobody defines: ' + t.missing.join(', '));
+        (t.problems || []).forEach((p) => lines.push('> ' + p));
+        if (t.tail) lines.push('', t.tail);
+        d.appendChild(el('pre', '', lines.join('\n')));
+        li.appendChild(d);
+      }
+      ul.appendChild(li);
+    });
+    out.appendChild(ul);
+  }
+  function copyText(text, btn) {
+    const done = () => { const was = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = was; }, 1600); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, () => fallback()); } else fallback();
+    function fallback() { const t = el('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { /* nothing */ } t.remove(); }
+  }
+
+  // ── a run in the address ──
+  const asked = new URLSearchParams(location.search).get('run');
+  if (asked) watch(asked);
+})();
+</script>
+</body>
+</html>

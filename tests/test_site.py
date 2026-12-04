@@ -242,6 +242,11 @@ class Site(unittest.TestCase):
         self.assertNotIn('<nav class="dk', door)  # just the two doors, no dock
         for bit in ('href="/dice"', 'href="/apps"', 'href="/diceweb/"', 'rel="icon"', "localStorage.getItem('djp7-look')", '/diceweb/js/gfx.js'):
             self.assertIn(bit, door)
+        # the front page splits everything into three: AI, OS and CLI apps
+        for bit in ('id="ai"', 'id="os"', 'id="cli"', 'href="/hyperion"', 'href="/hyperion/lab"', '/hyperion/chip.js'):
+            self.assertIn(bit, door)
+        self.assertLess(door.index('id="ai"'), door.index('id="os"'))
+        self.assertLess(door.index('id="os"'), door.index('id="cli"'))
         code, h, body = call('/dice')
         dice = body.decode()
         self.assertEqual(code, 200)
@@ -637,6 +642,131 @@ class Site(unittest.TestCase):
             self.assertNotIn(b'just updated', call('/versions.json')[2])
         finally:
             site_app.WSGI_FILES, site_app._loaded, site_app._reload = old[0], old[1], old[2]
+
+    def test_hyperion_pages(self):
+        code, h, body = call('/hyperion')
+        page = body.decode()
+        self.assertEqual(code, 200)
+        self.assertTrue(h['Content-Type'].startswith('text/html'))
+        self.assertIn('class="hyp', page)
+        self.assertIn('/hyperion/chip.js', page)
+        self.assertIn('href="/hyperion/lab"', page)
+        self.assertIn('github.com/dpatel7-dev/hyperion', page)
+        self.assertRegex(page, r'href="/hyperion"[^>]*aria-current="page"')
+        self.assertNotRegex(page, r'\{\{\w+\}\}')
+        code, h, body = call('/hyperion/lab')
+        lab = body.decode()
+        self.assertEqual(code, 200)
+        for bit in ('id="key"', 'name="mode"', '/hyperion/lab/api/', 'Copy report'):
+            self.assertIn(bit, lab)
+        self.assertNotRegex(lab, r'\{\{\w+\}\}')
+        self.assertEqual(call('/hyperion/')[0], 200)
+        # the AI door goes to Hyperion, for now
+        code, h, body = call('/ai')
+        self.assertEqual(code, 302)
+        self.assertEqual(h['Location'], '/hyperion')
+        code, h, body = call('/hyperion/chip.js')
+        self.assertEqual(code, 200)
+        self.assertIn('javascript', h['Content-Type'])
+        self.assertIn(b'HyperionChip', body)
+        code, h, body = call('/hyperion/style.css')
+        self.assertEqual(code, 200)
+        self.assertIn('text/css', h['Content-Type'])
+        self.assertEqual(call('/hyperion/nope')[0], 404)
+        self.assertEqual(call('/hyperion/lab/api/nope')[0], 404)
+        # the bar along the top knows about Hyperion
+        code, h, body = call('/apps')
+        self.assertRegex(body.decode(), r'<header class="stop">.*href="/hyperion"')
+
+    def test_hyperion_lab(self):
+        import hashlib
+        import hmac
+        import site_hyperion
+        cfg_path = site_hyperion.config_path()
+
+        def api(path, obj=None, method=None, headers=None):
+            body = b'' if obj is None else (obj if isinstance(obj, bytes) else json.dumps(obj).encode())
+            code, h, data = call('/hyperion/lab/api/' + path, method or ('POST' if obj is not None else 'GET'), body, headers=headers)
+            return code, json.loads(data)
+
+        # not set up yet: the page can say so, and nothing runs
+        if os.path.exists(cfg_path):
+            os.remove(cfg_path)
+        code, got = api('status')
+        self.assertEqual((code, got['ready'], got['repo']), (200, False, 'dpatel7-dev/hyperion'))
+        self.assertEqual(api('run', {'key': 'x'})[0], 503)
+
+        os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+        with open(cfg_path, 'w') as f:
+            json.dump({'key': 'copper-otter-nebula-mint-42', 'token': 'github_pat_test', 'secret': 'ab' * 32}, f)
+        self.assertTrue(api('status')[1]['ready'])
+        asked, real = [], site_hyperion.dispatch
+        site_hyperion.dispatch = lambda cfg, job_id, site: asked.append((job_id, site))
+        try:
+            good = {'key': 'copper-otter-nebula-mint-42', 'synth': True, 'note': 'smaller lookup table',
+                    'files': [{'path': 'verilog/softmax_unit.v', 'content': 'module softmax_unit;\nendmodule\n'}]}
+            # a wrong key, a path outside the chip and a repeated file are turned away
+            self.assertEqual(api('run', dict(good, key='nope'))[0], 403)
+            for path in ('../site_app.py', 'verilog/../x.v', '.github/workflows/lab.yml', 'verilog/a.sh'):
+                bad = dict(good, files=[{'path': path, 'content': 'x'}])
+                self.assertEqual(api('run', bad)[0], 400, path)
+            self.assertEqual(api('run', dict(good, files=good['files'] * 2))[0], 400)
+            self.assertEqual(call('/hyperion/lab/api/run')[0], 405)
+            self.assertEqual(asked, [])
+
+            code, job = api('run', good)
+            self.assertEqual(code, 200, job)
+            self.assertEqual((job['state'], job['which'], job['synth']), ('waiting', 'affected', True))
+            self.assertEqual(asked, [(job['id'], 'https://djp7.pythonanywhere.com')])
+            self.assertEqual(job['files'], [{'path': 'verilog/softmax_unit.v', 'lines': 3}])
+            self.assertNotIn('content', json.dumps(job))  # anyone with the id sees the run, never the code
+            # every test, no files
+            code, all_job = api('run', {'key': good['key'], 'which': 'all'})
+            self.assertEqual((code, all_job['which']), (200, 'all'))
+
+            # GitHub picks the job up
+            code, given = api('job/%s/input' % job['id'])
+            self.assertEqual(code, 200)
+            self.assertEqual(given['files'][0]['content'], good['files'][0]['content'])
+            self.assertEqual(api('job/' + job['id'])[1]['state'], 'running')
+
+            # and sends back a signed report: a forged one is refused
+            report = json.dumps({'ok': False, 'summary': {'failed': ['Attention Unit']}, 'text': 'HYPERION LAB REPORT'}).encode()
+            sig = hmac.new(('ab' * 32).encode(), job['id'].encode() + b'\n' + report, hashlib.sha256).hexdigest()
+            self.assertEqual(api('job/%s/report' % job['id'], report, headers={'HTTP_X_LAB_SIGNATURE': '0' * 64})[0], 403)
+            self.assertEqual(api('job/%s/report' % all_job['id'], report, headers={'HTTP_X_LAB_SIGNATURE': sig})[0], 403)  # not for another run
+            self.assertEqual(api('job/%s/report' % job['id'], report, headers={'HTTP_X_LAB_SIGNATURE': sig})[0], 200)
+            self.assertEqual(api('job/%s/report' % job['id'], report, headers={'HTTP_X_LAB_SIGNATURE': sig})[0], 409)
+            code, done = api('job/' + job['id'])
+            self.assertEqual((done['state'], done['report']['text']), ('done', 'HYPERION LAB REPORT'))
+            self.assertEqual(api('job/' + 'x' * 32)[0], 404)
+
+            # when GitHub says no, the run fails with words a person can act on
+            site_hyperion.dispatch = lambda cfg, job_id, site: 'GitHub didn\'t accept the token.'
+            code, failed = api('run', good)
+            self.assertEqual((code, failed['state'], failed['help']), (502, 'failed', 'github'))
+            self.assertIn('token', failed['error'])
+        finally:
+            site_hyperion.dispatch = real
+        # the GitHub token and the secret never end up in a run
+        for name in os.listdir(site_hyperion._jobs()):
+            with open(os.path.join(site_hyperion._jobs(), name)) as f:
+                kept = f.read()
+            self.assertNotIn('github_pat_test', kept)
+            self.assertNotIn('ab' * 32, kept)
+
+    def test_hyperion_lab_turns_away_key_guessing(self):
+        import site_hyperion
+        cfg_path = site_hyperion.config_path()
+        os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+        with open(cfg_path, 'w') as f:
+            json.dump({'key': 'copper-otter-nebula-mint-42', 'token': 'github_pat_test', 'secret': 'ab' * 32}, f)
+        guess = {'HTTP_X_REAL_IP': '203.0.113.9'}
+        for n in range(site_hyperion.BAD_KEYS):
+            code, h, body = call('/hyperion/lab/api/run', 'POST', json.dumps({'key': 'guess-%d' % n}).encode(), headers=guess)
+            self.assertEqual(code, 403)
+        code, h, body = call('/hyperion/lab/api/run', 'POST', json.dumps({'key': 'copper-otter-nebula-mint-42'}).encode(), headers=guess)
+        self.assertEqual(code, 429)  # even the right key has to wait now
 
     def test_only_get_for_our_pages(self):
         self.assertEqual(call('/tot', 'POST', b'x')[0], 405)

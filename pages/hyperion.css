@@ -1,0 +1,67 @@
+/* Hyperion's pages: silicon at night. The site's grid and its fonts (Pixelify Sans for names,
+   Atkinson to read), on a dark wafer instead of DiceOS's paper, with copper traces and one colour
+   for each part of the chip. Always dark: a chip doesn't have a daytime. */
+body.hyp {
+  color-scheme: dark;
+  --bg: #0a0d18; --ink: #eef1ff; --muted: #a4abc6; --faint: #6c7494; --line: rgba(186, 198, 255, .14); --soft: #141a2d;
+  --glass: rgba(20, 26, 46, .62); --rim: rgba(255, 255, 255, .16); --rim-2: rgba(255, 255, 255, .04);
+  --shadow: 0 30px 60px -30px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .04);
+  --card: #10152a; --grid: rgba(123, 140, 255, .055);
+  --term: #070a13; --term-ink: #e6e9f7; --term-dim: #7f87a6;
+  --c: #7b8cff;                       /* Hyperion's own colour */
+  --indigo: #7b8cff; --copper: #e2a35c; --mint: #5fe3c0; --rose: #ff7aa8; --amber: #f5c431; --sky: #6fc3ff; --violet: #b48cff; --leaf: #8fd16a;
+  --ok: #5fe3c0; --bad: #ff6b6b;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(60vw 50vw at 8% -8%, rgba(123, 140, 255, .16), transparent 62%),
+    radial-gradient(50vw 40vw at 105% 30%, rgba(226, 163, 92, .09), transparent 60%),
+    radial-gradient(40vw 40vw at 30% 110%, rgba(95, 227, 192, .07), transparent 60%),
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: auto, auto, auto, 48px 48px, 48px 48px;
+  background-attachment: fixed;
+}
+body.hyp ::selection { background: rgba(123, 140, 255, .45); }
+.hyp main { position: relative; z-index: 1; }
+
+/* little words above a heading */
+.hyp .eyebrow { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 14px; font: 700 .9rem/1 var(--pixel); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.hyp .eyebrow::before { content: ""; width: 10px; height: 10px; background: var(--k, var(--c)); box-shadow: 3px 3px 0 color-mix(in oklab, var(--k, var(--c)) 35%, transparent); }
+.hyp h1, .hyp h2, .hyp h3 { font-family: var(--pixel); font-weight: 700; letter-spacing: -.02em; }
+.hyp h2 { font-size: clamp(1.9rem, 4vw, 2.8rem); line-height: 1.08; margin: 0 0 12px; }
+.hyp .sub { color: var(--muted); font-size: 1.08rem; max-width: 40em; margin: 0; }
+.hyp section { padding-top: clamp(64px, 10vh, 112px); }
+
+/* buttons: a solid one in a part's colour, and glass */
+.hyp .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 20px; border-radius: 14px; border: 0; cursor: pointer; text-decoration: none;
+  font: 700 1rem/1 var(--read); color: #0a0d18; background: var(--k, var(--mint)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 24px -14px var(--k, var(--mint));
+  transition: background .2s, box-shadow .25s, transform .2s; }
+.hyp .btn:hover { background: color-mix(in oklab, var(--k, var(--mint)) 84%, #fff); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 0 0 4px color-mix(in oklab, var(--k, var(--mint)) 22%, transparent); }
+.hyp .btn:active { transform: scale(.98); }
+.hyp .btn.glass { color: var(--ink); background: var(--glass); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.hyp .btn.glass:hover { background: rgba(36, 44, 74, .7); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 55%, transparent), inset 0 1px 0 var(--rim); }
+.hyp .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.hyp .go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+
+/* glass: panels you can see the wafer through, with a bright rim on top like real glass */
+.hyp .pane { position: relative; border-radius: 26px; background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim), var(--shadow); }
+.hyp .pane::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .07), transparent 38%); }
+
+/* the chip, drawn as pixels */
+.hyp canvas.chip { display: block; width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* a datasheet line: facts in the computer's own type */
+.hyp .spec { font: 600 .92rem/1.5 var(--mono); color: var(--muted); }
+.hyp .spec b { color: var(--ink); font-weight: 700; }
+.hyp .spec i { font-style: normal; color: var(--faint); padding: 0 .35em; }
+
+/* the top bar on a dark wafer */
+.hyp .stop::before { background: color-mix(in srgb, #0a0d18 78%, transparent); }
+
+.hyp .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hyp .foot { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-top: 64px; padding-bottom: 28px; color: var(--muted); font-size: .95rem; }
+.hyp .foot a { color: var(--muted); }
+.hyp .foot a:hover { color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { .hyp .btn { transition: none; } }

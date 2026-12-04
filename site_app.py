@@ -53,6 +53,7 @@ sys.path.insert(0, HERE)
 import site_check  # noqa: E402  (the quick "are you a person?" check)
 import site_shell  # noqa: E402  (the dock along the bottom of every page)
 import site_link  # noqa: E402  (DiceLink: a laptop anywhere finding a Dice PC at home)
+import site_hyperion  # noqa: E402  (Hyperion Lab: testing the chip on GitHub, from the website)
 
 gossip = _load('gossip_hub', 'gossip', 'hub', 'gossip_hub.py')
 pigeon = _load('pigeon_server', 'pigeon', 'server', 'pigeon_server.py')
@@ -259,7 +260,7 @@ def installer(app, kind, environ):
 # file in /var/www that points here.
 
 CODE = [os.path.join(HERE, 'site_app.py'), os.path.join(HERE, 'site_shell.py'), os.path.join(HERE, 'site_check.py'),
-        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
+        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
 WSGI_FILES = '/var/www/*_wsgi.py'
 
 
@@ -1195,6 +1196,13 @@ def application(environ, start_response):
 
     if path.startswith('/dice/link/'):
         return site_link.route(environ, start_response, path, method)
+    if path.startswith('/hyperion/'):
+        answer = site_hyperion.route(environ, start_response, path, method, origin(environ))
+        if answer is not None:
+            return answer
+    if path in ('/ai', '/ai/'):  # the AI door: Hyperion, for now
+        start_response('302 Found', [('Location', '/hyperion'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
+        return [b'']
     if path.startswith('/planner'):
         answer = planner_routes(environ, start_response, path)
         if answer is not None:
@@ -1223,6 +1231,12 @@ def application(environ, start_response):
             if text is not None:
                 return _send(start_response, '200 OK', text, 'text/plain; charset=utf-8')
 
+    # Hyperion's two pages: the chip, and the Lab (like the DiceOS page, they're a way in, so no dock)
+    if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/'):
+        name = 'hyperion-lab' if path.startswith('/hyperion/lab') else 'hyperion'
+        page = _read('pages', name + '.html')
+        if page is not None:
+            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here='hyperion'), 'hyperion', 'page', True, dock=False)))
     if path in ('/', '/index.html', '/dice', '/dice/', '/me', '/me/', '/dice/try', '/dice/try/'):
         name = 'door' if path in ('/', '/index.html') else 'emulator' if path.startswith('/dice/try') else path.strip('/')
         page = _read('pages', name + '.html')
