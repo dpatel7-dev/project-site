@@ -4,7 +4,10 @@ The website for every project, in one place: **https://djp7.pythonanywhere.com**
 
 | Address | What's there |
 | --- | --- |
-| `/` | the front door: two doors, Dice or the Terminal apps. "Made by Dhruv" goes to `/me` |
+| `/` | the front page: everything in three kinds, **AI** (Hyperion), **OS** (DiceOS) and **CLI apps** (the Terminal apps). "Made by Dhruv" goes to `/me` |
+| `/hyperion` | [Hyperion](https://github.com/dpatel7-dev/hyperion), the AI chip: a die you can explore, how it learns, what's different, and what's next. `/ai` goes here too |
+| `/hyperion/lab` | the Hyperion Lab: run the chip's tests (or test a change you paste in) on GitHub, without a Codespace, and get a report to copy. Needs a one-time setup (below) |
+| `/hyperion/lab/api/...` | what the Lab page and GitHub talk to: `status`, `run` (POST, needs the Lab key), `job/ID`, `job/ID/input` and `job/ID/report` (POST, signed by GitHub) |
 | `/dice/try` | the Dice Emulator: DiceOS with your settings on a pretend Pi or PC, in the browser |
 | `/me` | Dhruv's own page: what he's made, the animals, and his GitHub |
 | `/apps` | every Terminal app, and the one command that installs them all |
@@ -105,6 +108,46 @@ Open https://djp7.pythonanywhere.com and you should see the three mascots.
 
 **Free accounts expire after a month without a visit to the Web tab.**
 Once a month, open the Web tab and click **Run until 1 month from today**.
+
+## The Hyperion Lab (set it up once)
+
+The Lab page sends your code to GitHub, GitHub runs Hyperion's tests on its
+own computers (the `Lab` workflow in the hyperion repo), and sends the report
+back here, signed so nobody else can fake one. Three things need to match: a
+**GitHub token** (so this site can start the workflow), a **Lab secret** (so
+GitHub can sign the report) and a **Lab key** (the password you type on the
+Lab page, so strangers can't use up your GitHub minutes).
+
+1. **Make the token.** On GitHub: your picture (top right) > **Settings** >
+   **Developer settings** > **Personal access tokens** > **Fine-grained tokens**
+   > **Generate new token**. Name it `hyperion-lab`, pick **Only select
+   repositories** > `dpatel7-dev/hyperion`, then under **Repository
+   permissions** set **Actions** to **Read and write**. Nothing else. Press
+   **Generate token** and copy it (it starts with `github_pat_`).
+2. **Set up the Lab here.** In a PythonAnywhere Bash console:
+
+   ```sh
+   cd ~/project-site && python3 site_hyperion.py setup
+   ```
+
+   Paste the token when it asks (you won't see it as you paste: that's on
+   purpose) and press Enter. Then just press Enter for the next two questions:
+   it makes a new Lab secret and a Lab key for you. It prints the **Lab
+   secret** and the **Lab key**. Keep this console open.
+3. **Give GitHub the secret.** In the hyperion repo on GitHub: **Settings** >
+   **Secrets and variables** > **Actions** > **New repository secret**. Name:
+   `HYPERION_LAB_SECRET`. Secret: the Lab secret from step 2. **Add secret**.
+4. **Check it.** `python3 site_hyperion.py check` says whether this site can
+   reach GitHub and start the workflow. Then reload the site (the `touch` line
+   below), open `/hyperion/lab`, type the Lab key and press **Test it on
+   GitHub**. The first report takes about 3 to 6 minutes.
+
+All of it is kept in `~/site-data/hyperion-lab.json` (only you can read it),
+never in this folder or on GitHub. `python3 site_hyperion.py show` prints the
+Lab key again if you forget it. Running `setup` again (say, for a new token)
+keeps the key and the secret unless you type new ones. If you also run the
+backup website, set the Lab up there too, in its own folder, and when it asks
+for a secret paste this site's Lab secret, because GitHub keeps just one.
 
 ## Update it
 

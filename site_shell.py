@@ -323,7 +323,7 @@ FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="
          '<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">')
 
 
-BAR = [('dice', 'DiceOS', '/dice'), ('workstation', 'Workstation', '/workstation'), ('planner', 'Planner', '/planner'), ('home', 'The apps', '/apps'),
+BAR = [('hyperion', 'Hyperion', '/hyperion'), ('dice', 'DiceOS', '/dice'), ('workstation', 'Workstation', '/workstation'), ('planner', 'Planner', '/planner'), ('home', 'The apps', '/apps'),
        ('start', 'Start here', '/start'), ('new', "What's new", '/new'), ('me', 'Dhruv', '/me')]
 
 

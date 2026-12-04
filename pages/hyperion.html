@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/hyperion/style.css">
+<title>Hyperion - a chip that learns</title>
+<meta name="description" content="Hyperion is an AI chip Dhruv is designing from scratch in Verilog: a systolic array, attention, LoRA, BF16 numbers, adaptive precision and the hardware to train itself. Test it from the Lab.">
+<style>
+  /* ── the top: what Hyperion is, and the die ── */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(300px, .95fr); gap: 20px 48px; align-items: center; padding-top: clamp(28px, 6vh, 64px) !important; }
+  .hero h1 { margin: 0; font-size: clamp(3rem, 7vw, 5.6rem); line-height: .98; }
+  .hero h1 span { display: block; background: linear-gradient(92deg, var(--indigo) 10%, var(--sky) 45%, var(--mint) 80%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero .lede { margin: 20px 0 0; font-size: 1.16rem; color: var(--muted); max-width: 34em; }
+  .hero .lede b { color: var(--ink); }
+  .hero .spec { margin-top: 22px; padding: 12px 16px; border-radius: 14px; background: rgba(8, 11, 22, .55); box-shadow: inset 0 0 0 1px var(--line); width: fit-content; max-width: 100%; }
+  .diewrap { position: relative; max-width: 520px; width: 100%; justify-self: center; }
+  .diewrap .pane { padding: 18px; border-radius: 30px; }
+  .diewrap .said { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin: 12px 4px 0; min-height: 1.6em; font: 600 .92rem/1.4 var(--mono); color: var(--faint); }
+  .diewrap .said b { font: 700 1.1rem/1.2 var(--pixel); color: var(--sel, var(--ink)); transition: color .25s; }
+
+  /* ── inside the die: pick a part ── */
+  .inside { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 26px; margin-top: 26px; align-items: start; }
+  .inside .pane { padding: 18px; }
+  .parts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .part { --pc: #888; display: inline-flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; border: 0; cursor: pointer; color: var(--muted);
+    font: 700 .95rem/1 var(--read); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--line); transition: background .2s, color .2s, box-shadow .2s; }
+  .part::before { content: ""; width: 10px; height: 10px; background: var(--pc); box-shadow: 2px 2px 0 color-mix(in oklab, var(--pc) 35%, transparent); }
+  .part:hover { color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pc) 70%, transparent); }
+  .part[aria-selected=true] { color: #0a0d18; background: var(--pc); box-shadow: 0 0 0 4px color-mix(in oklab, var(--pc) 20%, transparent); }
+  .part[aria-selected=true]::before { background: #0a0d18; box-shadow: none; }
+  .about { margin-top: 18px; padding: 24px 26px 26px; }
+  .about h3 { margin: 0; font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1.05; color: var(--pc); }
+  .about .tag { margin: 6px 0 0; font: 700 1.05rem/1.3 var(--read); color: var(--ink); }
+  .about p { color: var(--muted); margin: 12px 0 0; }
+  .about ul { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .about li { font: 600 .9rem/1.2 var(--mono); padding: 8px 11px; border-radius: 10px; background: color-mix(in oklab, var(--pc) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pc) 35%, transparent); }
+  .about.in > * { animation: rise .4s cubic-bezier(.2, .8, .2, 1) both; }
+  .about.in > :nth-child(2) { animation-delay: .03s; } .about.in > :nth-child(3) { animation-delay: .06s; } .about.in > :nth-child(4) { animation-delay: .09s; }
+  @keyframes rise { from { opacity: 0; transform: translateX(10px); } }
+
+  /* ── how it learns: four stops on a loop ── */
+  .learn { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 26px; margin-top: 26px; align-items: center; }
+  .track { padding: 22px; }
+  .track svg { display: block; width: 100%; height: auto; }
+  .track .road { fill: none; stroke: rgba(186, 198, 255, .16); stroke-width: 10; stroke-linecap: round; }
+  .track .lit { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke .3s; }
+  .track .stop rect { transition: fill .3s; }
+  .track .stop text { font: 700 15px var(--pixel); fill: var(--muted); transition: fill .3s; }
+  .track .stop.on text { fill: #0a0d18; }
+  .track .tok { filter: drop-shadow(0 0 6px currentColor); }
+  .step { padding: 26px; }
+  .step .n { font: 700 .9rem/1 var(--mono); color: var(--faint); }
+  .step h3 { margin: 8px 0 0; font-size: 1.8rem; color: var(--sc, var(--indigo)); transition: color .3s; }
+  .step p { margin: 10px 0 0; color: var(--muted); min-height: 5.2em; }
+  .step canvas { display: block; width: 100%; height: 90px; margin-top: 14px; border-radius: 12px; background: rgba(8, 11, 22, .6); box-shadow: inset 0 0 0 1px var(--line); }
+  .step .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; font: 600 .9rem/1 var(--mono); color: var(--muted); }
+  .step .row button { font: 700 .9rem/1 var(--read); padding: 9px 12px; border-radius: 10px; border: 0; cursor: pointer; color: var(--ink); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px var(--line); }
+  .step .row button:hover { background: rgba(255, 255, 255, .1); }
+
+  /* ── built into the chip: three things to try ── */
+  .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; margin-top: 26px; }
+  .demo { padding: 26px; }
+  .demo h3 { margin: 0; font-size: 1.7rem; line-height: 1.1; color: var(--k); }
+  .demo .why { margin: 8px 0 0; color: var(--muted); max-width: 38em; }
+  .demo .read { margin-top: 16px; font: 600 1rem/1.5 var(--mono); color: var(--ink); }
+  .demo .read em { font-style: normal; color: var(--k); }
+  .demo small { display: block; margin-top: 12px; color: var(--faint); font-size: .86rem; }
+  .d-apc { grid-column: 1 / -1; --k: var(--mint); display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 10px 36px; align-items: center; }
+  .layers { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+  .layer { aspect-ratio: .55; border-radius: 7px; position: relative; transition: background .35s, box-shadow .35s; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+  .layer span { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 700 .72rem/1 var(--mono); color: rgba(10, 13, 24, .8); }
+  .layer.bf16 { background: var(--indigo); box-shadow: 0 0 16px -4px var(--indigo); }
+  .layer.int8 { background: var(--amber); box-shadow: 0 0 14px -6px var(--amber); }
+  .layer.skip { background: #1d2440; }
+  .layer.skip span { color: var(--faint); }
+  .key { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font: 600 .86rem/1 var(--mono); color: var(--muted); }
+  .key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+  input[type=range] { width: 100%; margin-top: 18px; accent-color: var(--mint); }
+  .d-lora { grid-column: span 7; --k: var(--rose); }
+  .d-bf16 { grid-column: span 5; --k: var(--amber); }
+  .ranks { display: flex; gap: 6px; margin-top: 16px; flex-wrap: wrap; }
+  .ranks button { font: 700 .92rem/1 var(--mono); padding: 9px 12px; border-radius: 10px; border: 0; cursor: pointer; color: var(--muted); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line); }
+  .ranks button[aria-pressed=true] { color: #0a0d18; background: var(--rose); box-shadow: none; }
+  .mats { display: grid; grid-template-columns: auto auto auto; gap: 14px; align-items: center; justify-content: start; margin-top: 18px; }
+  .mats .w { width: 120px; height: 120px; border-radius: 6px; background: repeating-linear-gradient(0deg, #252c48 0 1px, #1a2036 1px 8px), repeating-linear-gradient(90deg, #252c48 0 1px, transparent 1px 8px); box-shadow: inset 0 0 0 1px var(--line); position: relative; }
+  .mats .w::after { content: "W · frozen"; position: absolute; left: 0; right: 0; bottom: -22px; text-align: center; font: 600 .78rem/1 var(--mono); color: var(--faint); }
+  .mats .plus { font: 700 1.6rem/1 var(--pixel); color: var(--faint); }
+  .mats .ab { display: grid; grid-template-columns: auto auto; gap: 6px; align-items: start; position: relative; }
+  .mats .a { width: var(--r, 8px); height: 120px; border-radius: 4px; background: var(--rose); transition: width .35s; }
+  .mats .b { width: 120px; height: var(--r, 8px); border-radius: 4px; background: color-mix(in oklab, var(--rose) 70%, #fff); transition: height .35s; }
+  .mats .ab::after { content: "A and B · learn"; position: absolute; left: 0; bottom: -22px; white-space: nowrap; font: 600 .78rem/1 var(--mono); color: var(--rose); }
+  .bits { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; margin-top: 16px; }
+  .bits i { aspect-ratio: 1; border-radius: 3px; display: grid; place-items: center; font: 700 .66rem/1 var(--mono); color: rgba(10, 13, 24, .85); font-style: normal; }
+  .bits i.s { background: var(--rose); } .bits i.e { background: var(--amber); } .bits i.m { background: var(--sky); }
+  .bits i.z { background: rgba(255, 255, 255, .06); color: var(--faint); }
+  .bitkey { display: flex; gap: 12px; margin-top: 8px; font: 600 .8rem/1 var(--mono); color: var(--muted); }
+  .bf-in { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
+  .bf-in input { width: 9em; font: 600 1rem/1 var(--mono); padding: 10px 12px; border-radius: 10px; border: 0; color: var(--ink); background: rgba(8, 11, 22, .7); box-shadow: inset 0 0 0 1px var(--line); }
+  .bf-in input:focus { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  /* ── where it's going ── */
+  .road2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 26px; margin-top: 26px; align-items: start; }
+  .when { list-style: none; margin: 0; padding: 0; position: relative; }
+  .when::before { content: ""; position: absolute; left: 11px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(var(--mint), var(--indigo) 40%, var(--copper) 80%, transparent); opacity: .5; }
+  .when li { position: relative; padding: 0 0 22px 40px; }
+  .when li::before { content: ""; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 5px; background: var(--bg); box-shadow: inset 0 0 0 2px var(--wc); }
+  .when li.done::before { background: var(--wc); }
+  .when li.now::before { background: var(--wc); box-shadow: 0 0 0 5px color-mix(in oklab, var(--wc) 25%, transparent); }
+  .when b { font: 700 1.25rem/1.2 var(--pixel); }
+  .when span { display: inline-block; margin-left: 8px; font: 700 .72rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; padding: 4px 7px; border-radius: 6px; color: #0a0d18; background: var(--wc); vertical-align: 2px; }
+  .when p { margin: 6px 0 0; color: var(--muted); max-width: 36em; }
+  .scale { padding: 26px; --k: var(--copper); }
+  .scale h3 { margin: 0; font-size: 1.5rem; color: var(--copper); line-height: 1.15; }
+  .scale p { color: var(--muted); margin: 12px 0 0; }
+  .scale p b { color: var(--ink); }
+  .bars { margin-top: 18px; display: grid; gap: 10px; }
+  .bars div { font: 600 .84rem/1.2 var(--mono); color: var(--muted); }
+  .bars i { display: block; margin-top: 6px; height: 10px; border-radius: 5px; background: var(--bc); width: var(--w); min-width: 4px; }
+  .f32 { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 2px; margin-top: 18px; }
+  .f32 i { height: 14px; border-radius: 2px; background: rgba(255, 255, 255, .06); }
+  .f32 i.on { background: var(--muted); } .f32 i.kept { box-shadow: inset 0 -2px 0 var(--amber); } .f32 i.gone { opacity: .35; }
+  .f32key { display: flex; justify-content: space-between; margin-top: 6px; font: 600 .78rem/1 var(--mono); color: var(--faint); }
+  .track .mid { font: 700 34px var(--pixel); fill: var(--ink); } .track .mid2 { font: 600 14px var(--mono); fill: var(--faint); }
+
+  /* ── the Lab ── */
+  .labband { margin-top: clamp(64px, 10vh, 112px); padding: clamp(26px, 4vw, 44px); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 32px; align-items: center; }
+  .labband h2 { margin: 0; }
+  .labband p { margin: 8px 0 0; color: var(--muted); }
+  .labband .term { grid-column: 1 / -1; min-height: calc(8 * 1.65em + 32px); font: 500 .9rem/1.65 var(--mono); padding: 16px 18px; border-radius: 16px; background: var(--term); color: var(--term-ink); box-shadow: inset 0 0 0 1px var(--line); white-space: pre; overflow-x: auto; }
+  .labband .term .ok { color: var(--mint); } .labband .term .dim { color: var(--term-dim); }
+
+  @media (max-width: 960px) {
+    .hero, .inside, .learn, .road2, .d-apc, .labband { grid-template-columns: 1fr; }
+    .diewrap { order: -1; max-width: 380px; }
+    .d-lora, .d-bf16 { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .about.in > * { animation: none; } .layer, .mats .a, .mats .b { transition: none; } }
+</style>
+</head>
+<body class="hyp">
+<main>
+  <section class="wrap hero" aria-labelledby="hi">
+    <div>
+      <p class="eyebrow" style="--k: var(--indigo)">AI · Hyperion</p>
+      <h1 id="hi">A chip <span>that learns.</span></h1>
+      <p class="lede"><b>Hyperion</b> is an AI chip Dhruv is designing from scratch, in Verilog: from a single multiply-add all the way up to a <b>GPT-2 that writes words</b>, and the hardware that <b>trains</b> it. It runs in simulation today, checked by tests you can run <b>from this website</b>.</p>
+      <div class="go"><a class="btn" href="/hyperion/lab" style="--k: var(--mint)">Test it in the Lab</a><a class="btn glass" href="https://github.com/dpatel7-dev/hyperion">See the code</a></div>
+      <p class="spec"><b>44</b> Verilog files<i>·</i><b>33</b> simulation + <b>28</b> synthesis tests<i>·</i>BF16<i>·</i>LoRA<i>·</i>adaptive precision</p>
+    </div>
+    <div class="diewrap">
+      <div class="pane"><canvas class="chip" id="hero-chip" role="img" aria-label="Hyperion's die, drawn in pixels. Point at a part to see its name; click it to read about it."></canvas></div>
+      <p class="said" aria-live="polite"><span>point at a part</span><b id="hero-said">Hyperion v1.9</b></p>
+    </div>
+  </section>
+
+  <section class="wrap" id="die" aria-labelledby="die-h">
+    <p class="eyebrow" style="--k: var(--copper)">Inside the die</p>
+    <h2 id="die-h">Dice has a die. So does Hyperion.</h2>
+    <p class="sub">A chip's die is the little square of silicon at its middle, where all the work happens. Here's Hyperion's. Pick a part to see what it does.</p>
+    <div class="inside">
+      <div class="pane"><canvas class="chip" id="parts-chip" role="img" aria-label="Hyperion's die, with the part you picked lit up."></canvas></div>
+      <div>
+        <ul class="parts" id="parts" role="tablist" aria-label="Parts of the chip"></ul>
+        <div class="pane about" id="about" role="tabpanel" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="learn" aria-labelledby="learn-h">
+    <p class="eyebrow" style="--k: var(--violet)">How it learns</p>
+    <h2 id="learn-h">Learning is a loop.</h2>
+    <p class="sub">Every AI, from Hyperion's tiny trainer to the biggest models, learns by going round the same four steps, millions of times. Each time round, it's a little less wrong.</p>
+    <div class="learn">
+      <div class="pane track">
+        <svg viewBox="0 0 520 260" role="img" aria-label="The four steps: forward, loss, backward, update, in a loop.">
+          <path id="road" class="road" d="M 90 50 H 430 A 40 40 0 0 1 470 90 V 170 A 40 40 0 0 1 430 210 H 90 A 40 40 0 0 1 50 170 V 90 A 40 40 0 0 1 90 50 Z"/>
+          <path id="lit" class="lit" d="M 90 50 H 430 A 40 40 0 0 1 470 90 V 170 A 40 40 0 0 1 430 210 H 90 A 40 40 0 0 1 50 170 V 90 A 40 40 0 0 1 90 50 Z"/>
+          <text class="mid" id="mid" x="260" y="136" text-anchor="middle">round 1</text>
+          <text class="mid2" x="260" y="162" text-anchor="middle">a little less wrong each time</text>
+          <g id="stops"></g>
+          <circle id="tok" class="tok" r="9" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="pane step" id="step">
+        <div class="n" id="step-n">step 1 of 4</div>
+        <h3 id="step-h">Forward</h3>
+        <p id="step-p"></p>
+        <canvas id="loss" width="240" height="60" aria-label="How wrong it is, going down each time round"></canvas>
+        <div class="row"><span id="loss-said">loss: 100</span><span><button type="button" id="nextstep">Next step</button> <button type="button" id="pause">Pause</button></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="different" aria-labelledby="diff-h">
+    <p class="eyebrow" style="--k: var(--rose)">Built into the chip</p>
+    <h2 id="diff-h">Three things Hyperion does in hardware.</h2>
+    <p class="sub">Most chips leave these to the software running on them. Hyperion builds them in. Try them.</p>
+    <div class="bento">
+      <article class="pane demo d-apc">
+        <div>
+          <h3>Adaptive precision</h3>
+          <p class="why">While a model trains, some layers settle down long before others. Hyperion watches how much each of its 12 layers is still changing, and gives each one just enough care: careful <b>BF16</b>, quick <b>INT8</b>, or <b>skip it</b> this step.</p>
+          <p class="read" id="apc-read" aria-live="polite"></p>
+          <small>A rough guide: INT8 counted as half the work of BF16, a skipped layer as none. The gradient sizes are the ones in Hyperion's own test of the controller.</small>
+        </div>
+        <div>
+          <div class="layers" id="layers" aria-hidden="true"></div>
+          <div class="key"><span><i style="background:var(--indigo)"></i>BF16</span><span><i style="background:var(--amber)"></i>INT8</span><span><i style="background:#1d2440"></i>skipped</span></div>
+          <label class="sr" for="apc">How far into training</label>
+          <input type="range" id="apc" min="0" max="100" value="33" aria-describedby="apc-read">
+          <div class="key" style="justify-content:space-between"><span>start of training</span><span>nearly done</span></div>
+        </div>
+      </article>
+      <article class="pane demo d-lora">
+        <h3>LoRA, built in</h3>
+        <p class="why">To teach a big model something new, LoRA leaves its huge weight matrix <b>W</b> alone and learns two thin ones, <b>A</b> and <b>B</b>. Hyperion works out <b>W·x + B·A·x</b> in one go.</p>
+        <div class="ranks" id="ranks" role="group" aria-label="LoRA rank"></div>
+        <div class="mats" aria-hidden="true"><div class="w"></div><div class="plus">+</div><div class="ab" id="ab"><div class="a"></div><div class="b"></div></div></div>
+        <p class="read" id="lora-read" style="margin-top:34px" aria-live="polite"></p>
+        <small>For one 4,096 × 4,096 matrix, the size of the attention weights in an 8-billion-parameter Llama 3.</small>
+      </article>
+      <article class="pane demo d-bf16">
+        <h3>BF16 numbers</h3>
+        <p class="why">The number format AI chips train in: the same range as a 32-bit float in half the bits. Type a number.</p>
+        <div class="bf-in"><label class="sr" for="bf">A number</label><input id="bf" value="3.14159" inputmode="decimal" autocomplete="off" spellcheck="false"></div>
+        <div class="bits" id="bits" aria-hidden="true"></div>
+        <div class="bitkey"><span style="color:var(--rose)">1 sign</span><span style="color:var(--amber)">8 exponent</span><span style="color:var(--sky)">7 mantissa</span></div>
+        <p class="read" id="bf-read" aria-live="polite"></p>
+        <div class="f32" id="f32" aria-hidden="true"></div>
+        <div class="f32key"><span>the same number as a 32-bit float: BF16 keeps the top 16 bits</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap" id="next" aria-labelledby="next-h">
+    <p class="eyebrow" style="--k: var(--mint)">Where it's going</p>
+    <h2 id="next-h">From simulation to silicon.</h2>
+    <div class="road2">
+      <ol class="when">
+        <li class="done" style="--wc: var(--mint)"><b>A GPT-2, in simulation</b><span>done</span><p>Twelve transformer blocks, attention, LayerNorm, an embedding table and a training loop, all in Verilog. It already writes words (random ones, until it's trained).</p></li>
+        <li class="now" style="--wc: var(--sky)"><b>Tested from anywhere</b><span>now</span><p>The Lab runs Hyperion's tests on GitHub from this website, and hands back a report that says exactly what broke.</p></li>
+        <li style="--wc: var(--indigo)"><b>On a real board</b><span>next</span><p>An FPGA: a chip you can rewire with a file, flashed from a Raspberry Pi. A small Tang Nano 20K first, then a bigger ULX3S.</p></li>
+        <li style="--wc: var(--violet)"><b>Hyperion 2, built like a TPU</b><span>then</span><p>Today every layer gets hardware of its own, which is why the whole GPT-2 needs about 2 million gates. A TPU has one big matrix unit and sends every layer through it in turn, following instructions, with the model kept in memory. That's how Hyperion fits on a small board, and how it could run a model of any size.</p></li>
+        <li style="--wc: var(--rose)"><b>Its first real model</b><span>later</span><p>A tiny model that writes short, simple stories, trained on Hyperion 2 itself.</p></li>
+        <li style="--wc: var(--copper)"><b>Its own silicon</b><span>someday</span><p>A real, physical chip, made with TinyTapeout.</p></li>
+      </ol>
+      <aside class="pane scale" aria-labelledby="scale-h">
+        <h3 id="scale-h">Could Hyperion train something like Gemini?</h3>
+        <p>Not on its own, and no single chip could. Epoch AI estimates GPT-4 took about <b>2 × 10<sup>25</sup></b> operations to train, and Gemini 1.0 Ultra around <b>5 × 10<sup>25</sup></b>, on tens of thousands of chips for months.</p>
+        <p>A hobby FPGA board manages roughly <b>10<sup>10</sup></b> a second. At that speed, GPT-4's training would take <b>tens of millions of years</b>.</p>
+        <div class="bars" aria-label="Operations to train each one, on a scale where each step is ten times more">
+          <div>a tiny story model · ~10<sup>15</sup><i style="--bc: var(--mint); --w: 60%"></i></div>
+          <div>GPT-2 small · ~10<sup>19</sup><i style="--bc: var(--sky); --w: 75%"></i></div>
+          <div>GPT-4 (Epoch AI's estimate) · ~2 × 10<sup>25</sup><i style="--bc: var(--copper); --w: 100%"></i></div>
+        </div>
+        <p style="font-size:.86rem;color:var(--faint)">Each bar is how many zeros the number has, so every step along is ten times more.</p>
+        <p>So there are two halves to the plan: build the chip, and learn to train models on free cloud TPUs, and meet in the middle.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="lab-h" style="padding-top:0">
+    <div class="pane labband">
+      <div>
+        <p class="eyebrow" style="--k: var(--mint)">Hyperion Lab</p>
+        <h2 id="lab-h">Change something. Test it here.</h2>
+        <p>Paste a new version of any part, or just run every test. GitHub runs the same tests as a Codespace and the report comes back here, ready to copy.</p>
+      </div>
+      <a class="btn" href="/hyperion/lab" style="--k: var(--mint)">Open the Lab</a>
+      <div class="term" aria-hidden="true" id="mini-term"></div>
+    </div>
+  </section>
+
+  <footer class="wrap foot"><a href="/">The front page</a><a href="/hyperion/lab">Hyperion Lab</a><a href="https://github.com/dpatel7-dev/hyperion">Hyperion on GitHub</a><a href="/dice">DiceOS</a><a href="/apps">The apps</a><a href="/me">Made by Dhruv</a></footer>
+</main>
+
+<script src="/hyperion/chip.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const H = window.HyperionChip;
+
+  // ── what each part of the die is ──
+  const ABOUT = {
+    sys: { tag: '256 multiply-adds at once', text: 'Every AI model is mostly one thing: multiply two numbers and add the answer to a running total, billions of times. The systolic array is a 16 by 16 grid of little multiply-add units. Numbers flow in from two sides and each unit does its bit as they pass, like a wave. Google\'s TPU works the same way.',
+      facts: ['16 × 16 = 256 multiply-adds', '146,176 gates', 'a 32 × 32 version: 1,024 at once'] },
+    attn: { tag: 'Which words matter to which', text: 'Attention lets each word look at all the others and decide which ones matter for it, with softmax turning the scores into shares that add up to 1. Hyperion has 4 attention heads side by side, each free to notice something different.',
+      facts: ['4 heads in parallel', 'softmax in hardware', 'multi-head: 44,526 gates'] },
+    lora: { tag: 'Teaching a big model a new trick, cheaply', text: 'Fine-tuning usually means changing every number in a model. LoRA freezes them and learns two thin matrices instead, A and B, added on top: W·x + B·A·x. Hyperion works that out in one pass, so fine-tuning is something the chip does itself.',
+      facts: ['W stays frozen', 'rank 4 here; big models use 8 to 64', '78,160 gates'] },
+    bf16: { tag: 'The numbers AI chips train with', text: 'Brain Float 16 keeps the same range as a 32-bit float in half the bits: 1 sign, 8 exponent and 7 mantissa bits. TPUs and big GPUs train in it. Hyperion\'s BF16 multiply, add and multiply-add are checked against exact answers.',
+      facts: ['1 + 8 + 7 bits', '3.0 × 3.0 = 9.0 = 0x4110 ✓', '1,042 gates per multiply-add'] },
+    apc: { tag: 'Less work where learning has slowed', text: 'While a model trains, some layers settle down long before others. The precision controller watches how big each layer\'s changes (its gradients) are, and picks BF16, INT8, or skipping that layer for the step.',
+      facts: ['12 layers watched', 'BF16 → INT8 → skip', '2,080 gates'] },
+    loop: { tag: 'Forward, loss, backward, update', text: 'Learning is a loop: run the model forward, measure how wrong it was (the loss), work backward to find which numbers to blame (the gradients), and nudge them. Hyperion runs the loop in hardware: its small trainer gets the loss to 0 in 2 steps.',
+      facts: ['gradient unit: 18,403 gates', 'SGD weight updates', 'loss 0 in 2 steps'] },
+    mem: { tag: 'Where the numbers wait', text: 'Weights and in-between results wait in on-chip memory (SRAM) right beside the array, so the multiply-adds never sit idle waiting for them. Feeding an array fast enough is half of making an AI chip quick.',
+      facts: ['on-chip SRAM', 'tested on its own', 'feeds the array'] },
+    io: { tag: 'USB, by way of UART', text: 'On a real board, Hyperion talks to a computer over USB: a starting word goes in, the next word comes out, and four lights show what it\'s doing. The wrapper for an FPGA board is written and tested; the board comes next.',
+      facts: ['115,200 baud', '4 status lights', 'an FPGA-ready top level'] },
+  };
+  const byId = Object.fromEntries(H.PARTS.map((p) => [p.id, p]));
+
+  // ── the hero's die: point at a part to name it, click to read about it ──
+  const said = $('#hero-said');
+  H.create($('#hero-chip'), {
+    pick: true,
+    onHover(id) { said.textContent = id ? byId[id].name : 'Hyperion v1.9'; said.style.setProperty('--sel', id ? byId[id].c : ''); },
+    onPick(id) { pick(id); $('#die').scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); },
+  });
+
+  // ── inside the die ──
+  const parts = $('#parts'), about = $('#about');
+  const big = H.create($('#parts-chip'), { pick: true, onPick: (id) => pick(id) });
+  H.PARTS.forEach((p) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button type="button" class="part" role="tab" id="t-' + p.id + '" style="--pc:' + p.c + '">' + esc(p.name) + '</button>';
+    li.firstChild.addEventListener('click', () => pick(p.id));
+    parts.appendChild(li);
+  });
+  parts.addEventListener('keydown', (e) => {
+    const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!k) return;
+    e.preventDefault();
+    const i = H.PARTS.findIndex((p) => p.id === big.selected), n = H.PARTS[(i + k + H.PARTS.length) % H.PARTS.length].id;
+    pick(n); $('#t-' + n).focus();
+  });
+  function pick(id) {
+    const p = byId[id], a = ABOUT[id];
+    big.select(id);
+    parts.querySelectorAll('.part').forEach((b) => { const on = b.id === 't-' + id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    about.style.setProperty('--pc', p.c);
+    about.setAttribute('aria-labelledby', 't-' + id);
+    about.innerHTML = '<h3>' + esc(p.name) + '</h3><p class="tag">' + esc(a.tag) + '</p><p>' + esc(a.text) + '</p><ul>' + a.facts.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul>';
+    about.classList.remove('in'); void about.offsetWidth; about.classList.add('in');
+  }
+  pick('sys');
+
+  // ── how it learns ──
+  const STEPS = [
+    { name: 'Forward', c: '#7b8cff', text: 'The input goes through every layer, multiply-adds all the way, and out comes a guess: for a language model, the next word.' },
+    { name: 'Loss', c: '#f5c431', text: 'Compare the guess with the right answer. The loss is one number for how wrong it was. Big loss: very wrong.' },
+    { name: 'Backward', c: '#ff7aa8', text: 'Go back through the layers working out how much each weight was to blame. Those amounts are the gradients.' },
+    { name: 'Update', c: '#5fe3c0', text: 'Nudge every weight a little the other way from its gradient. Then go round again, a little less wrong.' },
+  ];
+  const road = $('#road'), lit = $('#lit'), tok = $('#tok'), stopsG = $('#stops');
+  const L = road.getTotalLength();
+  const at = [0.06, 0.38, 0.56, 0.88];  // where each step sits on the loop
+  STEPS.forEach((s, i) => {
+    const p = road.getPointAtLength(at[i] * L);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'stop');
+    const w = s.name.length * 10 + 28;
+    g.innerHTML = '<rect x="' + (p.x - w / 2) + '" y="' + (p.y - 16) + '" width="' + w + '" height="32" rx="9" fill="#141a2d" stroke="' + s.c + '" stroke-width="2"/>' +
+      '<text x="' + p.x + '" y="' + (p.y + 5) + '" text-anchor="middle">' + s.name + '</text>';
+    stopsG.appendChild(g);
+  });
+  lit.setAttribute('stroke-dasharray', L); lit.setAttribute('stroke-dashoffset', L);
+  const lossC = $('#loss'), lg = lossC.getContext('2d');
+  let losses = [100], cur = -1, paused = false, t = 0, lastNow = performance.now();
+  function drawLoss() {
+    const W = lossC.width, Hh = lossC.height;
+    lg.clearRect(0, 0, W, Hh);
+    lg.fillStyle = 'rgba(186,198,255,.08)';
+    for (let y = 10; y < Hh; y += 12) lg.fillRect(0, y, W, 1);
+    const n = Math.max(losses.length, 12);
+    losses.forEach((v, i) => {
+      const x = Math.round((i / (n - 1)) * (W - 8)) + 4, y = Math.round(Hh - 6 - (v / 100) * (Hh - 14));
+      lg.fillStyle = i === losses.length - 1 ? '#5fe3c0' : '#7b8cff';
+      lg.fillRect(x - 2, y - 2, 4, 4);
+      if (i) { const px = Math.round(((i - 1) / (n - 1)) * (W - 8)) + 4, py = Math.round(Hh - 6 - (losses[i - 1] / 100) * (Hh - 14)); lg.fillStyle = 'rgba(123,140,255,.5)'; for (let k = 1; k < 6; k++) lg.fillRect(Math.round(px + (x - px) * k / 6), Math.round(py + (y - py) * k / 6), 2, 2); }
+    });
+    $('#loss-said').textContent = 'loss: ' + losses[losses.length - 1].toFixed(1);
+    $('#mid').textContent = 'round ' + losses.length;
+  }
+  function showStep(i) {
+    if (i === cur) return;
+    cur = i;
+    const s = STEPS[i];
+    $('#step-n').textContent = 'step ' + (i + 1) + ' of 4';
+    $('#step-h').textContent = s.name;
+    $('#step').style.setProperty('--sc', s.c);
+    $('#step-p').textContent = s.text;
+    tok.style.color = s.c; lit.setAttribute('stroke', s.c);
+    stopsG.querySelectorAll('.stop').forEach((g, k) => { g.classList.toggle('on', k === i); g.querySelector('rect').setAttribute('fill', k === i ? STEPS[k].c : '#141a2d'); });
+    if (i === 3) { const l = losses[losses.length - 1]; losses.push(Math.max(1.2, l * (0.7 + Math.random() * 0.12))); if (losses.length > 12) { losses = [100]; } drawLoss(); }
+  }
+  function place(f) {
+    const p = road.getPointAtLength((f % 1) * L);
+    tok.setAttribute('cx', p.x); tok.setAttribute('cy', p.y);
+    lit.setAttribute('stroke-dashoffset', L * (1 - (f % 1)));
+    let i = 0; for (let k = 0; k < 4; k++) if ((f % 1) >= at[k] - 0.02) i = k;
+    if ((f % 1) < at[0] - 0.02) i = 3;
+    showStep(i);
+  }
+  let visible = true;
+  new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe($('#learn'));
+  function spin(now) {
+    const dt = Math.min(100, now - lastNow); lastNow = now;
+    if (!paused && visible && !document.hidden) { t += dt / 9000; place(t); }
+    requestAnimationFrame(spin);
+  }
+  drawLoss();
+  const pauseB = $('#pause');
+  function stepNext() {  // jump the token to the next stop
+    const f = t % 1, k = at.findIndex((a) => a > f + 0.01);
+    t = Math.floor(t) + (k === -1 ? 1 + at[0] : at[k]);
+    place(t);
+  }
+  $('#nextstep').addEventListener('click', () => { if (!paused) { paused = true; pauseB.textContent = 'Play'; } stepNext(); });
+  pauseB.addEventListener('click', () => { paused = !paused; pauseB.textContent = paused ? 'Play' : 'Pause'; });
+  if (still) { paused = true; pauseB.hidden = true; t = at[0]; place(t); } else { place(0); requestAnimationFrame(spin); }
+
+  // ── adaptive precision ──
+  const layers = $('#layers');
+  for (let i = 0; i < 12; i++) { const d = document.createElement('div'); d.className = 'layer'; d.innerHTML = '<span>' + (i + 1) + '</span>'; layers.appendChild(d); }
+  function apc() {
+    const p = $('#apc').value / 100, g = H.grads(p), m = g.map(H.precision);
+    const n = { bf16: 0, int8: 0, skip: 0 }; m.forEach((x) => n[x]++);
+    [...layers.children].forEach((d, i) => { d.className = 'layer ' + m[i]; d.title = 'layer ' + (i + 1) + ': gradient ' + Math.round(g[i]) + ' → ' + m[i].toUpperCase(); });
+    const work = (n.bf16 + n.int8 * 0.5) / 12;
+    $('#apc-read').innerHTML = n.bf16 + ' BF16 · ' + n.int8 + ' INT8 · ' + n.skip + ' skipped<br>this step: <em>' + Math.round(work * 100) + '%</em> of the work of an all-BF16 step' +
+      (work > 0 ? ' (<em>' + (1 / work).toFixed(1) + '×</em> less)' : ' (nothing left to do: it\'s learned all it can)');
+  }
+  $('#apc').addEventListener('input', apc); apc();
+
+  // ── LoRA ──
+  const RANKS = [4, 8, 16, 32, 64], ranks = $('#ranks');
+  function lora(r) {
+    ranks.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.r === r)));
+    $('#ab').style.setProperty('--r', Math.max(4, Math.round(r / 64 * 30)) + 'px');
+    const full = 4096 * 4096, small = 2 * 4096 * r;
+    $('#lora-read').innerHTML = 'the whole W: <em>' + full.toLocaleString('en-US') + '</em> numbers<br>A and B at rank ' + r + ': <em>' + small.toLocaleString('en-US') + '</em> numbers, <em>' + (full / small) + '×</em> fewer to learn';
+  }
+  RANKS.forEach((r) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.r = r; b.textContent = 'rank ' + r; b.addEventListener('click', () => lora(r)); ranks.appendChild(b); });
+  lora(16);
+
+  // ── BF16 ──
+  const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer), bits = $('#bits'), full = $('#f32');
+  for (let i = 0; i < 16; i++) bits.appendChild(document.createElement('i'));
+  for (let i = 0; i < 32; i++) full.appendChild(document.createElement('i'));
+  function bf16() {
+    const v = parseFloat(String($('#bf').value).replace(',', '.'));
+    if (!isFinite(v)) { $('#bf-read').textContent = 'type a number, like 3.14159 or -0.001'; return; }
+    f32[0] = v;
+    const x = u32[0], round = ((x >>> 16) & 1) + 0x7fff, b = ((x + round) >>> 16) & 0xffff;  // round to nearest, ties to even
+    [...full.children].forEach((el, i) => { el.className = (((x >>> (31 - i)) & 1) ? 'on ' : '') + (i < 16 ? 'kept' : 'gone'); });
+    u32[0] = b << 16; const back = f32[0];
+    [...bits.children].forEach((el, i) => { const on = (b >>> (15 - i)) & 1; el.className = on ? (i === 0 ? 's' : i <= 8 ? 'e' : 'm') : 'z'; el.textContent = on; });
+    const err = v === 0 ? 0 : Math.abs((back - v) / v) * 100;
+    $('#bf-read').innerHTML = 'BF16 keeps <em>' + back.toPrecision(6).replace(/\.?0+$/, '') + '</em> (0x' + b.toString(16).toUpperCase().padStart(4, '0') + ')<br>off by ' + (err < 0.0001 ? 'nothing' : err.toFixed(3) + '%');
+  }
+  $('#bf').addEventListener('input', bf16); bf16();
+
+  // ── the Lab band: a report ticking through ──
+  const term = $('#mini-term');
+  const LINES = ['$ hyperion lab --run', '  ✓ SIM   MAC unit', '  ✓ SIM   Attention unit', '  ✓ SIM   Multi-head attention', '  ✓ SIM   GPT-2 — 12 blocks', '  ✓ SYNTH LoRA unit — 78,160 gates', '  ✓ SIM   FPGA top-level wrapper', 'RESULT: all passed · copy the report for Claude'];
+  let shown = still ? LINES.length : 0;
+  function termDraw() { term.innerHTML = LINES.slice(0, shown).map((l) => '<span class="' + (l.includes('✓') || l.startsWith('RESULT') ? 'ok' : 'dim') + '">' + esc(l) + '</span>').join('\n') || ' '; }
+  termDraw();
+  if (!still) setInterval(() => { if (document.hidden) return; shown = shown >= LINES.length + 3 ? 0 : shown + 1; termDraw(); }, 700);
+})();
+</script>
+</body>
+</html>
