@@ -128,16 +128,20 @@
   }
   async function loadTests() {
     const text = await getText('run_tests.sh');
-    const tests = [];
+    const tests = [], vars = {};
+    // the shared groups of files above the list, like ATTN="verilog/softmax_unit.v ..." (they can use each other)
+    const expand = (s) => s.replace(/\$\{?([A-Z_][A-Z0-9_]*)\}?/g, (m, v) => vars[v] || '');
     let group = '', inList = false;
     for (const line of text.split('\n')) {
+      const v = !inList && /^([A-Z_][A-Z0-9_]*)="([^"]*)"\s*$/.exec(line);
+      if (v) { vars[v[1]] = expand(v[2]); continue; }
       if (/^TESTS=\(/.test(line)) { inList = true; continue; }
       if (inList && /^\)/.test(line)) break;
       const m = inList && /^"(.*)"\s*$/.exec(line.trim());
       if (!m) continue;
       if (m[1].startsWith('#')) { group = m[1].slice(1).trim(); continue; }
       const [name, files, expect, top] = m[1].split('|').map((x) => x.trim());
-      if (name) tests.push({ name, files: (files || '').split(/\s+/).filter(Boolean), expect: expect || '-', top: top || '-', group });
+      if (name) tests.push({ name, files: [...new Set(expand(files || '').split(/\s+/).filter(Boolean))], expect: expect || '-', top: top || '-', group });
     }
     S.tests = tests;
   }
