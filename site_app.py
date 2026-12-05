@@ -1234,6 +1234,8 @@ def application(environ, start_response):
     # Hyperion's two pages: the chip, and the Lab (like the DiceOS page, they're a way in, so no dock)
     if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/'):
         name = 'hyperion-lab' if path.startswith('/hyperion/lab') else 'hyperion'
+        if name == 'hyperion-lab' and not site_hyperion.unlocked(environ):
+            name = 'hyperion-sigil'   # the Lab is hidden: the Sigil opens it, with the Lab key
         page = _read('pages', name + '.html')
         if page is not None:
             return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here='hyperion'), 'hyperion', 'page', True, dock=False)))

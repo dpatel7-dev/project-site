@@ -102,7 +102,7 @@
     const css = getComputedStyle(document.body);
     const col = (n, d) => (css.getPropertyValue(n) || '').trim() || d;
     // it's drawn on the Terminal's dark glass, day or night, so it uses the Terminal's colours
-    const C = { ink: col('--term-ink', '#eef1ff'), muted: col('--term-dim', '#a4abc6'), faint: col('--term-dim', '#6c7494'), line: 'rgba(186,198,255,.14)',
+    const C = { ink: col('--term-ink', '#eef1ff'), muted: col('--term-dim', '#a4abc6'), faint: col('--term-dim', '#6c7494'), line: 'rgba(17,17,19,.12)',
       bit: col('--mint', '#5fe3c0'), bus: col('--sky', '#6fc3ff'), clock: col('--indigo', '#7b8cff'), x: col('--bad', '#ff6b6b'), z: col('--amber', '#f5c431'),
       cursor: col('--amber', '#f5c431'), bg: col('--term', '#070a13') };
     const mono = (css.getPropertyValue('--mono') || '').trim() || 'ui-monospace, Menlo, monospace';
@@ -153,7 +153,7 @@
       // the rows
       sigs.forEach((s, i) => {
         const y0 = AXIS + i * ROW, top = y0 + 5, bot = y0 + ROW - 5, mid = (top + bot) / 2;
-        if (i % 2 === 0) { g.fillStyle = 'rgba(255,255,255,.025)'; g.fillRect(0, y0, W, ROW); }
+        if (i % 2 === 0) { g.fillStyle = 'rgba(17,17,19,.025)'; g.fillRect(0, y0, W, ROW); }
         // the name, and the value where you're pointing (or at the end)
         const at = cursor != null ? cursor : Math.min(b, hi);
         const v = valueAt(s, at);
@@ -163,7 +163,7 @@
         const vt = shown(v, s.w);
         if (vt) {
           const tw = g.measureText(vt).width;
-          g.fillStyle = 'rgba(7,10,19,.92)'; g.fillRect(nameW - 14 - tw, top, tw + 8, bot - top);
+          g.fillStyle = 'rgba(255,255,255,.94)'; g.fillRect(nameW - 14 - tw, top, tw + 8, bot - top);
           g.fillStyle = unknown(v) ? C.x : C.ink; g.textAlign = 'right'; g.fillText(vt, nameW - 10, mid);
         }
         g.restore();
@@ -180,7 +180,7 @@
         const t = fmtTime(cursor, sec, b - a), tw = g.measureText(t).width;
         const lx = Math.min(x + 4, W - tw - 10);
         g.fillStyle = C.cursor; g.fillRect(lx - 3, 3, tw + 8, AXIS - 8);
-        g.fillStyle = '#0a0d18'; g.textAlign = 'left'; g.fillText(t, lx + 1, AXIS / 2 - 1);
+        g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.fillText(t, lx + 1, AXIS / 2 - 1);
       }
       g.strokeStyle = C.line; g.beginPath(); g.moveTo(nameW - 0.5, 0); g.lineTo(nameW - 0.5, H); g.stroke();
     }
@@ -190,7 +190,7 @@
       g.strokeStyle = C.clock; g.lineWidth = 1.5;
       if (pxHalf < 3) {  // too fast to draw each tick: a band
         const x0 = Math.max(nameW, xOf(Math.max(a, k.t0)));
-        g.fillStyle = 'rgba(123,140,255,.18)'; g.fillRect(x0, top, W - x0, bot - top);
+        g.fillStyle = 'rgba(79,93,230,.10)'; g.fillRect(x0, top, W - x0, bot - top);
         const hz = 1 / (2 * k.half * sec), txt = 'clock · ' + (hz >= 1e6 ? +(hz / 1e6).toFixed(2) + ' MHz' : hz >= 1e3 ? +(hz / 1e3).toFixed(2) + ' kHz' : Math.round(hz) + ' Hz');
         g.fillStyle = C.clock; g.textAlign = 'left'; g.fillText(txt, x0 + 6, mid);
         return;

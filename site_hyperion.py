@@ -26,8 +26,15 @@ the Lab can show which step GitHub is on, and so a run whose report never arrive
 once GitHub has finished, the run is closed with the reason (nearly always: the Lab secret on GitHub isn't
 this website's).
 
+The Lab is hidden: nothing on the website links to it, and /hyperion/lab shows the Sigil, a lock that
+opens with the Lab key. The right key gets a cookie (HttpOnly, signed with the Lab secret, 30 days if
+"remember", else until the browser closes), and only then are the Lab page and its scripts sent. The
+cookie also counts as the key for runs, so the page never needs to keep the key. Wrong keys are counted
+like any other (8 an hour from one address). Changing the key or the secret locks every browser out.
+
 A run's id is long and random: whoever has it can see that run (the Lab page keeps yours). Starting a
-run (or saving one to GitHub) needs the Lab key, so strangers can't use up your GitHub runs. Saving
+run (or saving one to GitHub) needs the Lab key (or the Sigil's cookie), so strangers can't use up your
+GitHub runs. Saving
 only ever writes the verilog/ and simulation/ files that were tested, on a new branch, as a pull request. The Lab secret is shared with
 GitHub (the HYPERION_LAB_SECRET repository secret) and is never sent anywhere: GitHub signs the report
 with it and this checks the signature.
@@ -77,7 +84,7 @@ MAX_TESTS = 80               # tests picked by name in one run
 ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]')
 REPO = 'dpatel7-dev/hyperion'
 HW_REPO = 'dpatel7-dev/hyperion-hardware'
-HW_PATH = re.compile(r'(rtl|sim|boards/[a-z0-9_]{1,40})/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.(v|cst)')
+HW_PATH = re.compile(r'(rtl|sim|boards/[a-z0-9_]{1,40})/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.(v|lpf|xdc)')
 TRACK_EVERY = 12             # seconds between looks at GitHub, for a run that's going
 NO_RUN = 300                 # seconds: if GitHub hasn't started the run by then, it isn't going to
 GRACE = 75                   # seconds after GitHub finishes, for the report to arrive
@@ -85,8 +92,13 @@ TREE_KEEP = 120              # seconds a repo's file list is kept
 TRACKING = True              # look at runs on GitHub (the tests turn this off, and check it with a pretend GitHub)
 ASSETS = {'/hyperion/chip.js': ('hyperion-chip.js', 'text/javascript; charset=utf-8'),
           '/hyperion/lab.js': ('hyperion-lab.js', 'text/javascript; charset=utf-8'),
+          '/hyperion/lab-ide.js': ('hyperion-lab-ide.js', 'text/javascript; charset=utf-8'),
           '/hyperion/wave.js': ('hyperion-wave.js', 'text/javascript; charset=utf-8'),
           '/hyperion/style.css': ('hyperion.css', 'text/css; charset=utf-8')}
+LOCKED = {'/hyperion/lab.js', '/hyperion/lab-ide.js'}   # only for a browser the Sigil has unlocked
+COOKIE = 'hyperion_sigil'
+REMEMBER_DAYS = 30
+SESSION_HOURS = 12           # a cookie that isn't remembered still runs out (and goes when the browser closes)
 
 
 # ── where things are kept ──────────────────────────────────────────────────────────────────────────
@@ -444,9 +456,10 @@ def _ask(environ, start_response, cfg, limit=4096):
         assert isinstance(ask, dict)
     except (ValueError, AssertionError, UnicodeDecodeError):
         return None, _send(start_response, '400 Bad Request', {'error': 'That wasn\'t a Lab request.'})
-    if not _key_ok(ask, cfg):
-        _bad_key(ip, now, add=True)
-        return None, _send(start_response, '403 Forbidden', {'error': 'That isn\'t the Lab key.', 'help': 'key'})
+    if not _key_ok(ask, cfg) and not unlocked(environ, cfg):
+        if ask.get('key'):
+            _bad_key(ip, now, add=True)
+        return None, _send(start_response, '403 Forbidden', {'error': 'That isn\'t the Lab key (or the Sigil\'s cookie ran out: reload the page).', 'help': 'key'})
     return ask, None
 
 
@@ -531,6 +544,84 @@ def _go(start_response, cfg, job, site, now):
         save_job(job)
         return _send(start_response, '502 Bad Gateway', public(job))
     return _send(start_response, '200 OK', public(job))
+
+
+def _sigil_mac(cfg, until):
+    """The cookie's signature: the Lab secret and the key both go in, so changing either locks everyone out."""
+    k = (secret_of(cfg) + '|' + cfg.get('key', '')).encode('utf-8')
+    return hmac.new(k, ('sigil|%d' % until).encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def sigil_cookie(cfg, remember, now=None):
+    """(the Set-Cookie header's value, when it runs out)"""
+    now = int(now or time.time())
+    until = now + (REMEMBER_DAYS * 86400 if remember else SESSION_HOURS * 3600)
+    value = 'v1.%d.%s' % (until, _sigil_mac(cfg, until))
+    attrs = '%s=%s; Path=/hyperion; HttpOnly; Secure; SameSite=Strict' % (COOKIE, value)
+    if remember:
+        attrs += '; Max-Age=%d' % (REMEMBER_DAYS * 86400)
+    return attrs, until
+
+
+def _cookie(environ, name):
+    for part in (environ.get('HTTP_COOKIE') or '').split(';'):
+        k, _, v = part.strip().partition('=')
+        if k == name:
+            return v
+    return ''
+
+
+def unlocked(environ, cfg=None):
+    """Has the Sigil unlocked this browser? (its cookie, signed by this website, not run out)"""
+    value = _cookie(environ, COOKIE)
+    if not value:
+        return False
+    cfg = cfg if cfg is not None else config()
+    if not ready(cfg):
+        return False
+    m = re.fullmatch(r'v1\.(\d{10})\.([0-9a-f]{64})', value)
+    if not m or int(m.group(1)) < time.time():
+        return False
+    return hmac.compare_digest(m.group(2), _sigil_mac(cfg, int(m.group(1))))
+
+
+def _same_key(given, key):
+    """The Lab key, typed a little loosely: any case, spaces or dots for the dashes."""
+    def norm(t):
+        return re.sub(r'[\s._]+', '-', (t or '').strip().lower()).encode('utf-8')
+    return hmac.compare_digest(norm(given), norm(key))
+
+
+def sigil_unlock(environ, start_response):
+    cfg = config()
+    if not ready(cfg):
+        return _send(start_response, '503 Service Unavailable', {'error': 'The Lab isn\'t set up on this website yet.', 'help': 'setup'})
+    now = time.time()
+    ip = _ip(environ)
+    tried = _bad_key(ip, now)
+    if tried >= BAD_KEYS:
+        return _send(start_response, '429 Too Many Requests', {'error': 'Too many wrong keys. The Sigil stays shut for an hour.', 'left': 0})
+    try:
+        ask = json.loads((_body(environ, 2048) or b'').decode('utf-8'))
+        assert isinstance(ask, dict)
+    except (ValueError, AssertionError, UnicodeDecodeError):
+        return _send(start_response, '400 Bad Request', {'error': 'That wasn\'t a key.'})
+    code = ask.get('code') if isinstance(ask.get('code'), str) else ''
+    if not code or len(code) > 200 or not _same_key(code, cfg['key']):
+        n = _bad_key(ip, now, add=True)
+        return _send(start_response, '403 Forbidden', {'error': 'That isn\'t the key.', 'left': max(0, BAD_KEYS - n)})
+    cookie, until = sigil_cookie(cfg, bool(ask.get('remember')), now)
+    data = json.dumps({'ok': True, 'until': until}).encode('utf-8')
+    start_response('200 OK', [('Content-Type', 'application/json'), ('Content-Length', str(len(data))), ('Cache-Control', 'no-store'),
+                              ('X-Content-Type-Options', 'nosniff'), ('Set-Cookie', cookie)])
+    return [data]
+
+
+def sigil_lock(start_response):
+    data = b'{"ok": true}'
+    start_response('200 OK', [('Content-Type', 'application/json'), ('Content-Length', str(len(data))), ('Cache-Control', 'no-store'),
+                              ('Set-Cookie', '%s=; Path=/hyperion; HttpOnly; Secure; SameSite=Strict; Max-Age=0' % COOKIE)])
+    return [data]
 
 
 def _key_ok(ask, cfg):
@@ -823,6 +914,8 @@ def take_log(environ, start_response, job_id):
 def route(environ, start_response, path, method, site=''):
     """Everything under /hyperion/lab/api/ (and the two shared files). None if it isn't ours."""
     if path in ASSETS and method in ('GET', 'HEAD'):
+        if path in LOCKED and not unlocked(environ):
+            return _send(start_response, '404 Not Found', {'error': 'not here'})
         name, ctype = ASSETS[path]
         try:
             with open(os.path.join(HERE, 'pages', name), 'rb') as f:
@@ -838,6 +931,14 @@ def route(environ, start_response, path, method, site=''):
         cfg = config()
         return _send(start_response, '200 OK', {'ready': ready(cfg), 'repo': cfg.get('repo', REPO), 'hardware_repo': cfg.get('hardware_repo', HW_REPO),
                                                 'secret_id': secret_id(secret_of(cfg)) if ready(cfg) else ''})
+    if rest == ['unlock']:
+        if method != 'POST':
+            return _send(start_response, '405 Method Not Allowed', {'error': 'POST only'})
+        return sigil_unlock(environ, start_response)
+    if rest == ['lock']:
+        if method != 'POST':
+            return _send(start_response, '405 Method Not Allowed', {'error': 'POST only'})
+        return sigil_lock(start_response)
     if rest == ['run']:
         if method != 'POST':
             return _send(start_response, '405 Method Not Allowed', {'error': 'POST only'})
