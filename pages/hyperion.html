@@ -145,7 +145,7 @@
       <p class="eyebrow" style="--k: var(--indigo)">AI · Hyperion</p>
       <h1 id="hi">A chip <span>that learns.</span></h1>
       <p class="lede"><b>Hyperion</b> is an AI chip Dhruv is designing from scratch, in Verilog: from a single multiply-add all the way up to a <b>GPT-2 that writes words</b>, and the hardware that <b>trains</b> it. It runs in simulation today, checked by tests you can run <b>from this website</b>.</p>
-      <div class="go"><a class="btn" href="/hyperion/lab" style="--k: var(--mint)">Test it in the Lab</a><a class="btn glass" href="https://github.com/dpatel7-dev/hyperion">See the code</a></div>
+      <div class="go"><a class="btn glass" href="https://github.com/dpatel7-dev/hyperion">See the code</a></div>
       <p class="spec"><b>44</b> Verilog files<i>·</i><b>34</b> simulation + <b>29</b> synthesis tests<i>·</i>BF16<i>·</i>LoRA<i>·</i>adaptive precision</p>
     </div>
     <div class="diewrap">
@@ -240,7 +240,7 @@
       <ol class="when">
         <li class="done" style="--wc: var(--mint)"><b>A GPT-2, in simulation</b><span>done</span><p>Twelve transformer blocks, attention, LayerNorm, an embedding table and a training loop, all in Verilog. It already writes words (random ones, until it's trained).</p></li>
         <li class="done" style="--wc: var(--sky)"><b>Tested from anywhere</b><span>done</span><p>The Lab runs Hyperion's tests on GitHub from this website: a report that says exactly what broke, waveforms of what every signal did, and Save to GitHub for a change that passes.</p></li>
-        <li class="now" style="--wc: var(--indigo)"><b>On a real board</b><span>now</span><p>Every change is built for a Tang Nano 20K, a $25 FPGA: a chip you can rewire with a file. Hyperion's board version fits, runs at up to about 200 MHz, and the file to load onto the board is ready. Next: plug one into a Raspberry Pi.</p></li>
+        <li class="now" style="--wc: var(--indigo)"><b>On a real board</b><span>now</span><p>Every change is checked for an Arty A7-100T, an FPGA: a chip you can rewire with a file. A 16×16 tile at 100 MHz fits, and GitHub tests it on a virtual board. Next: load it onto a real one, plugged into a Jetson.</p></li>
         <li style="--wc: var(--violet)"><b>Hyperion 2, built like a TPU</b><span>then</span><p>Today every layer gets hardware of its own, which is why the whole GPT-2 needs about 2 million gates. A TPU has one big matrix unit and sends every layer through it in turn, following instructions, with the model kept in memory. That's how Hyperion fits on a small board, and how it could run a model of any size.</p></li>
         <li style="--wc: var(--rose)"><b>Its first real model</b><span>later</span><p>A tiny model that writes short, simple stories, trained on Hyperion 2 itself.</p></li>
         <li style="--wc: var(--copper)"><b>Its own silicon</b><span>someday</span><p>A real, physical chip, made with TinyTapeout.</p></li>
@@ -263,16 +263,16 @@
   <section class="wrap" aria-labelledby="lab-h" style="padding-top:0">
     <div class="pane labband">
       <div>
-        <p class="eyebrow" style="--k: var(--mint)">Hyperion Lab</p>
-        <h2 id="lab-h">Change something. Test it here.</h2>
-        <p>Paste a new version of any part, or just run every test. GitHub runs the same tests as a Codespace and the report comes back here, ready to copy.</p>
+        <p class="eyebrow" style="--k: var(--copper)">On a real board</p>
+        <h2 id="lab-h">An Arty A7-100T, plugged into a Jetson.</h2>
+        <p>A 16×16 tile on an AMD Artix-7: 256 multiply-adds every clock, 25.6 billion a second at 100 MHz. A Jetson Orin Nano loads it and talks to it, and GitHub tests every change on a virtual board first.</p>
       </div>
-      <a class="btn" href="/hyperion/lab" style="--k: var(--mint)">Open the Lab</a>
+      <a class="btn" href="https://github.com/dpatel7-dev/hyperion-hardware" style="--k: var(--copper)">See the board</a>
       <div class="term" aria-hidden="true" id="mini-term"></div>
     </div>
   </section>
 
-  <footer class="wrap foot"><a href="/">The front page</a><a href="/hyperion/lab">Hyperion Lab</a><a href="https://github.com/dpatel7-dev/hyperion">Hyperion on GitHub</a><a href="/dice">DiceOS</a><a href="/apps">The apps</a><a href="/me">Made by Dhruv</a></footer>
+  <footer class="wrap foot"><a href="/">The front page</a><a href="https://github.com/dpatel7-dev/hyperion">Hyperion on GitHub</a><a href="/dice">DiceOS</a><a href="/apps">The apps</a><a href="/me">Made by Dhruv</a></footer>
 </main>
 
 <script src="/hyperion/chip.js"></script>
@@ -456,11 +456,11 @@
   }
   $('#bf').addEventListener('input', bf16); bf16();
 
-  // ── the Lab band: a report ticking through ──
+  // ── the board band: the host program's self-test ticking through ──
   const term = $('#mini-term');
-  const LINES = ['$ hyperion lab --run', '  ✓ SIM   MAC unit', '  ✓ SIM   Attention unit', '  ✓ SIM   Multi-head attention', '  ✓ SIM   GPT-2 — 12 blocks', '  ✓ SYNTH LoRA unit — 78,160 gates', '  ✓ SIM   FPGA top-level wrapper', 'RESULT: all passed · copy the report for Claude'];
+  const LINES = ['$ python3 host/hyperion_board.py test', '  ✓ PING: it says HYP2, 16×16 tile', '  ✓ ECHO: 64 bytes there and back', '  ✓ C = A × B, K = 256', '  ✓ ReLU + int8', '  ✓ tiled: 28×24 × 24×20', '  ✓ no bytes lost or garbled on the wire', 'Hyperion board working!: 16 of 16 checks passed'];
   let shown = still ? LINES.length : 0;
-  function termDraw() { term.innerHTML = LINES.slice(0, shown).map((l) => '<span class="' + (l.includes('✓') || l.startsWith('RESULT') ? 'ok' : 'dim') + '">' + esc(l) + '</span>').join('\n') || ' '; }
+  function termDraw() { term.innerHTML = LINES.slice(0, shown).map((l) => '<span class="' + (l.includes('✓') || l.startsWith('Hyperion board') ? 'ok' : 'dim') + '">' + esc(l) + '</span>').join('\n') || ' '; }
   termDraw();
   if (!still) setInterval(() => { if (document.hidden) return; shown = shown >= LINES.length + 3 ? 0 : shown + 1; termDraw(); }, 700);
 })();

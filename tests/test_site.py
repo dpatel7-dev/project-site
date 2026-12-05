@@ -245,8 +245,9 @@ class Site(unittest.TestCase):
         for bit in ('href="/dice"', 'href="/apps"', 'href="/diceweb/"', 'rel="icon"', "localStorage.getItem('djp7-look')", '/diceweb/js/gfx.js'):
             self.assertIn(bit, door)
         # the front page splits everything into three: AI, OS and CLI apps
-        for bit in ('id="ai"', 'id="os"', 'id="cli"', 'href="/hyperion"', 'href="/hyperion/lab"', '/hyperion/chip.js'):
+        for bit in ('id="ai"', 'id="os"', 'id="cli"', 'href="/hyperion"', '/hyperion/chip.js'):
             self.assertIn(bit, door)
+        self.assertNotIn('/hyperion/lab', door)   # the Lab is hidden: nothing links to it
         self.assertLess(door.index('id="ai"'), door.index('id="os"'))
         self.assertLess(door.index('id="os"'), door.index('id="cli"'))
         code, h, body = call('/dice')
@@ -652,24 +653,49 @@ class Site(unittest.TestCase):
         self.assertTrue(h['Content-Type'].startswith('text/html'))
         self.assertIn('class="hyp', page)
         self.assertIn('/hyperion/chip.js', page)
-        self.assertIn('href="/hyperion/lab"', page)
+        self.assertNotIn('/hyperion/lab', page)   # hidden: the Sigil is the only way in
         self.assertIn('github.com/dpatel7-dev/hyperion', page)
+        self.assertIn('Arty A7-100T', page)
         self.assertRegex(page, r'href="/hyperion"[^>]*aria-current="page"')
         self.assertNotRegex(page, r'\{\{\w+\}\}')
+        # locked: /hyperion/lab is the Sigil, and the Lab's scripts aren't there
+        self.lab_ready()
         code, h, body = call('/hyperion/lab')
+        sigil = body.decode()
+        self.assertEqual(code, 200)
+        for bit in ('<title>Sigil</title>', 'id="glyph"', 'id="code"', 'autocomplete="current-password"', '/hyperion/lab/api/unlock', 'id="sg-top"', 'noindex'):
+            self.assertIn(bit, sigil)
+        self.assertNotIn('id="tree"', sigil)
+        self.assertNotIn('/hyperion/lab.js', sigil)
+        self.assertNotIn('<header class="stop">', sigil)   # no way round the site from here but back
+        self.assertEqual(h.get('Cache-Control'), 'no-store')
+        self.assertEqual(call('/hyperion/lab.js')[0], 404)
+        self.assertEqual(call('/hyperion/lab-ide.js')[0], 404)
+        # unlocked: the Lab itself, an editor on DiceOS's paper
+        code, h, body = call('/hyperion/lab/api/unlock', 'POST', json.dumps({'code': 'copper-otter-nebula-mint-42', 'remember': True}).encode())
+        self.assertEqual(code, 200)
+        cookie = h['Set-Cookie'].split(';')[0]
+        key = {'HTTP_COOKIE': 'theme=x; ' + cookie}
+        code, h, body = call('/hyperion/lab', headers=key)
         lab = body.decode()
         self.assertEqual(code, 200)
-        # the Lab is a whole environment: files, the editor, the terminal and the panels, in a terminal app's window on DiceOS's paper
         for bit in ('id="tree"', 'id="code"', 'id="tin"', 'hyperion-lab <b>~</b> $', 'data-p="tests"', 'data-p="board"', 'data-p="waves"', 'data-p="gh"', 'id="key"',
-                    'class="win tui"', 'class="lights"', 'data-title="files"', 'class="keys"', 'id="stop"', 'id="bell"',
-                    '/hyperion/lab.js', '/hyperion/wave.js', '/hyperion/chip.js', 'class="dtop"', "localStorage.getItem('djp7-look')"):
+                    'class="paper"', 'id="p-dots"', 'class="p-word"', 'id="activity"', 'id="palette"', 'id="levels"', 'id="next"', 'data-level="1"', 'data-unlocked="1"',
+                    'data-title="files"', 'class="keys lv3"', 'id="stop"', 'id="bell"', 'Arty A7-100T', 'data-look="light"',
+                    '/hyperion/lab.js', '/hyperion/lab-ide.js', '/hyperion/wave.js', '/hyperion/chip.js', 'class="dtop"'):
             self.assertIn(bit, lab)
+        self.assertNotIn('Tang Nano', lab)
         self.assertNotIn('<header class="stop">', lab)  # its own bar, not the site's
         self.assertNotIn('<nav class="dk', lab)
-        code, h, body = call('/hyperion/lab.js')
+        code, h, body = call('/hyperion/lab.js', headers=key)
         self.assertEqual(code, 200)
         self.assertIn('javascript', h['Content-Type'])
-        for bit in (b"const API = '/hyperion/lab/api/'", b'Copy report for Claude', b'Save to GitHub', b'?since=', b'raw.githubusercontent.com', b"'test'", b"'board'"):
+        for bit in (b"const API = '/hyperion/lab/api/'", b'Copy report for Claude', b'Save to GitHub', b'?since=', b'raw.githubusercontent.com', b"'test'", b"'board'",
+                    b'window.HyperionLab', b'signedIn()'):
+            self.assertIn(bit, body)
+        code, h, body = call('/hyperion/lab-ide.js', headers=key)
+        self.assertEqual(code, 200)
+        for bit in (b'HyperionIDE', b'openPalette', b'nextStep', b'setLevel', b'drawDots'):
             self.assertIn(bit, body)
         code, h, body = call('/hyperion/wave.js')
         self.assertEqual(code, 200)
@@ -769,6 +795,69 @@ class Site(unittest.TestCase):
                 kept = f.read()
             self.assertNotIn('github_pat_test', kept)
             self.assertNotIn('ab' * 32, kept)
+
+    def test_hyperion_sigil(self):
+        sh = self.lab_ready()
+
+        def unlock(code, remember=False, ip='10.0.0.1'):
+            c, h, data = call('/hyperion/lab/api/unlock', 'POST', json.dumps({'code': code, 'remember': remember}).encode(), headers={'REMOTE_ADDR': ip})
+            return c, h, json.loads(data)
+        # a wrong key: refused, counted, and no cookie
+        c, h, got = unlock('copper-otter-nebula-mint-41')
+        self.assertEqual((c, got['left']), (403, sh.BAD_KEYS - 1))
+        self.assertNotIn('Set-Cookie', h)
+        self.assertEqual(call('/hyperion/lab/api/unlock')[0], 405)
+        self.assertEqual(call('/hyperion/lab/api/unlock', 'POST', b'not json')[0], 400)
+        # the right key, typed loosely (capitals, spaces): a cookie that only this website can make
+        c, h, got = unlock('  Copper Otter Nebula Mint 42 ')
+        self.assertEqual(c, 200)
+        set_cookie = h['Set-Cookie']
+        for attr in ('hyperion_sigil=v1.', 'Path=/hyperion', 'HttpOnly', 'Secure', 'SameSite=Strict'):
+            self.assertIn(attr, set_cookie)
+        self.assertNotIn('Max-Age', set_cookie)          # not remembered: gone when the browser closes
+        self.assertNotIn('copper', set_cookie)           # the key itself is never in it
+        cookie = {'HTTP_COOKIE': set_cookie.split(';')[0]}
+        self.assertIn(b'id="tree"', call('/hyperion/lab', headers=cookie)[2])
+        c, h, got = unlock('copper-otter-nebula-mint-42', remember=True)
+        self.assertIn('Max-Age=%d' % (30 * 86400), h['Set-Cookie'])
+        # a forged or run-out cookie is the Sigil again
+        value = set_cookie.split(';')[0].split('=', 1)[1]
+        until = value.split('.')[1]
+        for fake in ('v1.%s.%s' % (until, '0' * 64), 'v1.9999999999.' + value.split('.')[2], value[:-1] + ('0' if value[-1] != '0' else '1'), 'garbage'):
+            self.assertIn(b'<title>Sigil</title>', call('/hyperion/lab', headers={'HTTP_COOKIE': 'hyperion_sigil=' + fake})[2], fake)
+        cfg = sh.config()
+        old, _ = sh.sigil_cookie(cfg, False, now=time.time() - 13 * 3600)
+        self.assertIn(b'<title>Sigil</title>', call('/hyperion/lab', headers={'HTTP_COOKIE': old.split(';')[0]})[2])
+        # the cookie counts as the key: a run from an unlocked browser needs no key in it
+        asked, real = [], sh.dispatch
+        sh.dispatch = lambda cfg, job_id, site, board=False: asked.append(job_id)
+        try:
+            c, h, data = call('/hyperion/lab/api/run', 'POST', json.dumps({'which': 'all'}).encode(), headers=cookie)
+            self.assertEqual(c, 200, data)
+            c, h, data = call('/hyperion/lab/api/run', 'POST', json.dumps({'which': 'all'}).encode())
+            self.assertEqual(c, 403)
+        finally:
+            sh.dispatch = real
+        self.assertEqual(len(asked), 1)
+        # changing the key locks every browser out
+        with open(sh.config_path(), 'w') as f:
+            json.dump({'key': 'amber-anvil-atlas-badger-07', 'token': 'github_pat_test', 'secret': 'ab' * 32}, f)
+        self.assertIn(b'<title>Sigil</title>', call('/hyperion/lab', headers=cookie)[2])
+        # locking clears the cookie
+        c, h, data = call('/hyperion/lab/api/lock', 'POST', b'{}')
+        self.assertEqual(c, 200)
+        self.assertIn('Max-Age=0', h['Set-Cookie'])
+        # too many wrong keys from one address: shut for an hour, even for the right key
+        self.lab_ready()
+        for n in range(sh.BAD_KEYS):
+            unlock('guess-%d' % n, ip='10.9.9.9')
+        c, h, got = unlock('copper-otter-nebula-mint-42', ip='10.9.9.9')
+        self.assertEqual(c, 429)
+        self.assertEqual(unlock('copper-otter-nebula-mint-42', ip='10.9.9.8')[0], 200)
+        # not set up: nothing to unlock
+        os.remove(sh.config_path())
+        self.assertEqual(unlock('anything')[0], 503)
+        self.assertIn(b'<title>Sigil</title>', call('/hyperion/lab', headers=cookie)[2])
 
     def lab_ready(self):
         import site_hyperion

@@ -19,7 +19,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const API = '/hyperion/lab/api/';
   const PATH_OK = /^(verilog|simulation)\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.v$/;
-  const HW_OK = /^hardware\/(rtl|sim|boards\/[a-z0-9_]{1,40})\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.(v|cst)$/;   // the board's files, under hardware/
+  const HW_OK = /^hardware\/(rtl|sim|boards\/[a-z0-9_]{1,40})\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.(v|lpf|xdc)$/;   // the board's files, under hardware/
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode, or full */ } },
@@ -35,9 +35,11 @@
     settings: Object.assign({ synth: true, board: true, waves: 'failed' }, store.get('hyperion-lab-settings', {})),
     key: store.get('hyperion-lab-key', '') || '', remember: store.get('hyperion-lab-remember', true),
     folders: store.get('hyperion-lab-folders', { verilog: true, hardware: true, 'hardware/rtl': true }), job: null, watching: null, logN: 0, seen: null,
+    unlocked: document.body.dataset.unlocked === '1',
     hinted: false, fresh: false, timer: null, ghSteps: '', bell: store.get('hyperion-lab-bell', false), secretId: '', lastPing: store.get('hyperion-lab-ping', null),
   };
-  const FCOL = { v: 'var(--indigo)', tb: 'var(--mint)', py: 'var(--amber)', sh: 'var(--leaf, #8fd16a)', md: 'var(--faint)', yml: 'var(--rose)', cst: 'var(--copper)', ipynb: 'var(--violet)', other: 'var(--faint)' };
+  const signedIn = () => !!S.key || S.unlocked;   // the Sigil unlocked this browser (a cookie the website checks)
+  const FCOL = { v: 'var(--indigo)', tb: 'var(--mint)', py: 'var(--amber)', sh: 'var(--leaf, #3f9d3a)', md: 'var(--faint)', yml: 'var(--rose)', cst: 'var(--copper)', lpf: 'var(--copper)', xdc: 'var(--copper)', ipynb: 'var(--violet)', other: 'var(--faint)' };
 
   // ── little helpers ─────────────────────────────────────────────────────────────────────────────
   const editable = (p) => PATH_OK.test(p) || HW_OK.test(p);
@@ -492,7 +494,7 @@
   }
   document.addEventListener('click', (e) => { if (!e.target.closest('.pop, #key-btn, #run-more')) togglePop(keyPop, null, false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (!keyPop.hidden || !runPop.hidden)) togglePop(keyPop, null, false); });
-  $('#key-btn').addEventListener('click', () => { togglePop(keyPop, $('#key-btn')); $('#key').value = S.key; $('#remember').checked = S.remember; if (!keyPop.hidden) $('#key').focus(); });
+  $('#key-btn').addEventListener('click', () => { if (S.unlocked) { lock(); return; } togglePop(keyPop, $('#key-btn')); $('#key').value = S.key; $('#remember').checked = S.remember; if (!keyPop.hidden) $('#key').focus(); });
   function signIn(k, quiet) {
     S.key = (k || '').trim();
     S.remember = $('#remember').checked;
@@ -502,7 +504,12 @@
     if (!quiet) toast(S.key ? 'Signed in. The key is checked when you run something.' : 'Signed out.');
     welcome(); status();
   }
-  function keyLabel() { $('#key-btn').textContent = S.key ? '● Signed in' : 'Sign in'; }
+  function keyLabel() { $('#key-btn').textContent = S.unlocked ? 'Lock' : S.key ? '● Signed in' : 'Sign in'; }
+  async function lock() {
+    try { await fetch(API + 'lock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* offline: the cookie runs out by itself */ }
+    store.del('hyperion-lab-key');
+    location.href = '/hyperion/lab';
+  }
   $('#key-save').addEventListener('click', () => { signIn($('#key').value); togglePop(keyPop, null, false); });
   $('#key').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#key-save').click(); } });
   $('#key-out').addEventListener('click', () => { $('#key').value = ''; signIn(''); togglePop(keyPop, null, false); });
@@ -555,7 +562,7 @@
   // ── keys ─────────────────────────────────────────────────────────────────────────────────────────
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#side').classList.remove('shut'); $('#find').focus(); $('#find').select(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !window.HyperionIDE) { e.preventDefault(); $('#side').classList.remove('shut'); $('#find').focus(); $('#find').select(); return; }
     if (e.ctrlKey && e.key === '`') { e.preventDefault(); panel('term'); return; }
     if (e.altKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); panel(Object.keys(PANEL_NAMES)[+e.key - 1]); return; }
     if (!typing && e.key === '?') { e.preventDefault(); command('help'); }
@@ -593,7 +600,7 @@
   async function startRun(opts, label) {
     panel('term');
     if (S.ready === false) { T.bad('The Lab isn\'t set up on this website yet. The Welcome tab says how.'); show('welcome'); return; }
-    if (!S.key) { T.bad('Sign in first: type  key YOUR-LAB-KEY  (or press Sign in at the top).'); togglePop(keyPop, $('#key-btn'), true); $('#key').focus(); return; }
+    if (!signedIn()) { T.bad('Sign in first: type  key YOUR-LAB-KEY  (or press Sign in at the top).'); togglePop(keyPop, $('#key-btn'), true); $('#key').focus(); return; }
     if (running()) { T.warn('A run is still going. Wait for it to finish (type  watch  to see it).'); return; }
     const files = changedFiles().map((p) => (isHw(p) ? { repo: 'hardware', path: inRepo(p), content: S.changes[p].text } : { path: p, content: S.changes[p].text }));
     const hwFiles = files.filter((f) => f.repo === 'hardware');
@@ -623,7 +630,7 @@
   async function startPing() {
     panel('term');
     if (S.ready === false) { T.bad('The Lab isn\'t set up on this website yet.'); return; }
-    if (!S.key) { T.bad('Sign in first: type  key YOUR-LAB-KEY'); return; }
+    if (!signedIn()) { T.bad('Sign in first: type  key YOUR-LAB-KEY'); return; }
     if (running()) { T.warn('A run is still going. Wait for it (or  stop  it) first.'); return; }
     T.acc('▸ Checking the connection: asking GitHub to answer, with a signature made from its Lab secret…');
     if (S.secretId) T.dim('  this website\'s secret id: ' + S.secretId + ' (GitHub\'s run prints its own, in the "send" step)');
@@ -639,7 +646,7 @@
   async function stopRun() {
     const j = S.job;
     if (!running()) { T.dim('Nothing is running.'); return; }
-    if (!S.key) { T.bad('Sign in first: type  key YOUR-LAB-KEY'); return; }
+    if (!signedIn()) { T.bad('Sign in first: type  key YOUR-LAB-KEY'); return; }
     T.warn('■ Stopping it (on GitHub too)…');
     let x;
     try { x = await (await fetch(API + 'job/' + encodeURIComponent(j.id) + '/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: S.key }) })).json(); }
@@ -830,7 +837,7 @@
     acts.append(copy, dl);
     if (r.run_url) { const a = el('a', 'tb', 'See it on GitHub'); a.href = r.run_url; a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a); }
     if (r.ok && (j.files || []).length && !j.saved && (!(j.files || []).some((f) => f.repo === 'hardware') || (r.board && r.board.ok))) {
-      const sv = el('button', 'tb', 'Save to GitHub'); sv.type = 'button'; sv.style.background = 'var(--amber)'; sv.style.color = '#141416';
+      const sv = el('button', 'tb', 'Save to GitHub'); sv.type = 'button'; sv.style.background = 'var(--amber)'; sv.style.color = '#fff';
       sv.title = 'Make a pull request with this change'; sv.addEventListener('click', () => command('save'));
       acts.appendChild(sv);
     }
@@ -988,16 +995,22 @@
   function boardSummary(b) {
     const build = (b && b.build) || {};
     if (b && b.error && !build.top) return '[board] couldn\'t run: ' + b.error;
-    if (build.ok) return '[board] ✓ fits on a ' + (b.board || 'Tang Nano 20K') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made' +
+    const vb = b && b.virtual ? ' · virtual board ' + (b.virtual.scenarios || []).filter((x) => x.ok).length + '/' + (b.virtual.scenarios || []).length : '';
+    if (build.skipped) {
+      const a = b.arty || {};
+      return '[board] ' + (!a.ok ? '? the Arty A7-100T fit didn\'t finish' : (a.verdict === 'too big' ? '✗ too big for' : '✓ fits on') + ' the Arty A7-100T (' +
+        num(a.use.dsp) + ' of ' + num(a.capacity.dsp) + ' DSP blocks, ' + num(a.use.logic) + ' of ' + num(a.capacity.logic) + ' LUTs)') + vb;
+    }
+    if (build.ok) return '[board] ✓ fits on a ' + (b.board || 'ULX3S 85F') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made' +
       (b.virtual ? ' · virtual board ' + (b.virtual.scenarios || []).filter((x) => x.ok).length + '/' + (b.virtual.scenarios || []).length : '');
     if (build.fits) return '[board] ~ fits, but the bitstream wasn\'t made';
     return '[board] ✗ ' + (build.why || 'doesn\'t fit yet');
   }
-  // the board, in pixels: a Tang Nano 20K, its 6 LEDs lit by how the virtual board did
+  // the board, in pixels, its LEDs lit by how the virtual board did
   function boardPicture(b) {
     const c = el('canvas'); c.width = 100; c.height = 60; c.setAttribute('aria-hidden', 'true');
     const g = c.getContext('2d'), v = (b && b.virtual) || null, sc = (v && v.scenarios) || [];
-    g.fillStyle = '#070914'; g.fillRect(0, 0, 100, 60);
+    g.fillStyle = '#f6f4ef'; g.fillRect(0, 0, 100, 60);
     g.fillStyle = '#1d6b4a'; g.fillRect(8, 10, 84, 40);                       // the board
     g.fillStyle = '#145238'; for (let x = 10; x < 90; x += 4) g.fillRect(x, 48, 2, 2);   // the pins along the edge
     g.fillStyle = '#c9ccd6'; g.fillRect(2, 24, 9, 12); g.fillStyle = '#8a8fa3'; g.fillRect(3, 26, 7, 8);   // USB-C
@@ -1010,7 +1023,7 @@
     // the LEDs: green for each scenario that passed, red for one that didn't, dark when there's nothing
     for (let i = 0; i < 6; i++) {
       const s = sc[i];
-      g.fillStyle = !b ? '#2a2f45' : !v ? (i === 0 ? '#5fe3c0' : '#2a2f45') : s ? (s.ok ? '#5fe3c0' : '#ff6b7d') : '#2a2f45';
+      g.fillStyle = !b ? '#2a2f45' : !v ? (i === 0 ? '#12b886' : '#3a4060') : s ? (s.ok ? '#12b886' : '#f03e5e') : '#3a4060';
       g.fillRect(14 + i * 4, 40, 2, 3);
     }
     return c;
@@ -1023,10 +1036,27 @@
     const nb = $('#n-board'); nb.hidden = false;
     const allOk = b.ok != null ? b.ok : !!build.ok;
     nb.className = 'n ' + (allOk ? 'ok' : 'bad'); nb.textContent = allOk ? '✓' : '✗';
-    const h = el('h2', 'ph', 'Board check: ' + (b.board || 'Tang Nano 20K'));
-    h.appendChild(el('small', '', (b.chip || '') + ' · ' + (b.clock_mhz || 27) + ' MHz crystal'));
+    const h = el('h2', 'ph', 'Board check: Arty A7-100T' + (b.build && !b.build.skipped ? ' · ' + (b.board || 'ULX3S 85F') + ' place and route' : ''));
+    h.appendChild(el('small', '', 'XC7A100T · 100 MHz' + (build.skipped ? '' : ' · ' + (b.chip || '') + ' · ' + (b.clock_mhz || 25) + ' MHz')));
     box.appendChild(h);
     if (b.error) box.appendChild(el('div', 'hint bad', b.error));
+    if (b.arty) {
+      const a = b.arty;
+      const av = el('p', 'bv', !a.ok ? '? The Arty A7-100T fit didn\'t finish: ' + (a.why || '') : a.verdict === 'too big' ? '✗ Too big for the Arty A7-100T' : '✓ Hyperion fits on the Arty A7-100T');
+      av.style.setProperty('--bc', !a.ok ? 'var(--warn)' : a.verdict === 'too big' ? 'var(--bad)' : 'var(--ok)'); box.appendChild(av);
+      if (a.ok && a.use) {
+        const bars = el('div', 'bars'), names = { logic: 'logic (LUT6)', ff: 'flip-flops', bsram: 'block RAM (36 Kb)', dsp: 'DSP48 multipliers' };
+        ['logic', 'ff', 'bsram', 'dsp'].forEach((k) => {
+          const p = 100 * a.use[k] / a.capacity[k];
+          const bar = el('div', 'bar'); bar.style.setProperty('--p', Math.max(1, Math.min(100, p)) + '%'); bar.style.setProperty('--bc', pctColor(p));
+          bar.append(el('span', '', names[k]), el('em', '', num(a.use[k]) + ' of ' + num(a.capacity[k]) + ' · ' + (p < 1 && p > 0 ? '<1' : Math.round(p)) + '%'));
+          const i = el('i'); i.appendChild(el('b')); bar.appendChild(i); bars.appendChild(bar);
+        });
+        box.appendChild(bars);
+        box.appendChild(el('p', 'fine', 'From synthesis for the Arty\'s chip. The bitstream itself comes from Vivado (hyperion-hardware/docs/BOARDS.md says how).'));
+      }
+    }
+    if (build.skipped) box.appendChild(el('p', 'bsub', 'Place and route on a ULX3S is skipped in the Lab (it takes about half an hour): GitHub\'s Tests run does it on every push.'));
     if (build.top) {
       let v, c;
       if (build.ok) { v = '✓ Hyperion fits on the board'; c = 'var(--ok)'; }
@@ -1098,7 +1128,7 @@
         d.open = !x.ok;
         li.appendChild(d); ul.appendChild(li);
       });
-      right.append(ul, el('p', 'fine', 'Hyperion on a Tang Nano 20K in simulation (sim/board_tb.v in hyperion-hardware): a computer whose clock runs fast or slow, noise on the wire, a reset button that bounces, the LEDs watched. The computer\'s side is host/hyperion_board.py, the program that talks to the real board.'));
+      right.append(ul, el('p', 'fine', 'Hyperion\'s board (16×16 tile, 50 MHz, 1 Mbaud) in simulation (sim/board_tb.v in hyperion-hardware): a computer whose clock runs fast or slow, noise on the wire, a reset button that bounces, the LEDs watched. The computer\'s side is host/hyperion_board.py, the program that talks to the real board.'));
     } else {
       right.appendChild(el('h3', 'ph', 'The virtual board'));
       right.appendChild(el('p', 'bsub', 'This board check is from before the virtual board. Run  board  again to see it.'));
@@ -1135,7 +1165,7 @@
 
   // ── the welcome tab ────────────────────────────────────────────────────────────────────────────
   const CHEAT = [['test', 'run the tests your changes use (or every test)'], ['test tpu', 'run the tests with "tpu" in their name'], ['test all', 'run every test'],
-    ['board', 'a real Tang Nano 20K build, and the virtual board'], ['ping', 'is GitHub\'s Lab secret the same as this website\'s?'], ['doctor', 'everything the Lab knows about itself'],
+    ['board', 'the Arty A7-100T fit, each part\'s fit, and the virtual board'], ['ping', 'is GitHub\'s Lab secret the same as this website\'s?'], ['doctor', 'everything the Lab knows about itself'],
     ['ls hardware/rtl', 'list a folder (the board\'s files are under hardware/)'], ['open hyperion_tpu.v:120', 'open a file, at a line'], ['grep busy', 'find words in the files'],
     ['diff', 'your changes, line by line'], ['compare', 'what changed between your last two runs'], ['report', 'the last report  (copy: copy it, for Claude)'],
     ['save', 'save a change that passed, as a pull request'], ['stop', 'stop the run that\'s going'], ['help', 'everything else']];
@@ -1153,11 +1183,11 @@
       n.appendChild(ol);
       n.appendChild(el('p', 'meta', 'You can look through every file and the tests already. Running them needs the setup.'));
       alert.appendChild(n);
-    } else if (S.ready && !S.key) {
+    } else if (S.ready && !signedIn()) {
       const n = el('div', 'note'); n.style.marginTop = '20px';
       n.append(el('h3', '', 'Sign in to run things'), el('p', '', 'Press Sign in at the top and type your Lab key (python3 site_hyperion.py show on PythonAnywhere prints it). Or type  key YOUR-KEY  in the terminal.'));
       alert.appendChild(n);
-    } else if (S.ready && S.key && S.job && S.job.state === 'failed' && S.job.help === 'secret') {
+    } else if (S.ready && signedIn() && S.job && S.job.state === 'failed' && S.job.help === 'secret') {
       const n = el('div', 'note bad'); n.style.marginTop = '20px';
       n.append(el('h3', '', 'Your last run\'s report never arrived'), el('p', '', 'GitHub ran it, but this website couldn\'t check the report\'s signature: the Lab secret on GitHub isn\'t the same as this website\'s. The Report panel says how to fix it (2 minutes), then type  ping .'));
       const a = el('div', 'acts'), go = el('button', 'tb', 'Show me'); go.type = 'button'; go.addEventListener('click', () => panel('report'));
@@ -1197,7 +1227,7 @@
       dot = 'live'; text = (S.job.state === 'waiting' ? 'Waiting for GitHub ' : 'Running on GitHub ') + mmss((S.job.now || Date.now() / 1000) - (S.job.started || S.job.made)) + (step ? ' · ' + step[0] : '');
     }
     else if (S.ready === false) { dot = 'warn'; text = 'Lab not set up on this website'; }
-    else if (S.ready && !S.key) { dot = 'warn'; text = 'Signed out'; }
+    else if (S.ready && !signedIn()) { dot = 'warn'; text = 'Signed out'; }
     else if (S.ready) { dot = 'ok'; text = 'Ready'; }
     else { text = 'Checking the Lab…'; }
     const gs = $('#gh-state'); gs.innerHTML = '';
@@ -1213,6 +1243,7 @@
     st.textContent = r && r.summary && r.summary.total ? 'last run: ' + (r.ok ? '✓ all ' + r.summary.total + ' passed' : '✗ ' + r.summary.failed + ' of ' + r.summary.total + ' failed') : '';
     $('#tbusy').textContent = running() ? (S.job.state === 'waiting' ? 'waiting ' : 'running ') + mmss((S.job.now || Date.now() / 1000) - (S.job.started || S.job.made)) : '';
     $('#stop').hidden = !running();
+    document.dispatchEvent(new CustomEvent('lab:status'));
     $('#run').hidden = running();
     $('#run-more').hidden = running();
     $('#side-foot').innerHTML = '';
@@ -1229,7 +1260,7 @@
     ['test all', 'run every test, with your changes in place'],
     ['test <words>', 'run the tests whose names match, like  test attention  or  test bf16'],
     ['test file', 'run the tests that use the file you have open'],
-    ['board', 'the board check: a real Tang Nano 20K build (fit, speed, bitstream) and the virtual board'],
+    ['board', 'the board check: the Arty A7-100T fit, each part\'s fit, and the virtual board (GitHub\'s Tests run also places and routes it)'],
     ['ping', 'check the connection: does GitHub have this website\'s Lab secret? (about a minute)'],
     ['stop', 'stop the run that\'s going (on GitHub too)'],
     ['doctor', 'everything the Lab knows about itself, and what to fix'],
@@ -1257,7 +1288,7 @@
     ['clear', 'clear the terminal'],
     ['about', 'what this is'],
   ];
-  const COMMANDS = ['test', 'board', 'ping', 'stop', 'doctor', 'grep', 'compare', 'notify', 'ls', 'tree', 'open', 'cat', 'new', 'changes', 'status', 'diff', 'undo', 'tests', 'report', 'copy', 'runs', 'run', 'watch', 'waves', 'github', 'board-panel', 'tests-panel', 'save', 'key', 'signout', 'set', 'look', 'clear', 'about', 'help', 'git', 'pwd', 'cd', 'whoami'];
+  const COMMANDS = ['test', 'board', 'ping', 'stop', 'doctor', 'grep', 'compare', 'notify', 'ls', 'tree', 'open', 'cat', 'new', 'changes', 'status', 'diff', 'undo', 'tests', 'report', 'copy', 'runs', 'run', 'watch', 'waves', 'github', 'board-panel', 'tests-panel', 'save', 'key', 'signout', 'lock', 'set', 'look', 'clear', 'about', 'help', 'git', 'pwd', 'cd', 'whoami'];
   function words(line) { const out = []; line.replace(/"([^"]*)"|'([^']*)'|(\S+)/g, (m, a, b, c) => { out.push(a != null ? a : b != null ? b : c); }); return out; }
   function findPath(q) {
     if (!q) return null;
@@ -1530,7 +1561,7 @@
       if (j.saved) { T.ok('Already saved: ' + j.saved.url); return; }
       if (!(j.files || []).length) { T.dim('That run tested Hyperion as it is: there\'s nothing to save.'); return; }
       if (!r.ok) { T.bad('Only a change whose tests all passed can be saved. Fix it, run it again, then save.'); return; }
-      if (!S.key) { T.bad('Sign in first:  key YOUR-LAB-KEY'); return; }
+      if (!signedIn()) { T.bad('Sign in first:  key YOUR-LAB-KEY'); return; }
       T.acc('▸ Saving to GitHub…');
       const body = { key: S.key };
       if (args.length) body.title = args.join(' ').slice(0, 100);
@@ -1548,7 +1579,7 @@
       $('#remember').checked = S.remember; signIn(args[0], true); T.ok('Signed in' + (S.remember ? ' (remembered on this computer)' : '') + '. The key is checked when you run something.');
       return;
     }
-    if (c === 'signout' || c === 'logout') { signIn('', true); T.ok('Signed out.'); return; }
+    if (c === 'signout' || c === 'logout' || c === 'lock') { if (S.unlocked) { T.ok('Locking the Lab…'); lock(); return; } signIn('', true); T.ok('Signed out.'); return; }
     if (c === 'set') {
       if (args.length >= 2) {
         const [k, v] = [args[0].toLowerCase(), args[1].toLowerCase()];
@@ -1579,7 +1610,7 @@
     if (!st) bad('This website didn\'t answer.');
     else if (!st.ready) bad('The Lab isn\'t set up on this website: python3 site_hyperion.py setup, on PythonAnywhere.');
     else ok('The Lab is set up on this website (' + st.repo + '). Its Lab secret\'s id: ' + (st.secret_id || '?'));
-    if (S.key) ok('Signed in on this browser.'); else meh('Not signed in:  key YOUR-LAB-KEY');
+    if (S.unlocked) ok('Unlocked with the Sigil on this browser.'); else if (S.key) ok('Signed in on this browser.'); else meh('Not signed in:  key YOUR-LAB-KEY');
     if (S.sha) ok('The chip\'s files: ' + S.repo + ' @ ' + S.sha.slice(0, 7)); else bad(S.repoError || 'The chip\'s files didn\'t load.');
     if (S.hwSha) ok('The board\'s files: ' + S.hwRepo + ' @ ' + S.hwSha.slice(0, 7)); else meh(S.hwError || 'The board\'s files didn\'t load.');
     if (S.lastPing && S.lastPing.ok) ok('The last connection check (' + when(S.lastPing.at) + ') passed: GitHub has this website\'s Lab secret.');
@@ -1696,7 +1727,7 @@
     if (!hasFiles(e)) return;
     e.preventDefault(); dragDepth = 0; dropBox.hidden = true;
     const files = [...e.dataTransfer.files].filter((f) => /\.(v|cst)$/.test(f.name) && f.size < 400 * 1024);
-    if (!files.length) { toast('Only .v (and .cst) files, under 400 KB.'); return; }
+    if (!files.length) { toast('Only .v (and .lpf or .xdc) files, under 400 KB.'); return; }
     panel('term');
     for (const f of files) {
       const text = await f.text();
@@ -1743,4 +1774,17 @@
       else if (runs()[0]) watch(runs()[0].id, false, true);   // the last run, quietly, for the panels
     });
   addEventListener('resize', () => { if (!$('#p-waves').hidden) redrawWaves(); });
+
+  // ── for the IDE around the Lab (hyperion-lab-ide.js): the command palette, the next step, the levels ──
+  window.HyperionLab = {
+    command, panel, openFile, show, files: allPaths, changed: changedFiles, toast,
+    state: () => {
+      const r = S.job && S.job.report;
+      return { ready: S.ready, signedIn: signedIn(), running: !!running(), active: S.active, open: S.open.slice(), files: S.files.length,
+        changes: changedFiles().length, runs: runs().length, failedSecret: !!(S.job && S.job.state === 'failed' && S.job.help === 'secret'),
+        report: r && r.summary ? { ok: !!r.ok, total: r.summary.total || 0, failed: r.summary.failed || 0 } : null,
+        board: !!(r && r.board), saved: !!(S.job && S.job.saved) };
+    },
+  };
+  document.dispatchEvent(new CustomEvent('lab:ready'));
 })();
