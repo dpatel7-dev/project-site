@@ -92,14 +92,68 @@
   li.no summary { cursor: pointer; color: var(--bad); font: 600 .88rem/1.4 var(--read); }
   li.no pre { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--term); color: var(--term-ink); font: 500 .8rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
 
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg label { position: relative; padding: 8px 12px; border-radius: 10px; cursor: pointer; font: 600 .9rem/1.2 var(--read); color: var(--muted); background: rgba(8, 11, 22, .6); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { color: #0a0d18; background: var(--sky); box-shadow: none; }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .opt-note { display: block; margin: 2px 0 0 24px; color: var(--faint); font-size: .85rem; }
+
+  .boardline { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 14px; padding: 10px 12px; border-radius: 12px; font-size: .95rem;
+    background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px var(--line); }
+  .boardline b { font: 700 1rem/1.2 var(--pixel); color: var(--bl); }
+  .boardline a { color: var(--muted); font-size: .9rem; }
+  .saved { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; padding: 10px 12px; border-radius: 12px; color: var(--ink);
+    background: rgba(95, 227, 192, .08); box-shadow: inset 0 0 0 1px rgba(95, 227, 192, .3); }
+  .saved a { color: var(--mint); font-weight: 700; }
+  .wavelink { margin-top: 8px; font: 600 .85rem/1.3 var(--read); }
+  .wavelink a { color: var(--sky); }
+
+  /* ── below the report: the board check and the waveforms, full width ── */
+  .more { padding-top: 22px !important; display: grid; gap: 18px; }
+  .more > .pane { padding: 22px 24px; }
+  .more h2 { font-size: 1.45rem; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+  .more h2 small { font: 600 .85rem/1 var(--mono); color: var(--faint); letter-spacing: 0; }
+  .bv { margin: 10px 0 0; font: 700 1.15rem/1.3 var(--read); color: var(--bc); }
+  .bsub { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
+  .bgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px 30px; margin-top: 16px; align-items: start; }
+  .bgrid h3 { margin: 0 0 10px; font-size: 1.05rem; color: var(--muted); }
+  .bars { display: grid; gap: 10px; }
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; font-size: .92rem; color: var(--muted); }
+  .bar em { font: 600 .82rem/1.3 var(--mono); font-style: normal; color: var(--faint); }
+  .bar i { grid-column: 1 / -1; display: block; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+  .bar i b { display: block; height: 100%; width: var(--p); max-width: 100%; border-radius: 5px; background: var(--bc); }
+  .parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow: auto; padding-right: 4px; }
+  .parts li { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(90px, 160px); gap: 3px 10px; align-items: center; font-size: .92rem; }
+  .parts .pm { font: 700 .95rem/1 var(--pixel); color: var(--bc); }
+  .parts i { display: block; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+  .parts i b { display: block; height: 100%; width: var(--p); max-width: 100%; background: var(--bc); }
+  .parts small { grid-column: 2 / -1; color: var(--faint); font: 500 .78rem/1.35 var(--mono); }
+  .fine { margin: 12px 0 0; color: var(--faint); font-size: .85rem; }
+  .bitbox { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; color: var(--muted); font-size: .92rem; }
+  .waves { display: grid; gap: 18px; margin-top: 12px; }
+  .waves h3 { margin: 0; font-size: 1.05rem; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .waves h3 span { font: 600 .82rem/1 var(--mono); color: var(--faint); }
+  .wave { margin-top: 8px; border-radius: 12px; background: var(--term); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .wave-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 8px 10px; font: 600 .8rem/1.35 var(--mono); color: var(--muted); border-bottom: 1px solid var(--line); }
+  .wave-btns { display: flex; gap: 4px; }
+  .wave-btns button { font: 700 .82rem/1 var(--read); padding: 7px 10px; border-radius: 8px; border: 0; cursor: pointer; color: var(--ink); background: rgba(255, 255, 255, .08); }
+  .wave-btns button:hover { background: rgba(255, 255, 255, .14); }
+  .wave-scroll { width: 100%; }
+  .wave canvas { display: block; cursor: grab; touch-action: pan-y; }
+  .wave canvas.dragging { cursor: grabbing; }
+  .wave canvas:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+  .wave-help { padding: 6px 10px 8px; font: 500 .74rem/1.3 var(--mono); color: var(--faint); }
+  .wave-none { padding: 10px 12px; color: var(--faint); font: 500 .85rem/1.4 var(--mono); }
+
   .runs { padding-top: 28px !important; }
   .runs ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
   .runs a { display: inline-flex; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 12px; text-decoration: none; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
   .runs a:hover { box-shadow: inset 0 0 0 1px rgba(95, 227, 192, .5); }
   .runs a span { font: 600 .8rem/1 var(--mono); color: var(--faint); }
 
-  @media (max-width: 960px) { .top, .work { grid-template-columns: 1fr; } .hyp .out { position: relative; top: 0; } }
-  @media (max-width: 560px) { .modes { grid-template-columns: 1fr; } .res { grid-template-columns: 20px 52px minmax(0, 1fr); } .res .g { grid-column: 3; } }
+  @media (max-width: 960px) { .top, .work, .bgrid { grid-template-columns: 1fr; } .hyp .out { position: relative; top: 0; } }
+  @media (max-width: 560px) { .parts li { grid-template-columns: 18px minmax(0, 1fr); } .parts i { grid-column: 2; } .modes { grid-template-columns: 1fr; } .res { grid-template-columns: 20px 52px minmax(0, 1fr); } .res .g { grid-column: 3; } }
   @media (prefers-reduced-motion: reduce) { .steps li.on::before { animation: none; } }
 </style>
 </head>
@@ -114,7 +168,7 @@
     <ol class="pane flow" aria-label="How a run works">
       <li style="--fc: var(--indigo)"><span class="ic">1</span><div><b>You choose</b><span>every test, a change, or new code</span></div></li>
       <li style="--fc: var(--amber)"><span class="ic">2</span><div><b>GitHub tests it</b><span>a fresh computer with iverilog and yosys</span></div></li>
-      <li style="--fc: var(--mint)"><span class="ic">3</span><div><b>The report comes back</b><span>usually in 2 to 6 minutes</span></div></li>
+      <li style="--fc: var(--mint)"><span class="ic">3</span><div><b>The report comes back</b><span>usually in 3 to 8 minutes</span></div></li>
     </ol>
   </section>
 
@@ -123,7 +177,7 @@
       <h2>The Lab isn't set up on this website yet</h2>
       <ol>
         <li><b>Merge the hyperion pull request</b> that adds <code>.github/workflows/lab.yml</code> and <code>tools/lab.py</code>.</li>
-        <li><b>Make a GitHub token</b>: github.com → Settings → Developer settings → Fine-grained tokens → Generate new token. Only the <b>hyperion</b> repository, with <b>Actions: Read and write</b>.</li>
+        <li><b>Make a GitHub token</b>: github.com → Settings → Developer settings → Fine-grained tokens → Generate new token. Only the <b>hyperion</b> repository, with <b>Actions</b>, <b>Contents</b> and <b>Pull requests</b> set to <b>Read and write</b>.</li>
         <li><b>On PythonAnywhere</b>, open a Bash console in this website's folder (<code>~/project-site</code>, or <code>~/DiceWebWorkaround/site</code> on the backup) and run <code>python3 site_hyperion.py setup</code>. It asks for the token and gives you a Lab key and a Lab secret.</li>
         <li><b>On GitHub</b>: hyperion → Settings → Secrets and variables → Actions → New repository secret, named <code>HYPERION_LAB_SECRET</code>, with the Lab secret.</li>
         <li>Check it with <code>python3 site_hyperion.py check</code>, then come back here.</li>
@@ -158,6 +212,16 @@
       <div class="opts">
         <label class="check" id="all-wrap" hidden><input type="checkbox" id="which-all">Run every test with my change, not just the tests that use it</label>
         <label class="check"><input type="checkbox" id="synth" checked>Also check it turns into gates (synthesis, a couple of minutes more)</label>
+        <label class="check"><input type="checkbox" id="board" checked>Check it on a Tang Nano 20K board too: does it fit, and how fast can it run?</label>
+        <span class="opt-note">Runs on its own GitHub computer at the same time, and makes the file you'd load onto the board.</span>
+      </div>
+      <div>
+        <span class="lbl" id="waves-l">Waveforms: see what every signal did</span>
+        <div class="seg" role="radiogroup" aria-labelledby="waves-l">
+          <label><input type="radio" name="waves" value="failed" checked>For tests that fail</label>
+          <label><input type="radio" name="waves" value="all">For the first 4 tests</label>
+          <label><input type="radio" name="waves" value="off">Off</label>
+        </div>
       </div>
       <div>
         <label class="lbl" for="note">What did you change? (optional, goes in the report)</label>
@@ -174,6 +238,11 @@
     </div>
   </section>
 
+  <section class="wrap more" id="more" hidden aria-label="Board check and waveforms">
+    <div class="pane" id="board-pane" hidden></div>
+    <div class="pane" id="waves-pane" hidden></div>
+  </section>
+
   <section class="wrap runs" id="runs" hidden aria-labelledby="runs-h">
     <h2 id="runs-h" style="font-size:1.3rem">Your runs on this computer</h2>
     <ul id="runs-list"></ul>
@@ -183,6 +252,7 @@
 </main>
 
 <script src="/hyperion/chip.js"></script>
+<script src="/hyperion/wave.js"></script>
 <script>
 (function () {
   'use strict';
@@ -206,6 +276,12 @@
   key.value = store.get('hyperion-lab-key', '') || '';
   remember.checked = store.get('hyperion-lab-remember', true);
   remember.addEventListener('change', () => { store.set('hyperion-lab-remember', remember.checked); if (!remember.checked) store.del('hyperion-lab-key'); });
+  const boardBox = $('#board');
+  boardBox.checked = store.get('hyperion-lab-board', true);
+  boardBox.addEventListener('change', () => store.set('hyperion-lab-board', boardBox.checked));
+  const wantWaves = store.get('hyperion-lab-waves', 'failed');
+  document.querySelectorAll('input[name=waves]').forEach((r) => { r.checked = r.value === wantWaves; r.addEventListener('change', () => store.set('hyperion-lab-waves', r.value)); });
+  const waves = () => (document.querySelector('input[name=waves]:checked') || {}).value || 'failed';
 
   // ── the files ──
   const files = $('#files');
@@ -297,7 +373,8 @@
       if (!list.length) { say('Add a file to test (or choose Every test).', true); return; }
     }
     if (remember.checked) store.set('hyperion-lab-key', k);
-    const body = { key: k, files: list, which: m === 'all' || $('#which-all').checked ? 'all' : 'affected', synth: $('#synth').checked, note: $('#note').value.trim() };
+    const body = { key: k, files: list, which: m === 'all' || $('#which-all').checked ? 'all' : 'affected', synth: $('#synth').checked,
+      board: boardBox.checked, waves: waves(), note: $('#note').value.trim() };
     $('#run').disabled = true; say('Sending it to GitHub…');
     fetch(API + 'run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json().then((j) => ({ r, j })))
@@ -352,14 +429,16 @@
     tick();
   }
   const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.max(0, s) % 60).padStart(2, '0');
+  const more = $('#more'), boardPane = $('#board-pane'), wavesPane = $('#waves-pane');
   function draw(j) {
     out.innerHTML = '';
+    more.hidden = true; boardPane.hidden = true; wavesPane.hidden = true;
     const now = j.now || Math.floor(Date.now() / 1000);
     if (j.state === 'waiting' || j.state === 'running' || (j.state === 'failed' && !j.report)) {
       out.append(el('h2', '', j.state === 'failed' ? 'It didn\'t start' : 'Testing on GitHub…'));
       const steps = el('ol', 'steps');
       const st = [['Sent to GitHub', 'done', ''], ['Waiting for a computer', j.state === 'waiting' ? 'on' : j.state === 'failed' ? 'bad' : 'done', j.state === 'waiting' ? mmss(now - j.made) : ''],
-        ['Running the tests', j.state === 'running' ? 'on' : '', j.state === 'running' && j.started ? mmss(now - j.started) : ''], ['The report', '', '']];
+        [j.board ? 'Running the tests and the board check' : 'Running the tests', j.state === 'running' ? 'on' : '', j.state === 'running' && j.started ? mmss(now - j.started) : ''], ['The report', '', '']];
       st.forEach(([name, cls, time]) => { const li = el('li', cls); li.append(el('span', '', name), el('em', '', time)); steps.appendChild(li); });
       out.appendChild(steps);
       if (j.state === 'failed') {
@@ -371,7 +450,7 @@
         const a = el('a', '', 'See the Lab runs on GitHub'); a.href = 'https://github.com/' + REPO + '/actions/workflows/lab.yml'; h.append(a, '.');
         out.appendChild(h);
       } else {
-        out.appendChild(el('p', 'meta', 'Usually 2 to 6 minutes. You can leave: this run will be here when you come back.'));
+        out.appendChild(el('p', 'meta', 'Usually 3 to 8 minutes' + (j.board ? ' (the board check takes the longest)' : '') + '. You can leave: this run will be here when you come back.'));
       }
       if (j.files && j.files.length) { const c = el('div', 'chips'); j.files.forEach((f) => c.appendChild(el('span', '', f.path + ' · ' + f.lines + ' lines'))); out.appendChild(c); }
       return;
@@ -394,7 +473,16 @@
     dl.addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text || ''], { type: 'text/plain' })); a.download = 'hyperion-lab-' + (j.id || 'run').slice(0, 8) + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
     acts.append(copy, dl);
     if (r.run_url) { const gh = el('a', 'btn glass', 'See it on GitHub'); gh.href = r.run_url; acts.appendChild(gh); }
+    const changed = (j.files && j.files.length) || (r.changed && r.changed.length);
+    let saveBtn = null;
+    if (changed && ok && !j.saved) {
+      saveBtn = el('button', 'btn', 'Save to GitHub'); saveBtn.type = 'button'; saveBtn.style.setProperty('--k', 'var(--amber)');
+      saveBtn.title = 'Make a pull request with this change, so you can merge it into Hyperion';
+      saveBtn.addEventListener('click', () => saveRun(j, saveBtn));
+      acts.appendChild(saveBtn);
+    }
     out.appendChild(acts);
+    if (j.saved) showSaved(j.saved);
     const meta = el('p', 'meta');
     meta.textContent = [r.finished, r.commit && 'commit ' + r.commit, r.seconds && Math.round(r.seconds) + ' s of testing', j.note && '“' + j.note + '”'].filter(Boolean).join(' · ');
     out.appendChild(meta);
@@ -402,7 +490,7 @@
     const ul = el('ul', 'results');
     const rows = (r.results || []).slice().sort((a, b) => (a.ok === b.ok ? 0 : a.ok ? 1 : -1));
     rows.forEach((t) => {
-      const li = el('li', t.ok ? 'ok' : 'no');
+      const li = el('li', t.ok ? 'ok' : 'no'); li.dataset.name = t.name;
       const row = el('div', 'res');
       row.append(el('span', 'm', t.ok ? '✓' : '✗'), el('span', 'k', { sim: 'SIM', synth: 'SYNTH', check: 'CHECK' }[t.kind] || t.kind), el('span', '', t.name),
         el('span', 'g', t.gates ? Number(t.gates).toLocaleString('en-US') + ' gates' : (t.seconds != null ? t.seconds + ' s' : '')));
@@ -421,7 +509,149 @@
       ul.appendChild(li);
     });
     out.appendChild(ul);
+    if (r.board) boardLine(r.board);
+    // the board check and the waveforms, full width below
+    const withWaves = (r.results || []).filter((t) => t.wave);
+    if (r.board) drawBoard(r.board, r);
+    if (withWaves.length && window.HyperionWave) drawWaves(withWaves);
+    more.hidden = boardPane.hidden && wavesPane.hidden;
+    withWaves.forEach((t, i) => {
+      const row = [...ul.children].find((li) => li.dataset.name === t.name);
+      if (!row) return;
+      const p = el('div', 'wavelink'); const a = el('a', '', 'See its waveform ↓'); a.href = '#wave-' + i;
+      p.appendChild(a); (row.querySelector('details') || row).appendChild(p);
+    });
   }
+
+  // ── saving a change that passed ──
+  function saveRun(j, btn) {
+    const k = key.value.trim();
+    if (!k) { say('Type your Lab key above first, then press Save.', true); key.focus(); return; }
+    btn.disabled = true; btn.textContent = 'Saving to GitHub…';
+    fetch(API + 'job/' + encodeURIComponent(j.id) + '/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k }) })
+      .then((r) => r.json().then((x) => ({ r, x })))
+      .then(({ x }) => {
+        if (x && x.saved) { btn.remove(); j.saved = x.saved; showSaved(x.saved); return; }
+        btn.disabled = false; btn.textContent = 'Save to GitHub';
+        const h = el('div', 'hint bad', (x && x.error) || 'That didn\'t work.'); out.insertBefore(h, btn.parentNode.nextSibling);
+        if (x && x.help === 'key') key.focus();
+      })
+      .catch(() => { btn.disabled = false; btn.textContent = 'Save to GitHub'; say('Couldn\'t reach the website. Try again.', true); });
+  }
+  function showSaved(saved) {
+    const box = el('div', 'saved');
+    box.append(el('span', '', 'Saved as a pull request.'));
+    const a = el('a', '', 'Open pull request #' + saved.number + ' →'); a.href = saved.url; a.target = '_blank'; a.rel = 'noopener';
+    box.append(a, el('span', 'meta', 'Merge it on GitHub when its Tests check is green.'));
+    const acts = out.querySelector('.acts');
+    out.insertBefore(box, acts ? acts.nextSibling : null);
+  }
+
+  // ── the board check ──
+  const pctColor = (p) => (p > 100 ? 'var(--bad)' : p > 80 ? 'var(--amber)' : 'var(--mint)');
+  const num = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
+  function boardLine(b) {
+    const bl = el('div', 'boardline'), build = b.build || {};
+    let text, color;
+    if (b.error && !build.top) { text = 'Board check: couldn\'t run'; color = 'var(--amber)'; }
+    else if (build.fits) { text = 'Fits on a ' + (b.board || 'Tang Nano 20K') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : ''); color = build.fast_enough === false ? 'var(--amber)' : 'var(--mint)'; }
+    else { text = 'Doesn\'t fit on a ' + (b.board || 'Tang Nano 20K') + ' yet'; color = 'var(--bad)'; }
+    bl.style.setProperty('--bl', color);
+    const a = el('a', '', 'Board check ↓'); a.href = '#board-pane';
+    bl.append(el('b', '', text), a);
+    out.appendChild(bl);
+  }
+  function drawBoard(b, r) {
+    boardPane.innerHTML = '';
+    boardPane.hidden = false;
+    const build = b.build || {};
+    const h = el('h2', '', 'Board check: ' + (b.board || 'Tang Nano 20K'));
+    h.appendChild(el('small', '', (b.chip || '') + ' · ' + (b.clock_mhz || 27) + ' MHz crystal'));
+    boardPane.appendChild(h);
+    if (b.error) boardPane.appendChild(el('div', 'hint bad', b.error));
+    if (build.top) {
+      let v, c;
+      if (build.ok) { v = '✓ Hyperion fits on the board'; c = 'var(--mint)'; }
+      else if (build.fits) { v = '~ It fits, but the bitstream wasn\'t made'; c = 'var(--amber)'; }
+      else { v = '✗ ' + (build.why ? build.why[0].toUpperCase() + build.why.slice(1) : 'It doesn\'t fit yet'); c = 'var(--bad)'; }
+      const bv = el('p', 'bv', v); bv.style.setProperty('--bc', c); boardPane.appendChild(bv);
+      if (build.fmax_mhz) {
+        boardPane.appendChild(el('p', 'bsub', build.fast_enough === false
+          ? 'It can only run at ' + build.fmax_mhz + ' MHz, slower than the board\'s ' + (b.clock_mhz || 27) + ' MHz clock. The longest path through the logic needs to get shorter.'
+          : 'It can run at up to ' + build.fmax_mhz + ' MHz. The board\'s clock is ' + (b.clock_mhz || 27) + ' MHz, so that\'s fast enough.'));
+      }
+    }
+    const grid = el('div', 'bgrid');
+    // the real build's numbers
+    const left = el('div');
+    if (build.utilization && build.utilization.length) {
+      left.appendChild(el('h3', '', 'What the board build uses'));
+      const bars = el('div', 'bars');
+      build.utilization.filter((u) => u.available).forEach((u) => {
+        const p = 100 * u.used / u.available;
+        const bar = el('div', 'bar'); bar.style.setProperty('--p', Math.max(1, Math.min(100, p)) + '%'); bar.style.setProperty('--bc', pctColor(p));
+        bar.append(el('span', '', u.label), el('em', '', num(u.used) + ' of ' + num(u.available) + ' · ' + (p < 1 && p > 0 ? '<1' : Math.round(p)) + '%'));
+        const i = el('i'); i.appendChild(el('b')); bar.appendChild(i);
+        bars.appendChild(bar);
+      });
+      left.appendChild(bars);
+    }
+    if (build.ok) {
+      const bit = el('div', 'bitbox');
+      bit.append(el('span', '', 'The bitstream (' + build.bitstream + ', ' + Math.round((build.bitstream_bytes || 0) / 1024) + ' KB) is the file you load onto the board.'));
+      if (r.run_url) { const a = el('a', 'btn glass', 'Get it from GitHub'); a.href = r.run_url + '#artifacts'; a.style.padding = '9px 13px'; bit.appendChild(a); }
+      left.appendChild(bit);
+    } else if (build.problems && build.problems.length) {
+      left.appendChild(el('pre', 'wave-none', build.problems.join('\n')));
+    }
+    grid.appendChild(left);
+    // each part on its own
+    if (b.parts && b.parts.length) {
+      const right = el('div');
+      right.appendChild(el('h3', '', 'Would each part fit on its own?'));
+      const ul = el('ul', 'parts');
+      const order = { 'too big': 0, tight: 1, fits: 2 };
+      b.parts.slice().sort((x, y) => (x.ok ? (order[x.verdict] ?? 3) : 4) - (y.ok ? (order[y.verdict] ?? 3) : 4) || (y.worst || 0) - (x.worst || 0)).forEach((p) => {
+        const li = el('li');
+        if (!p.ok) {
+          li.style.setProperty('--bc', 'var(--faint)');
+          li.append(el('span', 'pm', '?'), el('span', '', p.name), el('span', 'meta', ''), el('small', '', p.why || 'couldn\'t check'));
+        } else {
+          const c = pctColor(p.worst);
+          li.style.setProperty('--bc', c); li.style.setProperty('--p', Math.max(1, Math.min(100, p.worst)) + '%');
+          const i = el('i'); i.appendChild(el('b'));
+          const parts = ['logic', 'ff', 'bsram', 'dsp'].filter((k) => p.use[k]).map((k) => ({ logic: 'logic', ff: 'flip-flops', bsram: 'block RAM', dsp: 'multipliers' }[k] + ' ' + p.pct[k] + '%'));
+          li.append(el('span', 'pm', { fits: '✓', tight: '~', 'too big': '✗' }[p.verdict] || '·'), el('span', '', p.name), i,
+            el('small', '', (p.verdict === 'too big' ? 'needs ' + (p.worst / 100).toFixed(1) + '× what the board has · ' : p.verdict === 'tight' ? 'tight · ' : '') + parts.join(' · ')));
+        }
+        ul.appendChild(li);
+      });
+      right.appendChild(ul);
+      right.appendChild(el('p', 'fine', 'Estimates after synthesis for this chip. Placing and routing can need 10 to 20% more, so "tight" may not fit.'));
+      grid.appendChild(right);
+    }
+    if (grid.children.length) boardPane.appendChild(grid);
+  }
+
+  // ── the waveforms ──
+  function drawWaves(list) {
+    wavesPane.innerHTML = '';
+    wavesPane.hidden = false;
+    const h = el('h2', '', 'Waveforms');
+    h.appendChild(el('small', '', 'what every signal did, over time'));
+    wavesPane.appendChild(h);
+    const box = el('div', 'waves');
+    list.forEach((t, i) => {
+      const part = el('div'); part.id = 'wave-' + i;
+      const h3 = el('h3', '', (t.ok ? '✓ ' : '✗ ') + t.name);
+      h3.style.color = t.ok ? 'var(--ink)' : 'var(--bad)';
+      if (!t.ok && t.why) h3.appendChild(el('span', '', t.why));
+      part.append(h3, HyperionWave.view(t.wave));
+      box.appendChild(part);
+    });
+    wavesPane.appendChild(box);
+  }
+
   function copyText(text, btn) {
     const done = () => { const was = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = was; }, 1600); };
     if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, () => fallback()); } else fallback();

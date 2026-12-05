@@ -146,7 +146,7 @@
       <h1 id="hi">A chip <span>that learns.</span></h1>
       <p class="lede"><b>Hyperion</b> is an AI chip Dhruv is designing from scratch, in Verilog: from a single multiply-add all the way up to a <b>GPT-2 that writes words</b>, and the hardware that <b>trains</b> it. It runs in simulation today, checked by tests you can run <b>from this website</b>.</p>
       <div class="go"><a class="btn" href="/hyperion/lab" style="--k: var(--mint)">Test it in the Lab</a><a class="btn glass" href="https://github.com/dpatel7-dev/hyperion">See the code</a></div>
-      <p class="spec"><b>44</b> Verilog files<i>·</i><b>33</b> simulation + <b>28</b> synthesis tests<i>·</i>BF16<i>·</i>LoRA<i>·</i>adaptive precision</p>
+      <p class="spec"><b>44</b> Verilog files<i>·</i><b>34</b> simulation + <b>29</b> synthesis tests<i>·</i>BF16<i>·</i>LoRA<i>·</i>adaptive precision</p>
     </div>
     <div class="diewrap">
       <div class="pane"><canvas class="chip" id="hero-chip" role="img" aria-label="Hyperion's die, drawn in pixels. Point at a part to see its name; click it to read about it."></canvas></div>
@@ -239,8 +239,8 @@
     <div class="road2">
       <ol class="when">
         <li class="done" style="--wc: var(--mint)"><b>A GPT-2, in simulation</b><span>done</span><p>Twelve transformer blocks, attention, LayerNorm, an embedding table and a training loop, all in Verilog. It already writes words (random ones, until it's trained).</p></li>
-        <li class="now" style="--wc: var(--sky)"><b>Tested from anywhere</b><span>now</span><p>The Lab runs Hyperion's tests on GitHub from this website, and hands back a report that says exactly what broke.</p></li>
-        <li style="--wc: var(--indigo)"><b>On a real board</b><span>next</span><p>An FPGA: a chip you can rewire with a file, flashed from a Raspberry Pi. A small Tang Nano 20K first, then a bigger ULX3S.</p></li>
+        <li class="done" style="--wc: var(--sky)"><b>Tested from anywhere</b><span>done</span><p>The Lab runs Hyperion's tests on GitHub from this website: a report that says exactly what broke, waveforms of what every signal did, and Save to GitHub for a change that passes.</p></li>
+        <li class="now" style="--wc: var(--indigo)"><b>On a real board</b><span>now</span><p>Every change is built for a Tang Nano 20K, a $25 FPGA: a chip you can rewire with a file. Hyperion's board version fits, runs at up to about 200 MHz, and the file to load onto the board is ready. Next: plug one into a Raspberry Pi.</p></li>
         <li style="--wc: var(--violet)"><b>Hyperion 2, built like a TPU</b><span>then</span><p>Today every layer gets hardware of its own, which is why the whole GPT-2 needs about 2 million gates. A TPU has one big matrix unit and sends every layer through it in turn, following instructions, with the model kept in memory. That's how Hyperion fits on a small board, and how it could run a model of any size.</p></li>
         <li style="--wc: var(--rose)"><b>Its first real model</b><span>later</span><p>A tiny model that writes short, simple stories, trained on Hyperion 2 itself.</p></li>
         <li style="--wc: var(--copper)"><b>Its own silicon</b><span>someday</span><p>A real, physical chip, made with TinyTapeout.</p></li>
@@ -300,7 +300,7 @@
       facts: ['gradient unit: 18,403 gates', 'SGD weight updates', 'loss 0 in 2 steps'] },
     mem: { tag: 'Where the numbers wait', text: 'Weights and in-between results wait in on-chip memory (SRAM) right beside the array, so the multiply-adds never sit idle waiting for them. Feeding an array fast enough is half of making an AI chip quick.',
       facts: ['on-chip SRAM', 'tested on its own', 'feeds the array'] },
-    io: { tag: 'USB, by way of UART', text: 'On a real board, Hyperion talks to a computer over USB: a starting word goes in, the next word comes out, and four lights show what it\'s doing. The wrapper for an FPGA board is written and tested; the board comes next.',
+    io: { tag: 'USB, by way of UART', text: 'On a real board, Hyperion talks to a computer over USB: a starting word goes in, the next word comes out, and four lights show what it\'s doing. The wrapper for an FPGA board is written, tested, and built for a Tang Nano 20K on every change; the board itself comes next.',
       facts: ['115,200 baud', '4 status lights', 'an FPGA-ready top level'] },
   };
   const byId = Object.fromEntries(H.PARTS.map((p) => [p.id, p]));
