@@ -127,7 +127,7 @@
     if (s.report && !s.report.ok) return { t: 'Open the ' + s.report.failed + ' failing test' + (s.report.failed === 1 ? '' : 's'), d: 'What broke, and the line it points at.', c: C.bad, go: () => lab().panel('tests') };
     if (s.changes && (!s.report || !doneSteps.change)) return { t: 'Run the tests your change uses', d: 'Only the ones that use the ' + s.changes + ' file' + (s.changes === 1 ? '' : 's') + ' you changed.', c: C.indigo, go: () => lab().command('test mine') };
     if (s.report && s.report.ok && s.changes && !s.saved) return { t: 'Save it to GitHub', d: 'It passed: make it a pull request.', c: C.mint, go: () => lab().command('save') };
-    if (s.report && s.report.ok && !doneSteps.board) return { t: 'Build it for the ULX3S', d: 'A real board build, and the virtual board.', c: C.copper, go: () => lab().command('board') };
+    if (s.report && s.report.ok && !doneSteps.board) return { t: 'Check it on the Arty', d: 'Its fit on the Arty A7-100T, and the virtual board.', c: C.copper, go: () => lab().command('board') };
     if (!s.runs && !s.report) return { t: 'Run every test', d: 'All of them, on GitHub. The terminal shows each one as it finishes.', c: C.indigo, go: () => lab().command('test all') };
     if (!doneSteps.open) return { t: 'Open a file', d: 'Start with the tile: the heart of the chip.', c: C.sky, go: () => openPalette('hyperion_tile') };
     return { t: 'Change something, and run it', d: '⌘K finds any file. Your changes stay in this browser until you save them.', c: C.violet, go: () => openPalette('') };
@@ -184,7 +184,7 @@
     ['Run every test', 'all of them, with your changes in place', '▶', C.indigo, () => lab().command('test all')],
     ['Run the tests my changes use', 'only the tests that use a file you changed', '▶', C.indigo, () => lab().command('test mine')],
     ['Run the open file\'s tests', 'the tests that use the file you\'re looking at', '▶', C.indigo, () => lab().command('test file')],
-    ['Board check', 'a real ULX3S 85F build, the Arty A7-100T fit, and the virtual board', '▦', C.copper, () => lab().command('board')],
+    ['Board check', 'the Arty A7-100T fit, each part\'s fit, and the virtual board', '▦', C.copper, () => lab().command('board')],
     ['Check the connection', 'does GitHub have this website\'s Lab secret?', '⇄', C.mint, () => lab().command('ping')],
     ['Stop the run', 'on GitHub too', '■', C.bad, () => lab().command('stop')],
     ['Save to GitHub', 'a pull request with the files that passed', '↑', C.mint, () => lab().command('save')],

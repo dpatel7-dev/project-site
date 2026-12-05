@@ -995,12 +995,18 @@
   function boardSummary(b) {
     const build = (b && b.build) || {};
     if (b && b.error && !build.top) return '[board] couldn\'t run: ' + b.error;
+    const vb = b && b.virtual ? ' · virtual board ' + (b.virtual.scenarios || []).filter((x) => x.ok).length + '/' + (b.virtual.scenarios || []).length : '';
+    if (build.skipped) {
+      const a = b.arty || {};
+      return '[board] ' + (!a.ok ? '? the Arty A7-100T fit didn\'t finish' : (a.verdict === 'too big' ? '✗ too big for' : '✓ fits on') + ' the Arty A7-100T (' +
+        num(a.use.dsp) + ' of ' + num(a.capacity.dsp) + ' DSP blocks, ' + num(a.use.logic) + ' of ' + num(a.capacity.logic) + ' LUTs)') + vb;
+    }
     if (build.ok) return '[board] ✓ fits on a ' + (b.board || 'ULX3S 85F') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made' +
       (b.virtual ? ' · virtual board ' + (b.virtual.scenarios || []).filter((x) => x.ok).length + '/' + (b.virtual.scenarios || []).length : '');
     if (build.fits) return '[board] ~ fits, but the bitstream wasn\'t made';
     return '[board] ✗ ' + (build.why || 'doesn\'t fit yet');
   }
-  // the board, in pixels: a ULX3S, its LEDs lit by how the virtual board did
+  // the board, in pixels, its LEDs lit by how the virtual board did
   function boardPicture(b) {
     const c = el('canvas'); c.width = 100; c.height = 60; c.setAttribute('aria-hidden', 'true');
     const g = c.getContext('2d'), v = (b && b.virtual) || null, sc = (v && v.scenarios) || [];
@@ -1030,10 +1036,27 @@
     const nb = $('#n-board'); nb.hidden = false;
     const allOk = b.ok != null ? b.ok : !!build.ok;
     nb.className = 'n ' + (allOk ? 'ok' : 'bad'); nb.textContent = allOk ? '✓' : '✗';
-    const h = el('h2', 'ph', 'Board check: ' + (b.board || 'ULX3S 85F'));
-    h.appendChild(el('small', '', (b.chip || '') + ' · ' + (b.clock_mhz || 27) + ' MHz crystal'));
+    const h = el('h2', 'ph', 'Board check: Arty A7-100T' + (b.build && !b.build.skipped ? ' · ' + (b.board || 'ULX3S 85F') + ' place and route' : ''));
+    h.appendChild(el('small', '', 'XC7A100T · 100 MHz' + (build.skipped ? '' : ' · ' + (b.chip || '') + ' · ' + (b.clock_mhz || 25) + ' MHz')));
     box.appendChild(h);
     if (b.error) box.appendChild(el('div', 'hint bad', b.error));
+    if (b.arty) {
+      const a = b.arty;
+      const av = el('p', 'bv', !a.ok ? '? The Arty A7-100T fit didn\'t finish: ' + (a.why || '') : a.verdict === 'too big' ? '✗ Too big for the Arty A7-100T' : '✓ Hyperion fits on the Arty A7-100T');
+      av.style.setProperty('--bc', !a.ok ? 'var(--warn)' : a.verdict === 'too big' ? 'var(--bad)' : 'var(--ok)'); box.appendChild(av);
+      if (a.ok && a.use) {
+        const bars = el('div', 'bars'), names = { logic: 'logic (LUT6)', ff: 'flip-flops', bsram: 'block RAM (36 Kb)', dsp: 'DSP48 multipliers' };
+        ['logic', 'ff', 'bsram', 'dsp'].forEach((k) => {
+          const p = 100 * a.use[k] / a.capacity[k];
+          const bar = el('div', 'bar'); bar.style.setProperty('--p', Math.max(1, Math.min(100, p)) + '%'); bar.style.setProperty('--bc', pctColor(p));
+          bar.append(el('span', '', names[k]), el('em', '', num(a.use[k]) + ' of ' + num(a.capacity[k]) + ' · ' + (p < 1 && p > 0 ? '<1' : Math.round(p)) + '%'));
+          const i = el('i'); i.appendChild(el('b')); bar.appendChild(i); bars.appendChild(bar);
+        });
+        box.appendChild(bars);
+        box.appendChild(el('p', 'fine', 'From synthesis for the Arty\'s chip. The bitstream itself comes from Vivado (hyperion-hardware/docs/BOARDS.md says how).'));
+      }
+    }
+    if (build.skipped) box.appendChild(el('p', 'bsub', 'Place and route on a ULX3S is skipped in the Lab (it takes about half an hour): GitHub\'s Tests run does it on every push.'));
     if (build.top) {
       let v, c;
       if (build.ok) { v = '✓ Hyperion fits on the board'; c = 'var(--ok)'; }
@@ -1142,7 +1165,7 @@
 
   // ── the welcome tab ────────────────────────────────────────────────────────────────────────────
   const CHEAT = [['test', 'run the tests your changes use (or every test)'], ['test tpu', 'run the tests with "tpu" in their name'], ['test all', 'run every test'],
-    ['board', 'a real ULX3S 85F build, the Arty A7-100T fit, and the virtual board'], ['ping', 'is GitHub\'s Lab secret the same as this website\'s?'], ['doctor', 'everything the Lab knows about itself'],
+    ['board', 'the Arty A7-100T fit, each part\'s fit, and the virtual board'], ['ping', 'is GitHub\'s Lab secret the same as this website\'s?'], ['doctor', 'everything the Lab knows about itself'],
     ['ls hardware/rtl', 'list a folder (the board\'s files are under hardware/)'], ['open hyperion_tpu.v:120', 'open a file, at a line'], ['grep busy', 'find words in the files'],
     ['diff', 'your changes, line by line'], ['compare', 'what changed between your last two runs'], ['report', 'the last report  (copy: copy it, for Claude)'],
     ['save', 'save a change that passed, as a pull request'], ['stop', 'stop the run that\'s going'], ['help', 'everything else']];
@@ -1237,7 +1260,7 @@
     ['test all', 'run every test, with your changes in place'],
     ['test <words>', 'run the tests whose names match, like  test attention  or  test bf16'],
     ['test file', 'run the tests that use the file you have open'],
-    ['board', 'the board check: a real ULX3S 85F build (fit, speed, bitstream), the Arty A7-100T fit, and the virtual board'],
+    ['board', 'the board check: the Arty A7-100T fit, each part\'s fit, and the virtual board (GitHub\'s Tests run also places and routes it)'],
     ['ping', 'check the connection: does GitHub have this website\'s Lab secret? (about a minute)'],
     ['stop', 'stop the run that\'s going (on GitHub too)'],
     ['doctor', 'everything the Lab knows about itself, and what to fix'],

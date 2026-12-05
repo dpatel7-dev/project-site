@@ -655,7 +655,7 @@ class Site(unittest.TestCase):
         self.assertIn('/hyperion/chip.js', page)
         self.assertNotIn('/hyperion/lab', page)   # hidden: the Sigil is the only way in
         self.assertIn('github.com/dpatel7-dev/hyperion', page)
-        self.assertIn('ULX3S 85F', page)
+        self.assertIn('Arty A7-100T', page)
         self.assertRegex(page, r'href="/hyperion"[^>]*aria-current="page"')
         self.assertNotRegex(page, r'\{\{\w+\}\}')
         # locked: /hyperion/lab is the Sigil, and the Lab's scripts aren't there
@@ -681,7 +681,7 @@ class Site(unittest.TestCase):
         self.assertEqual(code, 200)
         for bit in ('id="tree"', 'id="code"', 'id="tin"', 'hyperion-lab <b>~</b> $', 'data-p="tests"', 'data-p="board"', 'data-p="waves"', 'data-p="gh"', 'id="key"',
                     'class="paper"', 'id="p-dots"', 'class="p-word"', 'id="activity"', 'id="palette"', 'id="levels"', 'id="next"', 'data-level="1"', 'data-unlocked="1"',
-                    'data-title="files"', 'class="keys lv3"', 'id="stop"', 'id="bell"', 'ULX3S 85F', 'data-look="light"',
+                    'data-title="files"', 'class="keys lv3"', 'id="stop"', 'id="bell"', 'Arty A7-100T', 'data-look="light"',
                     '/hyperion/lab.js', '/hyperion/lab-ide.js', '/hyperion/wave.js', '/hyperion/chip.js', 'class="dtop"'):
             self.assertIn(bit, lab)
         self.assertNotIn('Tang Nano', lab)

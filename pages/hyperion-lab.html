@@ -545,7 +545,7 @@
             <canvas class="chip" id="chip" aria-hidden="true"></canvas>
             <div>
               <h1>Hyperion <span>Lab</span></h1>
-              <p>Every file of <b>Hyperion</b> (the chip) and <b>hyperion-hardware</b> (the board it runs on). Change anything, run the tests on GitHub's computers, watch them live, build it for a real <b>ULX3S 85F</b>, and save what works.</p>
+              <p>Every file of <b>Hyperion</b> (the chip) and <b>hyperion-hardware</b> (the board it runs on). Change anything, run the tests on GitHub's computers, watch them live, check it for a real <b>Arty A7-100T</b>, and save what works.</p>
             </div>
           </div>
           <ol class="wsteps" id="wsteps" aria-label="How far you've got">
@@ -559,7 +559,7 @@
           <div class="wnext">
             <button class="wcard big" id="w-next" type="button" data-go="all" style="--wc: var(--indigo)"><b>next step</b><i id="w-next-title">▶ Run every test</i><span id="w-next-text">All of them, on GitHub. The terminal shows each one as it finishes.</span><span class="kb">or press <kbd>⌘K</kbd> for anything else</span></button>
             <button class="wcard thin" type="button" data-go="open" style="--wc: var(--sky)"><b>✎</b><i>Change a part</i><span>Pick a file, change it, press Run.</span></button>
-            <button class="wcard thin lv2" type="button" data-go="board" style="--wc: var(--copper)"><b>▦</b><i>Check it on the board</i><span>A real ULX3S build, and the virtual board.</span></button>
+            <button class="wcard thin lv2" type="button" data-go="board" style="--wc: var(--copper)"><b>▦</b><i>Check it on the board</i><span>The Arty's fit, and the virtual board.</span></button>
             <button class="wcard thin" type="button" data-go="term" style="--wc: var(--violet)"><b>$</b><i>The terminal</i><span>Try <code>test tpu</code> or <code>doctor</code>.</span></button>
             <button class="wcard thin lv3" type="button" data-go="ping" style="--wc: var(--mint)"><b>⇄</b><i>Check the connection</i><span>Does GitHub have the Lab secret?</span></button>
           </div>
@@ -640,7 +640,7 @@
     <button type="button" data-run="mine">Run the tests my changes use<small>only the tests that use a file you changed</small></button>
     <button type="button" data-run="all">Run every test<small>all of them, with your changes in place</small></button>
     <button type="button" data-run="file">Run the open file's tests<small>the tests that use the file you're looking at</small></button>
-    <button type="button" data-run="board">Board check only<small>a real ULX3S 85F build, the Arty A7-100T fit, and the virtual board</small></button>
+    <button type="button" data-run="board">Board check only<small>the Arty A7-100T fit, each part's fit, and the virtual board</small></button>
     <button type="button" data-run="ping">Check the connection<small>does GitHub have this website's Lab secret?</small></button>
   </div>
   <hr class="thin">

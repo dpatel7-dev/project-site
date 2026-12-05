@@ -240,7 +240,7 @@
       <ol class="when">
         <li class="done" style="--wc: var(--mint)"><b>A GPT-2, in simulation</b><span>done</span><p>Twelve transformer blocks, attention, LayerNorm, an embedding table and a training loop, all in Verilog. It already writes words (random ones, until it's trained).</p></li>
         <li class="done" style="--wc: var(--sky)"><b>Tested from anywhere</b><span>done</span><p>The Lab runs Hyperion's tests on GitHub from this website: a report that says exactly what broke, waveforms of what every signal did, and Save to GitHub for a change that passes.</p></li>
-        <li class="now" style="--wc: var(--indigo)"><b>On a real board</b><span>now</span><p>Every change is built for a Tang Nano 20K, a $25 FPGA: a chip you can rewire with a file. Hyperion's board version fits, runs at up to about 200 MHz, and the file to load onto the board is ready. Next: plug one into a Raspberry Pi.</p></li>
+        <li class="now" style="--wc: var(--indigo)"><b>On a real board</b><span>now</span><p>Every change is checked for an Arty A7-100T, an FPGA: a chip you can rewire with a file. A 16×16 tile at 100 MHz fits, and GitHub tests it on a virtual board. Next: load it onto a real one, plugged into a Jetson.</p></li>
         <li style="--wc: var(--violet)"><b>Hyperion 2, built like a TPU</b><span>then</span><p>Today every layer gets hardware of its own, which is why the whole GPT-2 needs about 2 million gates. A TPU has one big matrix unit and sends every layer through it in turn, following instructions, with the model kept in memory. That's how Hyperion fits on a small board, and how it could run a model of any size.</p></li>
         <li style="--wc: var(--rose)"><b>Its first real model</b><span>later</span><p>A tiny model that writes short, simple stories, trained on Hyperion 2 itself.</p></li>
         <li style="--wc: var(--copper)"><b>Its own silicon</b><span>someday</span><p>A real, physical chip, made with TinyTapeout.</p></li>
@@ -264,8 +264,8 @@
     <div class="pane labband">
       <div>
         <p class="eyebrow" style="--k: var(--copper)">On a real board</p>
-        <h2 id="lab-h">A ULX3S 85F, plugged into a Raspberry Pi.</h2>
-        <p>A 16×16 tile on a Lattice ECP5: 256 multiply-adds every clock, 12.8 billion a second at 50 MHz. GitHub builds the file that goes onto the board on every change, and tests it on a virtual board first.</p>
+        <h2 id="lab-h">An Arty A7-100T, plugged into a Jetson.</h2>
+        <p>A 16×16 tile on an AMD Artix-7: 256 multiply-adds every clock, 25.6 billion a second at 100 MHz. A Jetson Orin Nano loads it and talks to it, and GitHub tests every change on a virtual board first.</p>
       </div>
       <a class="btn" href="https://github.com/dpatel7-dev/hyperion-hardware" style="--k: var(--copper)">See the board</a>
       <div class="term" aria-hidden="true" id="mini-term"></div>
