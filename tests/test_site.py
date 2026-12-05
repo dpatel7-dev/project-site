@@ -657,8 +657,17 @@ class Site(unittest.TestCase):
         code, h, body = call('/hyperion/lab')
         lab = body.decode()
         self.assertEqual(code, 200)
-        for bit in ('id="key"', 'name="mode"', '/hyperion/lab/api/', 'Copy report', 'id="board"', 'name="waves"', '/hyperion/wave.js', 'Save to GitHub'):
+        # the Lab is a whole environment: files, the editor, the terminal and the panels, on DiceOS's paper
+        for bit in ('id="tree"', 'id="code"', 'id="tin"', 'hyperion-lab $', 'data-p="tests"', 'data-p="board"', 'data-p="waves"', 'id="key"',
+                    '/hyperion/lab.js', '/hyperion/wave.js', '/hyperion/chip.js', 'class="dtop"', "localStorage.getItem('djp7-look')"):
             self.assertIn(bit, lab)
+        self.assertNotIn('<header class="stop">', lab)  # its own bar, not the site's
+        self.assertNotIn('<nav class="dk', lab)
+        code, h, body = call('/hyperion/lab.js')
+        self.assertEqual(code, 200)
+        self.assertIn('javascript', h['Content-Type'])
+        for bit in (b"const API = '/hyperion/lab/api/'", b'Copy report for Claude', b'Save to GitHub', b'?since=', b'raw.githubusercontent.com', b"'test'", b"'board'"):
+            self.assertIn(bit, body)
         code, h, body = call('/hyperion/wave.js')
         self.assertEqual(code, 200)
         self.assertIn(b'HyperionWave', body)
@@ -890,6 +899,50 @@ class Site(unittest.TestCase):
             self.assertIn('Contents and Pull requests', got['error'])
         finally:
             sh.dispatch, sh._call = real_dispatch, real_call
+
+    def test_hyperion_lab_live_terminal(self):
+        sh = self.lab_ready()
+        real = sh.dispatch
+        sh.dispatch = lambda cfg, job_id, site, board=False: None
+        key = 'copper-otter-nebula-mint-42'
+        try:
+            code, job = self.lab_api('run', {'key': key, 'tests': ['UART', 'UART', ' Tang Nano 20K board '], 'board': True})
+            self.assertEqual(code, 200, job)
+            self.assertEqual(job['tests'], ['UART', 'Tang Nano 20K board'])  # tidied: no repeats, no spaces
+            self.assertNotIn('log_keys', json.dumps(job))  # the page never sees the keys
+            # each GitHub computer gets its own key, once
+            code, run = self.lab_api('job/%s/input?part=run' % job['id'])
+            self.assertEqual(run['tests'], ['UART', 'Tang Nano 20K board'])
+            self.assertRegex(run['log_key'], r'^[0-9a-f]{32}$')
+            self.assertNotIn('log_key', self.lab_api('job/%s/input?part=run' % job['id'])[1])
+            self.assertNotIn('log_key', self.lab_api('job/%s/input' % job['id'])[1])
+            board = self.lab_api('job/%s/input?part=board' % job['id'])[1]['log_key']
+            self.assertNotEqual(board, run['log_key'])
+
+            def post(lines, k):
+                body = json.dumps({'lines': lines}).encode()
+                code, h, data = call('/hyperion/lab/api/job/%s/log' % job['id'], 'POST', body, headers={'HTTP_X_LAB_LOG_KEY': k})
+                return code
+            self.assertEqual(post(['nope'], 'f' * 32), 403)
+            self.assertEqual(post(['nope'], ''), 403)
+            self.assertEqual(post(['✓ SIM   UART  (0.4 s)', 'red \x1b[31mtext\x1b[0m', 'x' * 900], run['log_key']), 200)
+            self.assertEqual(post(['[board] building'], board), 200)
+            code, got = self.lab_api('job/%s?since=0' % job['id'])
+            self.assertEqual(got['log'], ['✓ SIM   UART  (0.4 s)', 'red text', 'x' * 400, '[board] building'])
+            self.assertEqual(got['log_count'], 4)
+            self.assertEqual(self.lab_api('job/%s?since=3' % job['id'])[1]['log'], ['[board] building'])
+            self.assertNotIn('log', self.lab_api('job/' + job['id'])[1])
+            # a run that's over takes no more lines
+            self.assertEqual(self.lab_report(job['id'], {'ok': True, 'summary': {'total': 2}}), 200)
+            self.assertEqual(post(['late'], run['log_key']), 409)
+            self.assertEqual(self.lab_api('job/%s?since=0' % job['id'])[1]['log_count'], 4)
+            # the board check on its own: no tests; but no tests and no board is nothing to do
+            self.assertEqual(self.lab_api('run', {'key': key, 'tests': [], 'board': True})[0], 200)
+            self.assertEqual(self.lab_api('run', {'key': key, 'tests': []})[0], 400)
+            self.assertEqual(self.lab_api('run', {'key': key, 'tests': 'UART'})[0], 400)
+            self.assertEqual(self.lab_api('run', {'key': key, 'tests': ['x'] * 81})[0], 400)
+        finally:
+            sh.dispatch = real
 
     def test_hyperion_lab_turns_away_key_guessing(self):
         import site_hyperion

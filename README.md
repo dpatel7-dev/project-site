@@ -6,8 +6,8 @@ The website for every project, in one place: **https://djp7.pythonanywhere.com**
 | --- | --- |
 | `/` | the front page: everything in three kinds, **AI** (Hyperion), **OS** (DiceOS) and **CLI apps** (the Terminal apps). "Made by Dhruv" goes to `/me` |
 | `/hyperion` | [Hyperion](https://github.com/dpatel7-dev/hyperion), the AI chip: a die you can explore, how it learns, what's different, and what's next. `/ai` goes here too |
-| `/hyperion/lab` | the Hyperion Lab: run the chip's tests (or test a change you paste in) on GitHub, without a Codespace, and get a report to copy, with waveforms of anything that failed and a board check (does it fit on a Tang Nano 20K?). A change that passes can be saved to GitHub as a pull request. Needs a one-time setup (below) |
-| `/hyperion/lab/api/...` | what the Lab page and GitHub talk to: `status`, `run` (POST, needs the Lab key), `job/ID`, `job/ID/input`, `job/ID/report` (POST, signed by GitHub) and `job/ID/save` (POST, needs the Lab key: a passing change becomes a pull request) |
+| `/hyperion/lab` | the Hyperion Lab, a little computer for the chip on DiceOS's paper: every file (from GitHub), an editor, and a terminal (`help`, `test attention`, `board`, `diff`, `save`...) that shows GitHub's tests live as they run. Tests, Report (copy it for Claude), Board check and Waves panels. A change that passes can be saved to GitHub as a pull request. Running needs a one-time setup (below) |
+| `/hyperion/lab/api/...` | what the Lab page and GitHub talk to: `status`, `run` (POST, needs the Lab key), `job/ID`, `job/ID?since=N` (the run's terminal lines), `job/ID/input`, `job/ID/log` (POST, the runner's lines, with that run's log key), `job/ID/report` (POST, signed by GitHub) and `job/ID/save` (POST, needs the Lab key: a passing change becomes a pull request) |
 | `/dice/try` | the Dice Emulator: DiceOS with your settings on a pretend Pi or PC, in the browser |
 | `/me` | Dhruv's own page: what he's made, the animals, and his GitHub |
 | `/apps` | every Terminal app, and the one command that installs them all |

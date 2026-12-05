@@ -101,7 +101,8 @@
 
     const css = getComputedStyle(document.body);
     const col = (n, d) => (css.getPropertyValue(n) || '').trim() || d;
-    const C = { ink: col('--ink', '#eef1ff'), muted: col('--muted', '#a4abc6'), faint: col('--faint', '#6c7494'), line: 'rgba(186,198,255,.14)',
+    // it's drawn on the Terminal's dark glass, day or night, so it uses the Terminal's colours
+    const C = { ink: col('--term-ink', '#eef1ff'), muted: col('--term-dim', '#a4abc6'), faint: col('--term-dim', '#6c7494'), line: 'rgba(186,198,255,.14)',
       bit: col('--mint', '#5fe3c0'), bus: col('--sky', '#6fc3ff'), clock: col('--indigo', '#7b8cff'), x: col('--bad', '#ff6b6b'), z: col('--amber', '#f5c431'),
       cursor: col('--amber', '#f5c431'), bg: col('--term', '#070a13') };
     const mono = (css.getPropertyValue('--mono') || '').trim() || 'ui-monospace, Menlo, monospace';

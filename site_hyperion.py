@@ -6,9 +6,10 @@ the tests on a fresh Ubuntu machine and sends back a signed report, and the page
 
     /hyperion/chip.js, /hyperion/style.css       the Hyperion pages' shared picture of the chip, and look
     /hyperion/lab/api/status          GET        is the Lab set up on this website?
-    /hyperion/lab/api/run             POST       {key, files, which, synth, waves, board, note}: start a run (needs the Lab key)
-    /hyperion/lab/api/job/<id>        GET        how a run is going, and its report when it's done
-    /hyperion/lab/api/job/<id>/input  GET        the job itself, for the GitHub runner
+    /hyperion/lab/api/run             POST       {key, files, which, synth, waves, board, tests, note}: start a run (needs the Lab key)
+    /hyperion/lab/api/job/<id>        GET        how a run is going, its report when it's done, and ?since=N: its terminal lines from N on
+    /hyperion/lab/api/job/<id>/input  GET        the job itself, for the GitHub runner (?part=run or board: with that part's log key, once)
+    /hyperion/lab/api/job/<id>/log    POST       {lines}: what the runner is doing, for the Lab's terminal (needs that run's log key)
     /hyperion/lab/api/job/<id>/report POST       the runner's report, signed with the Lab secret
     /hyperion/lab/api/job/<id>/save   POST       {key}: a change whose tests all passed becomes a pull request
 
@@ -26,6 +27,7 @@ The settings live in ~/site-data/hyperion-lab.json, outside this folder. Make th
 
 Python's standard library only.
 """
+import contextlib
 import getpass
 import hashlib
 import hmac
@@ -38,6 +40,11 @@ import time
 import urllib.error
 import urllib.request
 
+try:
+    import fcntl
+except ImportError:  # not on Linux: one website process at a time anyway
+    fcntl = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ID = re.compile(r'[A-Za-z0-9_-]{24,64}')
 PATH_OK = re.compile(r'(verilog|simulation)/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.v')
@@ -48,8 +55,15 @@ PER_HOUR = 20                # runs started in an hour
 BAD_KEYS = 8                 # wrong keys from one address in an hour, before it has to wait
 KEEP_DAYS = 30
 KEEP_JOBS = 200
+LOG_LINES = 4000             # lines in one run's terminal, at most
+LOG_LINE = 400               # characters in one line
+LOG_POST = 200               # lines the runner sends at once
+LOG_SEND = 500               # lines the page gets at once
+MAX_TESTS = 80               # tests picked by name in one run
+ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]')
 REPO = 'dpatel7-dev/hyperion'
 ASSETS = {'/hyperion/chip.js': ('hyperion-chip.js', 'text/javascript; charset=utf-8'),
+          '/hyperion/lab.js': ('hyperion-lab.js', 'text/javascript; charset=utf-8'),
           '/hyperion/wave.js': ('hyperion-wave.js', 'text/javascript; charset=utf-8'),
           '/hyperion/style.css': ('hyperion.css', 'text/css; charset=utf-8')}
 
@@ -110,9 +124,59 @@ def save_job(job):
     _write(_job_path(job['id']), job)
 
 
+@contextlib.contextmanager
+def job_lock(job_id):
+    """One change to a run at a time (GitHub's two computers can call at once)."""
+    if fcntl is None or not ID.fullmatch(job_id or ''):
+        yield
+        return
+    with open(os.path.join(_jobs(), job_id + '.lock'), 'a') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _log_path(job_id):
+    return os.path.join(_jobs(), job_id + '.log')
+
+
+def read_log(job_id, since=0):
+    """The run's terminal lines from number `since` on, and how many there are."""
+    try:
+        with open(_log_path(job_id), encoding='utf-8', errors='replace') as f:
+            lines = f.read().split('\n')[:-1]
+    except OSError:
+        return [], 0
+    since = max(0, since)
+    return lines[since:since + LOG_SEND], len(lines)
+
+
+def add_log(job_id, lines):
+    """Add lines to the run's terminal. Returns how many were kept."""
+    with job_lock(job_id):
+        _, have = read_log(job_id, 1 << 30)
+        room = LOG_LINES - have
+        if room <= 0:
+            return 0
+        clean = [ANSI.sub('', str(x))[:LOG_LINE] for x in lines[:room]]
+        if len(lines) > room:
+            clean[-1] = '… (the rest of this run\'s lines are in the report and on GitHub)'
+        with open(_log_path(job_id), 'a', encoding='utf-8') as f:
+            f.write(''.join(c + '\n' for c in clean))
+        return len(clean)
+
+
 def _tidy(now):
-    """Forget runs older than KEEP_DAYS, and all but the newest KEEP_JOBS."""
+    """Forget runs older than KEEP_DAYS, and all but the newest KEEP_JOBS (with their terminals)."""
     folder = _jobs()
+    for n in os.listdir(folder):
+        if n.endswith(('.log', '.lock')) and not os.path.exists(os.path.join(folder, n.rsplit('.', 1)[0] + '.json')):
+            try:
+                os.remove(os.path.join(folder, n))
+            except OSError:
+                pass
     names = [n for n in os.listdir(folder) if n.endswith('.json')]
     stamped = []
     for n in names:
@@ -302,7 +366,7 @@ def _body(environ, limit):
 
 def public(job):
     """What anyone with a run's id may see: everything but the pasted code."""
-    out = {k: job.get(k) for k in ('id', 'state', 'made', 'started', 'finished', 'which', 'synth', 'waves', 'board', 'note', 'error', 'help', 'saved')}
+    out = {k: job.get(k) for k in ('id', 'state', 'made', 'started', 'finished', 'which', 'synth', 'waves', 'board', 'tests', 'note', 'error', 'help', 'saved')}
     out['files'] = [{'path': f['path'], 'lines': f['content'].count('\n') + 1} for f in job.get('files', [])]
     out['report'] = job.get('report')
     out['now'] = int(time.time())
@@ -345,13 +409,21 @@ def start_run(environ, start_response, site):
         return _send(start_response, '413 Payload Too Large', {'error': 'That\'s too much code for one run (%d KB at most).' % (MAX_CODE // 1024)})
     if len({f['path'] for f in files}) != len(files):
         return _send(start_response, '400 Bad Request', {'error': 'The same file is in there twice.'})
+    tests = ask.get('tests')
+    if tests is not None:
+        if not isinstance(tests, list) or len(tests) > MAX_TESTS or not all(isinstance(t, str) and 0 < len(t) <= 100 for t in tests):
+            return _send(start_response, '400 Bad Request', {'error': 'That isn\'t a list of tests.'})
+        tests = list(dict.fromkeys(t.strip() for t in tests))
+        if not tests and ask.get('board') is not True:
+            return _send(start_response, '400 Bad Request', {'error': 'Pick a test to run, or the board check.'})
     if _recent_runs(now) >= PER_HOUR:
         return _send(start_response, '429 Too Many Requests', {'error': 'That\'s %d runs in the last hour. Give GitHub a break and try again soon.' % PER_HOUR})
     _tidy(now)
     job = {'id': secrets.token_urlsafe(24), 'state': 'waiting', 'made': int(now), 'started': None, 'finished': None,
            'which': 'all' if (ask.get('which') == 'all' or not files) else 'affected', 'synth': ask.get('synth') is not False,
            'waves': ask.get('waves') if ask.get('waves') in ('failed', 'all', 'off') else 'failed', 'board': ask.get('board') is True,
-           'note': str(ask.get('note') or '')[:500], 'files': files, 'report': None, 'error': None, 'help': None}
+           'tests': tests, 'note': str(ask.get('note') or '')[:500], 'files': files, 'report': None, 'error': None, 'help': None,
+           'log_keys': {'run': secrets.token_hex(16), 'board': secrets.token_hex(16)}, 'log_given': {}}
     save_job(job)
     problem = dispatch(cfg, job['id'], cfg.get('site') or site, job['board'])
     if problem:
@@ -396,15 +468,19 @@ def save_run(environ, start_response, job_id):
         return _send(start_response, '409 Conflict', {'error': 'Only a change whose tests all passed can be saved. Fix it, run it again, then save.'})
     if not re.fullmatch(r'[0-9a-f]{40}', str(rep.get('commit_full', ''))):
         return _send(start_response, '409 Conflict', {'error': 'This run is from before the Lab could save changes. Run it again, then save.'})
-    title = re.sub(r'\s+', ' ', job.get('note') or '').strip()[:100] or ('Lab change: ' + ', '.join(f['path'].split('/')[-1] for f in job['files']))[:100]
+    asked = ask.get('title') if isinstance(ask.get('title'), str) else ''
+    title = re.sub(r'\s+', ' ', asked or job.get('note') or '').strip()[:100] or ('Lab change: ' + ', '.join(f['path'].split('/')[-1] for f in job['files']))[:100]
     try:
-        job['saved'] = open_pull_request(cfg, job, title)
+        saved = open_pull_request(cfg, job, title)
     except (urllib.error.URLError, OSError) as e:
         return _send(start_response, '502 Bad Gateway', {'error': explain_save(e, cfg)})
     except (KeyError, ValueError, TypeError, IndexError):
         return _send(start_response, '502 Bad Gateway', {'error': 'GitHub gave an answer the Lab didn\'t expect. Try again in a minute.'})
-    save_job(job)
-    return _send(start_response, '200 OK', {'saved': job['saved']})
+    with job_lock(job_id):
+        job = load_job(job_id) or job
+        job['saved'] = saved
+        save_job(job)
+    return _send(start_response, '200 OK', {'saved': saved})
 
 
 def take_report(environ, start_response, job_id):
@@ -425,9 +501,31 @@ def take_report(environ, start_response, job_id):
         assert isinstance(report, dict)
     except (ValueError, AssertionError, UnicodeDecodeError):
         return _send(start_response, '400 Bad Request', {'error': 'that isn\'t a report'})
-    job.update(state='done', report=report, finished=int(time.time()), started=job.get('started') or int(time.time()))
-    save_job(job)
+    with job_lock(job_id):
+        job = load_job(job_id) or job
+        job.update(state='done', report=report, finished=int(time.time()), started=job.get('started') or int(time.time()))
+        save_job(job)
     return _send(start_response, '200 OK', {'ok': True})
+
+
+def take_log(environ, start_response, job_id):
+    """Lines from a GitHub runner, for the Lab's terminal. Only with that run's log key, and only while it runs."""
+    job = load_job(job_id)
+    if not job:
+        return _send(start_response, '404 Not Found', {'error': 'no such run'})
+    key = environ.get('HTTP_X_LAB_LOG_KEY', '')
+    keys = [k for k in (job.get('log_keys') or {}).values() if isinstance(k, str)]
+    if not key or not any(hmac.compare_digest(key.encode(), k.encode()) for k in keys):
+        return _send(start_response, '403 Forbidden', {'error': 'not this run\'s log key'})
+    if job.get('state') not in ('waiting', 'running'):
+        return _send(start_response, '409 Conflict', {'error': 'this run is over'})
+    raw = _body(environ, 64 * 1024)
+    try:
+        lines = json.loads((raw or b'').decode('utf-8')).get('lines')
+        assert isinstance(lines, list) and all(isinstance(x, str) for x in lines)
+    except (ValueError, AssertionError, AttributeError, UnicodeDecodeError):
+        return _send(start_response, '400 Bad Request', {'error': 'that isn\'t a list of lines'})
+    return _send(start_response, '200 OK', {'kept': add_log(job_id, lines[:LOG_POST])})
 
 
 def route(environ, start_response, path, method, site=''):
@@ -455,15 +553,34 @@ def route(environ, start_response, path, method, site=''):
         job_id = rest[1]
         if len(rest) == 2 and method == 'GET':
             job = load_job(job_id)
-            return _send(start_response, '200 OK', public(job)) if job else _send(start_response, '404 Not Found', {'error': 'no such run'})
-        if rest[2:] == ['input'] and method == 'GET':
-            job = load_job(job_id)
             if not job:
                 return _send(start_response, '404 Not Found', {'error': 'no such run'})
-            if job['state'] == 'waiting':
-                job.update(state='running', started=int(time.time()))
-                save_job(job)
-            return _send(start_response, '200 OK', {k: job.get(k) for k in ('id', 'which', 'synth', 'waves', 'board', 'note', 'files')})
+            out = public(job)
+            since = re.fullmatch(r'since=(\d{1,6})', environ.get('QUERY_STRING', ''))
+            if since:
+                out['log'], out['log_count'] = read_log(job_id, int(since.group(1)))
+            return _send(start_response, '200 OK', out)
+        if rest[2:] == ['input'] and method == 'GET':
+            part = re.fullmatch(r'part=(run|board)', environ.get('QUERY_STRING', ''))
+            with job_lock(job_id):
+                job = load_job(job_id)
+                if not job:
+                    return _send(start_response, '404 Not Found', {'error': 'no such run'})
+                out = {k: job.get(k) for k in ('id', 'which', 'synth', 'waves', 'board', 'tests', 'note', 'files')}
+                given = job.setdefault('log_given', {})
+                changed = False
+                if part and not given.get(part.group(1)) and (job.get('log_keys') or {}).get(part.group(1)):
+                    out['log_key'] = job['log_keys'][part.group(1)]   # each part gets its key once: the first to ask is GitHub
+                    given[part.group(1)] = True
+                    changed = True
+                if job['state'] == 'waiting':
+                    job.update(state='running', started=int(time.time()))
+                    changed = True
+                if changed:
+                    save_job(job)
+            return _send(start_response, '200 OK', out)
+        if rest[2:] == ['log'] and method == 'POST':
+            return take_log(environ, start_response, job_id)
         if rest[2:] == ['report'] and method == 'POST':
             return take_report(environ, start_response, job_id)
         if rest[2:] == ['save'] and method == 'POST':
