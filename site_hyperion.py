@@ -5,13 +5,26 @@ here, this asks GitHub to start the hyperion repo's Lab workflow, the workflow f
 the tests on a fresh Ubuntu machine and sends back a signed report, and the page shows it.
 
     /hyperion/chip.js, /hyperion/style.css       the Hyperion pages' shared picture of the chip, and look
-    /hyperion/lab/api/status          GET        is the Lab set up on this website?
+    /hyperion/lab/api/status          GET        is the Lab set up on this website? (and the Lab secret's id, never the secret)
     /hyperion/lab/api/run             POST       {key, files, which, synth, waves, board, tests, note}: start a run (needs the Lab key)
-    /hyperion/lab/api/job/<id>        GET        how a run is going, its report when it's done, and ?since=N: its terminal lines from N on
+    /hyperion/lab/api/ping            POST       {key}: check the connection: GitHub answers with a signed report, no tests
+    /hyperion/lab/api/tree            GET        ?repo=chip or hardware: every file in that repo (asked of GitHub, kept for 2 minutes)
+    /hyperion/lab/api/job/<id>        GET        how a run is going (and what GitHub says), its report when it's done,
+                                                 and ?since=N: its terminal lines from N on
     /hyperion/lab/api/job/<id>/input  GET        the job itself, for the GitHub runner (?part=run or board: with that part's log key, once)
     /hyperion/lab/api/job/<id>/log    POST       {lines}: what the runner is doing, for the Lab's terminal (needs that run's log key)
     /hyperion/lab/api/job/<id>/report POST       the runner's report, signed with the Lab secret
-    /hyperion/lab/api/job/<id>/save   POST       {key}: a change whose tests all passed becomes a pull request
+    /hyperion/lab/api/job/<id>/save   POST       {key, title}: a change whose tests all passed becomes a pull request (one per repo)
+    /hyperion/lab/api/job/<id>/stop   POST       {key}: stop a run (on GitHub too)
+
+Files can be for either repo: the chip (dpatel7-dev/hyperion: verilog/, simulation/) or the board
+(dpatel7-dev/hyperion-hardware: rtl/, sim/, boards/), marked {"repo": "hardware"}. A change to the board
+always gets the board check, which is what tests it.
+
+While a run is going, the website also looks at it on GitHub (every 12 seconds, when the page asks), so
+the Lab can show which step GitHub is on, and so a run whose report never arrives doesn't wait forever:
+once GitHub has finished, the run is closed with the reason (nearly always: the Lab secret on GitHub isn't
+this website's).
 
 A run's id is long and random: whoever has it can see that run (the Lab page keeps yours). Starting a
 run (or saving one to GitHub) needs the Lab key, so strangers can't use up your GitHub runs. Saving
@@ -27,6 +40,7 @@ The settings live in ~/site-data/hyperion-lab.json, outside this folder. Make th
 
 Python's standard library only.
 """
+import calendar
 import contextlib
 import getpass
 import hashlib
@@ -62,6 +76,13 @@ LOG_SEND = 500               # lines the page gets at once
 MAX_TESTS = 80               # tests picked by name in one run
 ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]')
 REPO = 'dpatel7-dev/hyperion'
+HW_REPO = 'dpatel7-dev/hyperion-hardware'
+HW_PATH = re.compile(r'(rtl|sim|boards/[a-z0-9_]{1,40})/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.(v|cst)')
+TRACK_EVERY = 12             # seconds between looks at GitHub, for a run that's going
+NO_RUN = 300                 # seconds: if GitHub hasn't started the run by then, it isn't going to
+GRACE = 75                   # seconds after GitHub finishes, for the report to arrive
+TREE_KEEP = 120              # seconds a repo's file list is kept
+TRACKING = True              # look at runs on GitHub (the tests turn this off, and check it with a pretend GitHub)
 ASSETS = {'/hyperion/chip.js': ('hyperion-chip.js', 'text/javascript; charset=utf-8'),
           '/hyperion/lab.js': ('hyperion-lab.js', 'text/javascript; charset=utf-8'),
           '/hyperion/wave.js': ('hyperion-wave.js', 'text/javascript; charset=utf-8'),
@@ -94,7 +115,18 @@ def config():
 
 
 def ready(cfg):
-    return all(isinstance(cfg.get(k), str) and len(cfg.get(k)) >= 8 for k in ('key', 'token', 'secret'))
+    return all(isinstance(cfg.get(k), str) and len(cfg.get(k).strip()) >= 8 for k in ('key', 'token', 'secret'))
+
+
+def secret_of(cfg):
+    """The Lab secret, without a space or a new line that came with it when it was pasted."""
+    return str(cfg.get('secret') or '').strip()
+
+
+def secret_id(secret):
+    """Which secret this is, without giving it away: the first 8 letters of its SHA-256.
+    GitHub's send step prints its own the same way, so the two can be compared."""
+    return hashlib.sha256(secret.strip().encode('utf-8')).hexdigest()[:8] if secret else ''
 
 
 def _write(path, obj, private=False):
@@ -286,11 +318,26 @@ def _call(cfg, method, path, body=None):
 
 
 def open_pull_request(cfg, job, title):
-    """The files a run tested, as one commit on a new branch (from the commit it tested), and a pull request."""
-    repo, rep = cfg.get('repo', REPO), job.get('report') or {}
-    base = rep['commit_full']
+    """The files a run tested: for each repo it changed, one commit on a new branch (from the exact commit
+    the Lab tested) and a pull request. Returns the first pull request, with every one in "prs"."""
+    rep = job.get('report') or {}
+    prs = []
+    chip = [f for f in job['files'] if f.get('repo', 'chip') == 'chip']
+    hw = [f for f in job['files'] if f.get('repo') == 'hardware']
+    if chip:
+        prs.append(dict(_pull_request(cfg, cfg.get('repo', REPO), rep['commit_full'], chip, job, title), repo=cfg.get('repo', REPO)))
+    if hw:
+        hw_repo = cfg.get('hardware_repo', HW_REPO)
+        prs.append(dict(_pull_request(cfg, hw_repo, rep['board']['hw_commit_full'], hw, job, title), repo=hw_repo))
+    first = dict(prs[0])
+    first['prs'] = prs
+    return first
+
+
+def _pull_request(cfg, repo, base, chosen, job, title):
+    rep = job.get('report') or {}
     files = [{'path': f['path'], 'mode': '100644', 'type': 'blob', 'content': f['content'] if f['content'].endswith('\n') else f['content'] + '\n'}
-             for f in job['files']]
+             for f in chosen]
     tree = _call(cfg, 'GET', '/repos/%s/git/commits/%s' % (repo, base))['tree']['sha']
     tree = _call(cfg, 'POST', '/repos/%s/git/trees' % repo, {'base_tree': tree, 'tree': files})['sha']
     s = rep.get('summary') or {}
@@ -311,7 +358,9 @@ def open_pull_request(cfg, job, title):
     body = ['**Tested in the Hyperion Lab: all %d tests passed** (%s).' % (s.get('total', 0), ' · '.join(parts)), '']
     if rep.get('run_url'):
         body.append('Lab run on GitHub: ' + rep['run_url'])
-    body.append('Changed: ' + ', '.join('`%s`' % f['path'] for f in job['files']))
+    body.append('Changed: ' + ', '.join('`%s`' % f['path'] for f in chosen))
+    if len(chosen) != len(job['files']):
+        body.append('The same run also changed the other repo: ' + ', '.join('`%s`' % f['path'] for f in job['files'] if f not in chosen))
     if job.get('note'):
         body.append('Note: ' + job['note'])
     fence = '`' * 3
@@ -319,7 +368,7 @@ def open_pull_request(cfg, job, title):
     body += ['', '<details><summary>The Lab report</summary>', '', fence, text, fence, '</details>', '',
              'Saved from the Hyperion Lab. The Tests check runs on this pull request too: merge it when it\'s green.']
     try:
-        pr = _call(cfg, 'POST', '/repos/%s/pulls' % repo, {'title': title, 'head': branch, 'base': cfg.get('ref', 'main'), 'body': '\n'.join(body)})
+        pr = _call(cfg, 'POST', '/repos/%s/pulls' % repo, {'title': title, 'head': branch, 'base': 'main', 'body': '\n'.join(body)})
     except urllib.error.HTTPError as e:
         if e.code != 422:
             raise
@@ -337,8 +386,8 @@ def explain_save(e, cfg):
         detail = _detail(e)
         if e.code == 403 or (e.code == 404 and 'not accessible' in detail.lower()):
             return ('The GitHub token can start tests but can\'t save changes yet. On GitHub, edit the token (your picture > Settings > '
-                    'Developer settings > Fine-grained tokens > hyperion-lab > Edit), set Contents and Pull requests to "Read and write", '
-                    'press Update, then press Save again here.')
+                    'Developer settings > Fine-grained tokens > hyperion-lab > Edit), make sure both hyperion and hyperion-hardware are '
+                    'in its repositories, set Contents and Pull requests to "Read and write", press Update, then press Save again here.')
         if e.code == 404:
             return 'GitHub doesn\'t have the commit this run tested any more. Run it again, then save.'
         return explain(e, cfg, detail)
@@ -365,65 +414,116 @@ def _body(environ, limit):
 
 
 def public(job):
-    """What anyone with a run's id may see: everything but the pasted code."""
-    out = {k: job.get(k) for k in ('id', 'state', 'made', 'started', 'finished', 'which', 'synth', 'waves', 'board', 'tests', 'note', 'error', 'help', 'saved')}
-    out['files'] = [{'path': f['path'], 'lines': f['content'].count('\n') + 1} for f in job.get('files', [])]
+    """What anyone with a run's id may see: everything but the pasted code (and the log keys)."""
+    out = {k: job.get(k) for k in ('id', 'state', 'made', 'started', 'finished', 'which', 'synth', 'waves', 'board', 'tests', 'note',
+                                   'error', 'help', 'saved', 'ping', 'github', 'bad_reports', 'secret_ids')}
+    out['files'] = [dict({'path': f['path'], 'lines': f['content'].count('\n') + 1}, **({'repo': 'hardware'} if f.get('repo') == 'hardware' else {}))
+                    for f in job.get('files', [])]
     out['report'] = job.get('report')
     out['now'] = int(time.time())
     return out
 
 
-def start_run(environ, start_response, site):
-    cfg = config()
+def _ip(environ):
+    return (environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or '?').split(',')[0].strip()
+
+
+def _ask(environ, start_response, cfg, limit=4096):
+    """The request's JSON, with the Lab key checked. Returns (ask, None), or (None, the answer to send)."""
     if not ready(cfg):
-        return _send(start_response, '503 Service Unavailable', {'error': 'The Lab isn\'t set up on this website yet.', 'help': 'setup'})
+        return None, _send(start_response, '503 Service Unavailable', {'error': 'The Lab isn\'t set up on this website yet.', 'help': 'setup'})
     now = time.time()
-    ip = (environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or '?').split(',')[0].strip()
+    ip = _ip(environ)
     if _bad_key(ip, now) >= BAD_KEYS:
-        return _send(start_response, '429 Too Many Requests', {'error': 'Too many wrong keys. Try again in an hour.'})
-    raw = _body(environ, MAX_CODE + 64 * 1024)
-    if raw is None:
-        return _send(start_response, '413 Payload Too Large', {'error': 'That\'s too much code for one run (%d KB at most).' % (MAX_CODE // 1024)})
+        return None, _send(start_response, '429 Too Many Requests', {'error': 'Too many wrong keys. Try again in an hour.'})
+    raw = _body(environ, limit)
+    if raw is None and limit > 4096:
+        return None, _send(start_response, '413 Payload Too Large', {'error': 'That\'s too much code for one run (%d KB at most).' % (MAX_CODE // 1024)})
     try:
-        ask = json.loads(raw.decode('utf-8'))
+        ask = json.loads((raw or b'').decode('utf-8'))
         assert isinstance(ask, dict)
     except (ValueError, AssertionError, UnicodeDecodeError):
-        return _send(start_response, '400 Bad Request', {'error': 'That wasn\'t a Lab request.'})
+        return None, _send(start_response, '400 Bad Request', {'error': 'That wasn\'t a Lab request.'})
     if not _key_ok(ask, cfg):
         _bad_key(ip, now, add=True)
-        return _send(start_response, '403 Forbidden', {'error': 'That isn\'t the Lab key.', 'help': 'key'})
+        return None, _send(start_response, '403 Forbidden', {'error': 'That isn\'t the Lab key.', 'help': 'key'})
+    return ask, None
+
+
+def clean_files(given):
+    """The files of a run, checked: (files, None), or (None, what's wrong)."""
     files, total = [], 0
-    for f in ask.get('files') or []:
+    for f in given or []:
         if not isinstance(f, dict):
-            return _send(start_response, '400 Bad Request', {'error': 'That wasn\'t a Lab request.'})
-        path, content = str(f.get('path', '')).strip(), f.get('content')
-        if not PATH_OK.fullmatch(path) or '..' in path:
-            return _send(start_response, '400 Bad Request', {'error': '%r isn\'t a Hyperion file. Use verilog/NAME.v or simulation/NAME.v.' % path[:90]})
+            return None, 'That wasn\'t a Lab request.'
+        path, content, repo = str(f.get('path', '')).strip(), f.get('content'), f.get('repo') or 'chip'
+        if repo == 'hardware':
+            if not HW_PATH.fullmatch(path) or '..' in path:
+                return None, '%r isn\'t a hyperion-hardware file. Use rtl/NAME.v, sim/NAME.v or boards/BOARD/NAME.v.' % path[:90]
+        elif repo != 'chip' or not PATH_OK.fullmatch(path) or '..' in path:
+            return None, '%r isn\'t a Hyperion file. Use verilog/NAME.v or simulation/NAME.v.' % path[:90]
         if not isinstance(content, str) or not content.strip():
-            return _send(start_response, '400 Bad Request', {'error': '%s is empty.' % path})
+            return None, '%s is empty.' % path
         total += len(content.encode('utf-8'))
-        files.append({'path': path, 'content': content})
+        files.append(dict({'path': path, 'content': content}, **({'repo': 'hardware'} if repo == 'hardware' else {})))
     if len(files) > MAX_FILES:
-        return _send(start_response, '400 Bad Request', {'error': 'At most %d files in one run.' % MAX_FILES})
+        return None, 'At most %d files in one run.' % MAX_FILES
     if total > MAX_CODE:
-        return _send(start_response, '413 Payload Too Large', {'error': 'That\'s too much code for one run (%d KB at most).' % (MAX_CODE // 1024)})
-    if len({f['path'] for f in files}) != len(files):
-        return _send(start_response, '400 Bad Request', {'error': 'The same file is in there twice.'})
+        return None, 'That\'s too much code for one run (%d KB at most).' % (MAX_CODE // 1024)
+    if len({(f.get('repo', 'chip'), f['path']) for f in files}) != len(files):
+        return None, 'The same file is in there twice.'
+    return files, None
+
+
+def new_job(ask, files, tests, now):
+    hardware = any(f.get('repo') == 'hardware' for f in files)
+    return {'id': secrets.token_urlsafe(24), 'state': 'waiting', 'made': int(now), 'started': None, 'finished': None,
+            'which': 'all' if (ask.get('which') == 'all' or not files) else 'affected', 'synth': ask.get('synth') is not False,
+            'waves': ask.get('waves') if ask.get('waves') in ('failed', 'all', 'off') else 'failed',
+            # a change to the board is only tested by the board check, so it always gets one
+            'board': ask.get('board') is True or hardware,
+            'tests': tests, 'note': str(ask.get('note') or '')[:500], 'files': files, 'report': None, 'error': None, 'help': None,
+            'ping': bool(ask.get('ping')), 'log_keys': {'run': secrets.token_hex(16), 'board': secrets.token_hex(16)}, 'log_given': {}}
+
+
+def start_run(environ, start_response, site):
+    cfg = config()
+    ask, answer = _ask(environ, start_response, cfg, MAX_CODE + 64 * 1024)
+    if answer:
+        return answer
+    now = time.time()
+    files, problem = clean_files(ask.get('files'))
+    if problem:
+        code = '413 Payload Too Large' if 'too much code' in problem else '400 Bad Request'
+        return _send(start_response, code, {'error': problem})
     tests = ask.get('tests')
+    ask.pop('ping', None)
     if tests is not None:
         if not isinstance(tests, list) or len(tests) > MAX_TESTS or not all(isinstance(t, str) and 0 < len(t) <= 100 for t in tests):
             return _send(start_response, '400 Bad Request', {'error': 'That isn\'t a list of tests.'})
         tests = list(dict.fromkeys(t.strip() for t in tests))
-        if not tests and ask.get('board') is not True:
+        if not tests and ask.get('board') is not True and not any(f.get('repo') == 'hardware' for f in files):
             return _send(start_response, '400 Bad Request', {'error': 'Pick a test to run, or the board check.'})
+    return _go(start_response, cfg, new_job(ask, files, tests, now), site, now)
+
+
+def start_ping(environ, start_response, site):
+    """Check the connection: GitHub runs nothing, it just sends back a signed answer. If the website
+    takes it, GitHub can reach this website and both have the same Lab secret."""
+    cfg = config()
+    ask, answer = _ask(environ, start_response, cfg)
+    if answer:
+        return answer
+    now = time.time()
+    job = new_job({'ping': True, 'note': 'connection check'}, [], [], now)
+    job.update(ping=True, which='none', synth=False, waves='off')
+    return _go(start_response, cfg, job, site, now)
+
+
+def _go(start_response, cfg, job, site, now):
     if _recent_runs(now) >= PER_HOUR:
         return _send(start_response, '429 Too Many Requests', {'error': 'That\'s %d runs in the last hour. Give GitHub a break and try again soon.' % PER_HOUR})
     _tidy(now)
-    job = {'id': secrets.token_urlsafe(24), 'state': 'waiting', 'made': int(now), 'started': None, 'finished': None,
-           'which': 'all' if (ask.get('which') == 'all' or not files) else 'affected', 'synth': ask.get('synth') is not False,
-           'waves': ask.get('waves') if ask.get('waves') in ('failed', 'all', 'off') else 'failed', 'board': ask.get('board') is True,
-           'tests': tests, 'note': str(ask.get('note') or '')[:500], 'files': files, 'report': None, 'error': None, 'help': None,
-           'log_keys': {'run': secrets.token_hex(16), 'board': secrets.token_hex(16)}, 'log_given': {}}
     save_job(job)
     problem = dispatch(cfg, job['id'], cfg.get('site') or site, job['board'])
     if problem:
@@ -439,23 +539,11 @@ def _key_ok(ask, cfg):
 
 
 def save_run(environ, start_response, job_id):
-    """A run whose tests all passed, saved to GitHub as a pull request."""
+    """A run whose tests all passed, saved to GitHub as a pull request (one for each repo it changed)."""
     cfg = config()
-    if not ready(cfg):
-        return _send(start_response, '503 Service Unavailable', {'error': 'The Lab isn\'t set up on this website yet.', 'help': 'setup'})
-    now = time.time()
-    ip = (environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or '?').split(',')[0].strip()
-    if _bad_key(ip, now) >= BAD_KEYS:
-        return _send(start_response, '429 Too Many Requests', {'error': 'Too many wrong keys. Try again in an hour.'})
-    raw = _body(environ, 4096)
-    try:
-        ask = json.loads((raw or b'').decode('utf-8'))
-        assert isinstance(ask, dict)
-    except (ValueError, AssertionError, UnicodeDecodeError):
-        return _send(start_response, '400 Bad Request', {'error': 'That wasn\'t a Lab request.'})
-    if not _key_ok(ask, cfg):
-        _bad_key(ip, now, add=True)
-        return _send(start_response, '403 Forbidden', {'error': 'That isn\'t the Lab key.', 'help': 'key'})
+    ask, answer = _ask(environ, start_response, cfg)
+    if answer:
+        return answer
     job = load_job(job_id)
     if not job:
         return _send(start_response, '404 Not Found', {'error': 'no such run'})
@@ -466,8 +554,15 @@ def save_run(environ, start_response, job_id):
         return _send(start_response, '400 Bad Request', {'error': 'There\'s nothing to save: this run tested Hyperion as it already is.'})
     if job.get('state') != 'done' or not rep.get('ok'):
         return _send(start_response, '409 Conflict', {'error': 'Only a change whose tests all passed can be saved. Fix it, run it again, then save.'})
-    if not re.fullmatch(r'[0-9a-f]{40}', str(rep.get('commit_full', ''))):
+    chip = [f for f in job['files'] if f.get('repo', 'chip') == 'chip']
+    hw = [f for f in job['files'] if f.get('repo') == 'hardware']
+    if chip and not re.fullmatch(r'[0-9a-f]{40}', str(rep.get('commit_full', ''))):
         return _send(start_response, '409 Conflict', {'error': 'This run is from before the Lab could save changes. Run it again, then save.'})
+    board = rep.get('board') or {}
+    if hw and not board.get('ok'):
+        return _send(start_response, '409 Conflict', {'error': 'A change to the board can only be saved when the board check passed too. Fix it, run it again, then save.'})
+    if hw and not re.fullmatch(r'[0-9a-f]{40}', str(board.get('hw_commit_full', ''))):
+        return _send(start_response, '409 Conflict', {'error': 'The board check didn\'t say which hyperion-hardware commit it tested. Run it again, then save.'})
     asked = ask.get('title') if isinstance(ask.get('title'), str) else ''
     title = re.sub(r'\s+', ' ', asked or job.get('note') or '').strip()[:100] or ('Lab change: ' + ', '.join(f['path'].split('/')[-1] for f in job['files']))[:100]
     try:
@@ -483,6 +578,25 @@ def save_run(environ, start_response, job_id):
     return _send(start_response, '200 OK', {'saved': saved})
 
 
+SECRET_FIX = ('To fix it: on PythonAnywhere, open a Bash console and type  cd ~/project-site && python3 site_hyperion.py show  and copy '
+              'the Lab secret. Then on GitHub: dpatel7-dev/hyperion > Settings > Secrets and variables > Actions > HYPERION_LAB_SECRET > '
+              'the pencil, paste it, and press Update secret. Then type  ping  in the Lab to check.')
+
+
+def secret_trouble(job):
+    """What to say when GitHub's report didn't match this website's secret."""
+    ids = job.get('secret_ids') or {}
+    if ids.get('github') and ids.get('site') and ids['github'] == ids['site']:
+        return ('GitHub sent a report, but its signature didn\'t match, even though both secrets have the same id (%s). The report '
+                'may have been changed on the way. Run it again; if it keeps happening, make a new Lab secret with  python3 '
+                'site_hyperion.py setup.' % ids['site'])
+    which = ''
+    if ids.get('github') and ids.get('site'):
+        which = ' (GitHub\'s secret id is %s, this website\'s is %s: they should be the same)' % (ids['github'], ids['site'])
+    return ('GitHub ran it, but the website couldn\'t check the report, so it was thrown away: HYPERION_LAB_SECRET on GitHub isn\'t '
+            'the same as this website\'s Lab secret%s. %s' % (which, SECRET_FIX))
+
+
 def take_report(environ, start_response, job_id):
     job = load_job(job_id)
     if not job:
@@ -491,11 +605,27 @@ def take_report(environ, start_response, job_id):
     raw = _body(environ, MAX_REPORT)
     if raw is None:
         return _send(start_response, '413 Payload Too Large', {'error': 'report too big'})
-    want = hmac.new(cfg.get('secret', '').encode('utf-8'), job_id.encode('utf-8') + b'\n' + raw, hashlib.sha256).hexdigest()
-    if not cfg.get('secret') or not hmac.compare_digest(want, environ.get('HTTP_X_LAB_SIGNATURE', '')):
-        return _send(start_response, '403 Forbidden', {'error': 'The signature doesn\'t match. Is HYPERION_LAB_SECRET on GitHub the same as this website\'s Lab secret?'})
+    secret = secret_of(cfg)
+    want = hmac.new(secret.encode('utf-8'), job_id.encode('utf-8') + b'\n' + raw, hashlib.sha256).hexdigest()
+    if not secret or not hmac.compare_digest(want, environ.get('HTTP_X_LAB_SIGNATURE', '')):
+        # Kept, so the Lab can explain a run whose report never shows up. It doesn't end the run by itself
+        # (anyone can send a bad report): the website ends it once GitHub itself says the run is over.
+        # A connection check is the exception: it exists to find exactly this, and nothing is lost.
+        theirs = environ.get('HTTP_X_LAB_SECRET_ID', '')
+        with job_lock(job_id):
+            job = load_job(job_id) or job
+            if job.get('state') in ('waiting', 'running'):
+                job['bad_reports'] = int(job.get('bad_reports') or 0) + 1
+                job['secret_ids'] = {'site': secret_id(secret), 'github': theirs if re.fullmatch(r'[0-9a-f]{8}', theirs) else ''}
+                if job.get('ping'):
+                    job.update(state='failed', error=secret_trouble(job), help='secret', finished=int(time.time()))
+                save_job(job)
+        return _send(start_response, '403 Forbidden', {'error': 'The signature doesn\'t match. Is HYPERION_LAB_SECRET on GitHub the same as this website\'s Lab secret? '
+                                                       '(this website\'s secret id: %s)' % secret_id(secret)})
     if job.get('state') == 'done':
         return _send(start_response, '409 Conflict', {'error': 'this run already has its report'})
+    if job.get('state') == 'failed' and job.get('help') == 'stopped':
+        return _send(start_response, '409 Conflict', {'error': 'this run was stopped'})
     try:
         report = json.loads(raw.decode('utf-8'))
         assert isinstance(report, dict)
@@ -503,9 +633,171 @@ def take_report(environ, start_response, job_id):
         return _send(start_response, '400 Bad Request', {'error': 'that isn\'t a report'})
     with job_lock(job_id):
         job = load_job(job_id) or job
-        job.update(state='done', report=report, finished=int(time.time()), started=job.get('started') or int(time.time()))
+        # a run the website had given up on still gets its report, if it comes after all
+        job.update(state='done', report=report, finished=int(time.time()), started=job.get('started') or int(time.time()), error=None, help=None)
         save_job(job)
     return _send(start_response, '200 OK', {'ok': True})
+
+
+# ── watching a run on GitHub ───────────────────────────────────────────────────────────────────────
+
+def _iso(t):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+
+
+def _epoch(text):
+    try:
+        return calendar.timegm(time.strptime(str(text), '%Y-%m-%dT%H:%M:%SZ'))
+    except (ValueError, TypeError):
+        return None
+
+
+def find_run(cfg, job):
+    """This job's run on GitHub: the Lab workflow puts the job id in the run's name. (A Lab workflow
+    from before that is called "Hyperion Lab run": then it's the one that started just after the job.)"""
+    repo, wf = cfg.get('repo', REPO), cfg.get('workflow', 'lab.yml')
+    got = _call(cfg, 'GET', '/repos/%s/actions/workflows/%s/runs?event=workflow_dispatch&per_page=40&created=%%3E%%3D%s' % (
+        repo, wf, _iso(job['made'] - 120)))
+    runs = [r for r in (got.get('workflow_runs') or []) if isinstance(r, dict)]
+    for r in runs:
+        if job['id'] in str(r.get('display_title') or ''):
+            return r
+    near = [r for r in runs if str(r.get('display_title') or '').strip() == 'Hyperion Lab run' and _epoch(r.get('created_at')) is not None
+            and -15 <= _epoch(r['created_at']) - job['made'] <= 120]
+    near.sort(key=lambda r: abs(_epoch(r['created_at']) - job['made']))
+    return near[0] if near else None
+
+
+def look_at_github(cfg, job):
+    """What GitHub says about this job's run: the run, its jobs and their steps."""
+    repo = cfg.get('repo', REPO)
+    gh = dict(job.get('github') or {})
+    run = _call(cfg, 'GET', '/repos/%s/actions/runs/%d' % (repo, gh['run_id'])) if gh.get('run_id') else find_run(cfg, job)
+    if not run:
+        return gh
+    gh.update(run_id=int(run['id']), url=str(run.get('html_url') or ''), status=str(run.get('status') or ''),
+              conclusion=run.get('conclusion'), updated=_epoch(run.get('updated_at')))
+    jobs = (_call(cfg, 'GET', '/repos/%s/actions/runs/%d/jobs?per_page=20' % (repo, gh['run_id'])).get('jobs') or [])[:8]
+    gh['jobs'] = [{'name': str(j.get('name') or '')[:80], 'status': j.get('status'), 'conclusion': j.get('conclusion'),
+                   'url': str(j.get('html_url') or ''), 'started': _epoch(j.get('started_at')), 'finished': _epoch(j.get('completed_at')),
+                   'steps': [[str(st.get('name') or '')[:80], st.get('status'), st.get('conclusion')] for st in (j.get('steps') or [])][:30]}
+                  for j in jobs if isinstance(j, dict)]
+    return gh
+
+
+def verdict(job, gh, now):
+    """A run that's over on GitHub but never sent a report: (why, help), or None while there's still hope."""
+    if not gh.get('run_id'):
+        if now - job.get('made', now) > NO_RUN:
+            return ('GitHub never started the Lab run (5 minutes and nothing). GitHub may be busy: look at the Actions tab of '
+                    'dpatel7-dev/hyperion, and run it again.', 'github')
+        return None
+    if gh.get('status') != 'completed' or now - (gh.get('updated') or now) < GRACE:
+        return None
+    if job.get('bad_reports'):
+        return secret_trouble(job), 'secret'
+    if gh.get('conclusion') == 'cancelled':
+        return 'It was stopped on GitHub before it finished.', 'stopped'
+    send = [j for j in gh.get('jobs') or [] if j.get('name') == 'send']
+    if send and send[0].get('conclusion') == 'failure':
+        tests = [j for j in gh.get('jobs') or [] if j.get('name') == 'run']
+        ran = ' The tests themselves ran (GitHub says: %s).' % tests[0].get('conclusion') if tests and tests[0].get('conclusion') else ''
+        return ('GitHub couldn\'t send the report back.%s That\'s nearly always the Lab secret: HYPERION_LAB_SECRET on GitHub '
+                'isn\'t the same as this website\'s (or it\'s missing). %s' % (ran, SECRET_FIX), 'secret')
+    return ('GitHub finished the run (%s), but no report came back. Open the GitHub run to see what happened.' % (gh.get('conclusion') or '?'), 'github')
+
+
+def track(job, now=None):
+    """Look at a run on GitHub (at most every TRACK_EVERY seconds), and close it if it's over with no report."""
+    now = now or time.time()
+    if not TRACKING or job.get('state') not in ('waiting', 'running'):
+        return job
+    cfg = config()
+    if not ready(cfg):
+        return job
+    with job_lock(job['id']):
+        job = load_job(job['id']) or job
+        if job.get('state') not in ('waiting', 'running') or now - float(job.get('gh_looked') or 0) < TRACK_EVERY:
+            return job
+        job['gh_looked'] = now
+        save_job(job)
+    try:
+        gh = look_at_github(cfg, job)
+        gh.pop('trouble', None)
+    except (urllib.error.URLError, OSError, KeyError, ValueError, TypeError) as e:
+        gh = dict(job.get('github') or {}, trouble=explain(e, cfg) if isinstance(e, (urllib.error.URLError, OSError)) else 'GitHub gave an odd answer')
+    gh['looked'] = int(now)
+    with job_lock(job['id']):
+        job = load_job(job['id']) or job
+        if job.get('state') not in ('waiting', 'running'):
+            return job
+        job['github'] = gh
+        why = verdict(job, gh, now)
+        if why:
+            job.update(state='failed', error=why[0], help=why[1], finished=int(now))
+        save_job(job)
+    return job
+
+
+def stop_run(environ, start_response, job_id):
+    """Stop a run: here, and on GitHub (if it has started there)."""
+    cfg = config()
+    ask, answer = _ask(environ, start_response, cfg)
+    if answer:
+        return answer
+    job = load_job(job_id)
+    if not job:
+        return _send(start_response, '404 Not Found', {'error': 'no such run'})
+    if job.get('state') not in ('waiting', 'running'):
+        return _send(start_response, '409 Conflict', {'error': 'This run is already over.'})
+    note = ''
+    try:
+        gh = job.get('github') or {}
+        run_id = gh.get('run_id') or (find_run(cfg, job) or {}).get('id')
+        if run_id:
+            with _github(cfg, 'POST', '/repos/%s/actions/runs/%d/cancel' % (cfg.get('repo', REPO), int(run_id))):
+                pass
+        else:
+            note = ' (GitHub hadn\'t started it yet: if it starts now, it will find the run stopped and send nothing back)'
+    except urllib.error.HTTPError as e:
+        if e.code != 409:   # 409: GitHub had already finished it
+            note = ' (GitHub didn\'t stop it: %s)' % explain(e, cfg)
+    except (urllib.error.URLError, OSError) as e:
+        note = ' (couldn\'t reach GitHub: %s)' % explain(e, cfg)
+    with job_lock(job_id):
+        job = load_job(job_id) or job
+        if job.get('state') in ('waiting', 'running'):
+            job.update(state='failed', error='You stopped it.' + note, help='stopped', finished=int(time.time()))
+            save_job(job)
+    return _send(start_response, '200 OK', public(job))
+
+
+# ── every file in a repo, for the Lab's file list ──────────────────────────────────────────────────
+
+def repo_tree(which):
+    """Every file in the chip's repo or the board's, at the newest commit on main (kept for TREE_KEEP s).
+    With the token, GitHub allows 5,000 of these an hour; a browser on its own gets 60."""
+    cfg = config()
+    repo = cfg.get('hardware_repo', HW_REPO) if which == 'hardware' else cfg.get('repo', REPO)
+    path = os.path.join(_jobs(), 'tree-%s.json' % which)
+    now = time.time()
+    try:
+        with open(path, encoding='utf-8') as f:
+            kept = json.load(f)
+        if now - kept.get('at', 0) < TREE_KEEP and kept.get('repo') == repo:
+            return kept
+    except (OSError, ValueError):
+        kept = None
+    if not ready(cfg):
+        raise OSError('not set up')
+    head = _call(cfg, 'GET', '/repos/%s/commits/main' % repo)
+    sha = head['sha']
+    tree = _call(cfg, 'GET', '/repos/%s/git/trees/%s?recursive=1' % (repo, sha))
+    files = [{'path': t['path'], 'size': int(t.get('size') or 0)} for t in tree.get('tree') or [] if t.get('type') == 'blob'][:3000]
+    message = str(((head.get('commit') or {}).get('message') or '')).split('\n')[0][:200]
+    out = {'repo': repo, 'which': which, 'sha': sha, 'message': message, 'files': files, 'paths': [f['path'] for f in files], 'at': int(now)}
+    _write(path, out)
+    return out
 
 
 def take_log(environ, start_response, job_id):
@@ -544,17 +836,31 @@ def route(environ, start_response, path, method, site=''):
     rest = path[len('/hyperion/lab/api/'):].strip('/').split('/')
     if rest == ['status'] and method == 'GET':
         cfg = config()
-        return _send(start_response, '200 OK', {'ready': ready(cfg), 'repo': cfg.get('repo', REPO)})
+        return _send(start_response, '200 OK', {'ready': ready(cfg), 'repo': cfg.get('repo', REPO), 'hardware_repo': cfg.get('hardware_repo', HW_REPO),
+                                                'secret_id': secret_id(secret_of(cfg)) if ready(cfg) else ''})
     if rest == ['run']:
         if method != 'POST':
             return _send(start_response, '405 Method Not Allowed', {'error': 'POST only'})
         return start_run(environ, start_response, site)
+    if rest == ['ping']:
+        if method != 'POST':
+            return _send(start_response, '405 Method Not Allowed', {'error': 'POST only'})
+        return start_ping(environ, start_response, site)
+    if rest == ['tree'] and method == 'GET':
+        which = re.fullmatch(r'repo=(chip|hardware)', environ.get('QUERY_STRING', '') or 'repo=chip')
+        if not which:
+            return _send(start_response, '400 Bad Request', {'error': 'repo=chip or repo=hardware'})
+        try:
+            return _send(start_response, '200 OK', repo_tree(which.group(1)))
+        except (urllib.error.URLError, OSError, KeyError, ValueError, TypeError):
+            return _send(start_response, '503 Service Unavailable', {'error': 'The website couldn\'t ask GitHub for the file list.'})
     if len(rest) >= 2 and rest[0] == 'job':
         job_id = rest[1]
         if len(rest) == 2 and method == 'GET':
             job = load_job(job_id)
             if not job:
                 return _send(start_response, '404 Not Found', {'error': 'no such run'})
+            job = track(job)
             out = public(job)
             since = re.fullmatch(r'since=(\d{1,6})', environ.get('QUERY_STRING', ''))
             if since:
@@ -566,7 +872,7 @@ def route(environ, start_response, path, method, site=''):
                 job = load_job(job_id)
                 if not job:
                     return _send(start_response, '404 Not Found', {'error': 'no such run'})
-                out = {k: job.get(k) for k in ('id', 'which', 'synth', 'waves', 'board', 'tests', 'note', 'files')}
+                out = {k: job.get(k) for k in ('id', 'which', 'synth', 'waves', 'board', 'tests', 'note', 'files', 'ping')}
                 given = job.setdefault('log_given', {})
                 changed = False
                 if part and not given.get(part.group(1)) and (job.get('log_keys') or {}).get(part.group(1)):
@@ -585,6 +891,8 @@ def route(environ, start_response, path, method, site=''):
             return take_report(environ, start_response, job_id)
         if rest[2:] == ['save'] and method == 'POST':
             return save_run(environ, start_response, job_id)
+        if rest[2:] == ['stop'] and method == 'POST':
+            return stop_run(environ, start_response, job_id)
     return _send(start_response, '404 Not Found', {'error': 'not a Lab address'})
 
 
@@ -607,9 +915,9 @@ def setup(ask=input, hidden=getpass.getpass, out=print):
     out('Hyperion Lab setup. (Settings go in %s, outside the website\'s folder.)\n' % config_path())
     out('1. A GitHub token, so this website can start the Lab workflow.')
     out('   github.com > Settings > Developer settings > Fine-grained tokens > Generate new token')
-    out('   Repository access: Only select repositories > %s' % cfg.get('repo', REPO))
+    out('   Repository access: Only select repositories > %s and %s' % (cfg.get('repo', REPO), cfg.get('hardware_repo', HW_REPO)))
     out('   Permissions > Repository: Actions, Contents and Pull requests: Read and write')
-    out('   (Actions starts the tests; Contents and Pull requests let the Lab save a change that passed)')
+    out('   (Actions starts the tests; Contents and Pull requests let the Lab save a change that passed, to either repo)')
     token = hidden('   Paste it here (it won\'t show as you paste): ').strip()
     if not token and cfg.get('token'):
         token = cfg['token']
@@ -619,7 +927,7 @@ def setup(ask=input, hidden=getpass.getpass, out=print):
         return 1
     out('\n2. The Lab secret, shared with GitHub so the reports can be checked.')
     if cfg.get('secret'):
-        secret = ask('   Press Enter to keep this website\'s Lab secret (GitHub already has it), or paste a different one: ').strip() or cfg['secret']
+        secret = ask('   Press Enter to keep this website\'s Lab secret (GitHub already has it), or paste a different one: ').strip() or secret_of(cfg)
     else:
         secret = ask('   Set up the Lab on your other website already? Paste its Lab secret. Otherwise press Enter: ').strip() or secrets.token_hex(32)
     key = cfg.get('key') or new_key()
@@ -629,13 +937,15 @@ def setup(ask=input, hidden=getpass.getpass, out=print):
             out('That key is too short. Nothing was changed.')
             return 1
         key = mine
-    cfg.update(token=token, secret=secret, key=key, repo=cfg.get('repo', REPO), ref=cfg.get('ref', 'main'), workflow=cfg.get('workflow', 'lab.yml'))
+    cfg.update(token=token, secret=secret.strip(), key=key, repo=cfg.get('repo', REPO), ref=cfg.get('ref', 'main'), workflow=cfg.get('workflow', 'lab.yml'),
+               hardware_repo=cfg.get('hardware_repo', HW_REPO))
     os.makedirs(_data(), exist_ok=True)
     _write(config_path(), cfg, private=True)
     out('\nSaved. Two things left:\n')
     out('  a) On GitHub: %s > Settings > Secrets and variables > Actions > New repository secret' % cfg['repo'])
     out('     Name:   HYPERION_LAB_SECRET')
-    out('     Secret: %s' % secret)
+    out('     Secret: %s' % secret.strip())
+    out('     (only the hyperion repo needs it: the board check is part of its Lab run)')
     out('\n  b) Your Lab key, for the Lab page:  %s' % key)
     out('\nThen check it:  python3 site_hyperion.py check')
     return 0
@@ -650,8 +960,11 @@ def check(out=print):
         with _github(cfg, 'GET', '/repos/%s/actions/workflows/%s' % (cfg['repo'], cfg.get('workflow', 'lab.yml'))) as r:
             info = json.loads(r.read().decode('utf-8'))
         out('✓ This website can reach GitHub, the token works, and %s has the Lab workflow (%s).' % (cfg['repo'], info.get('state', '?')))
-        out('  Open /hyperion/lab, type your Lab key and press Run.')
-        out('  To save passing changes from the Lab, the token also needs Contents and Pull requests: Read and write.')
+        out('  This website\'s Lab secret id: %s (GitHub\'s send step prints its own: they should match)' % secret_id(secret_of(cfg)))
+        out('  Last check: open /hyperion/lab, sign in with your Lab key and type  ping  in the terminal. In about a minute it')
+        out('  says whether GitHub has the same Lab secret as this website.')
+        out('  To save passing changes from the Lab, the token also needs Contents and Pull requests: Read and write,')
+        out('  on both %s and %s.' % (cfg['repo'], cfg.get('hardware_repo', HW_REPO)))
         return 0
     except (urllib.error.URLError, OSError) as e:
         out('✗ ' + explain(e, cfg))
@@ -669,7 +982,8 @@ def main(argv):
         if not ready(cfg):
             print('Not set up yet: run  python3 site_hyperion.py setup')
             return 1
-        print('Lab key:     %s\nLab secret:  %s   (GitHub: HYPERION_LAB_SECRET)\nRepository:  %s' % (cfg['key'], cfg['secret'], cfg['repo']))
+        print('Lab key:     %s\nLab secret:  %s   (GitHub: HYPERION_LAB_SECRET in %s)\nSecret id:   %s   (GitHub\'s send step prints its own)\nRepository:  %s' % (
+            cfg['key'], secret_of(cfg), cfg['repo'], secret_id(secret_of(cfg)), cfg['repo']))
         return 0
     print(__doc__.split('The settings live', 1)[1].strip())
     return 0

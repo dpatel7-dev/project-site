@@ -6,7 +6,7 @@ The website for every project, in one place: **https://djp7.pythonanywhere.com**
 | --- | --- |
 | `/` | the front page: everything in three kinds, **AI** (Hyperion), **OS** (DiceOS) and **CLI apps** (the Terminal apps). "Made by Dhruv" goes to `/me` |
 | `/hyperion` | [Hyperion](https://github.com/dpatel7-dev/hyperion), the AI chip: a die you can explore, how it learns, what's different, and what's next. `/ai` goes here too |
-| `/hyperion/lab` | the Hyperion Lab, a little computer for the chip on DiceOS's paper: every file (from GitHub), an editor, and a terminal (`help`, `test attention`, `board`, `diff`, `save`...) that shows GitHub's tests live as they run. Tests, Report (copy it for Claude), Board check and Waves panels. A change that passes can be saved to GitHub as a pull request. Running needs a one-time setup (below) |
+| `/hyperion/lab` | the Hyperion Lab, a terminal app for the chip on DiceOS's paper: every file of the chip and its board (hyperion and hyperion-hardware, from GitHub), an editor, and a terminal (`help`, `test tpu`, `board`, `ping`, `grep`, `diff`, `compare`, `save`...) that shows GitHub's tests live as they run, and which step GitHub is on. GitHub, Tests, Report (copy it for Claude), Board (the real build and the virtual board) and Waves panels. A run whose report never arrives is closed with the reason. A change that passes can be saved to GitHub as a pull request. Running needs a one-time setup (below) |
 | `/hyperion/lab/api/...` | what the Lab page and GitHub talk to: `status`, `run` (POST, needs the Lab key), `job/ID`, `job/ID?since=N` (the run's terminal lines), `job/ID/input`, `job/ID/log` (POST, the runner's lines, with that run's log key), `job/ID/report` (POST, signed by GitHub) and `job/ID/save` (POST, needs the Lab key: a passing change becomes a pull request) |
 | `/dice/try` | the Dice Emulator: DiceOS with your settings on a pretend Pi or PC, in the browser |
 | `/me` | Dhruv's own page: what he's made, the animals, and his GitHub |
@@ -121,9 +121,9 @@ Lab page, so strangers can't use up your GitHub minutes).
 1. **Make the token.** On GitHub: your picture (top right) > **Settings** >
    **Developer settings** > **Personal access tokens** > **Fine-grained tokens**
    > **Generate new token**. Name it `hyperion-lab`, pick **Only select
-   repositories** > `dpatel7-dev/hyperion`, then under **Repository
-   permissions** set **Actions**, **Contents** and **Pull requests** to
-   **Read and write**. Nothing else. (Actions starts the tests; Contents and
+   repositories** > `dpatel7-dev/hyperion` and `dpatel7-dev/hyperion-hardware`,
+   then under **Repository permissions** set **Actions**, **Contents** and
+   **Pull requests** to **Read and write**. Nothing else. (Actions starts the tests; Contents and
    Pull requests let **Save to GitHub** turn a passing change into a pull
    request.) Press **Generate token** and copy it (it starts with
    `github_pat_`).
@@ -142,12 +142,22 @@ Lab page, so strangers can't use up your GitHub minutes).
    `HYPERION_LAB_SECRET`. Secret: the Lab secret from step 2. **Add secret**.
 4. **Check it.** `python3 site_hyperion.py check` says whether this site can
    reach GitHub and start the workflow. Then reload the site (the `touch` line
-   below), open `/hyperion/lab`, type the Lab key and press **Test it on
-   GitHub**. The first report takes about 3 to 6 minutes.
+   below), open `/hyperion/lab`, sign in with the Lab key and type `ping` in
+   its terminal. In about a minute it says whether GitHub has the same Lab
+   secret as this site. Then `test` runs the tests (3 to 6 minutes).
 
-Made the token before Save to GitHub existed? Edit it on GitHub (Fine-grained
-tokens > hyperion-lab > **Edit**), set Contents and Pull requests to Read and
-write, and press **Update**. Nothing changes here.
+**A run that never comes back** (it says "running" and nothing happens, or "The
+report never arrived"): `HYPERION_LAB_SECRET` on GitHub isn't this site's Lab
+secret. `python3 site_hyperion.py show` prints it (and its id, which the Lab and
+GitHub's run show too). Paste it into the secret on GitHub (hyperion > Settings >
+Secrets and variables > Actions > `HYPERION_LAB_SECRET` > the pencil > Update
+secret), then type `ping` in the Lab.
+
+Made the token before Save to GitHub existed, or before hyperion-hardware? Edit
+it on GitHub (Fine-grained tokens > hyperion-lab > **Edit**): add
+`dpatel7-dev/hyperion-hardware` to its repositories, set Contents and Pull
+requests to Read and write, and press **Update**. Nothing changes here. (Only
+the hyperion repo needs the secret: the board check is part of its Lab run.)
 
 All of it is kept in `~/site-data/hyperion-lab.json` (only you can read it),
 never in this folder or on GitHub. `python3 site_hyperion.py show` prints the

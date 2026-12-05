@@ -1,13 +1,17 @@
-/* The Hyperion Lab: every file of Hyperion, an editor, a terminal, and the tests on GitHub.
+/* The Hyperion Lab: every file of Hyperion and of the board it runs on, an editor, a terminal, and the
+   tests on GitHub.
 
-   Hyperion's files come straight from GitHub (the file list from GitHub's API, the files themselves from
-   raw.githubusercontent.com, both at the newest commit on main). What you change stays in this browser
-   (localStorage) until a run sends it to GitHub, or Save to GitHub makes it a pull request.
+   Two repos: the chip (dpatel7-dev/hyperion) and the board (dpatel7-dev/hyperion-hardware). The board's
+   files live under "hardware/" here. The file lists come from the website (it asks GitHub, with its
+   token, and keeps them a couple of minutes), or straight from GitHub's API if the website can't; the
+   files themselves from raw.githubusercontent.com, at the newest commit on main. What you change stays
+   in this browser (localStorage) until a run sends it to GitHub, or Save to GitHub makes it a pull request.
 
    Runs go through the website (/hyperion/lab/api/, site_hyperion.py): it checks the Lab key, asks GitHub
    to start the Lab workflow, and keeps the run. While GitHub works, its computers send lines for the
-   terminal (?since=N gets the new ones); at the end the signed report comes back, and the Tests,
-   Report, Board and Waves panels fill in. */
+   terminal (?since=N gets the new ones), and the website looks at the run on GitHub too (which step
+   it's on: the GitHub panel). At the end the signed report comes back, and the Tests, Report, Board and
+   Waves panels fill in. If no report comes, the website says why (nearly always: the Lab secret). */
 (function () {
   'use strict';
   const $ = (s, root) => (root || document).querySelector(s);
@@ -15,6 +19,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const API = '/hyperion/lab/api/';
   const PATH_OK = /^(verilog|simulation)\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.v$/;
+  const HW_OK = /^hardware\/(rtl|sim|boards\/[a-z0-9_]{1,40})\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}\.(v|cst)$/;   // the board's files, under hardware/
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode, or full */ } },
@@ -25,18 +30,23 @@
     set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* full */ } },
   };
   const S = {
-    repo: 'dpatel7-dev/hyperion', ready: null, sha: '', message: '', files: [], tests: [], text: {},
+    repo: 'dpatel7-dev/hyperion', hwRepo: 'dpatel7-dev/hyperion-hardware', ready: null, sha: '', message: '', hwSha: '', hwMessage: '', files: [], tests: [], text: {},
     changes: store.get('hyperion-lab-changes', {}), open: store.get('hyperion-lab-open', []), active: 'welcome',
     settings: Object.assign({ synth: true, board: true, waves: 'failed' }, store.get('hyperion-lab-settings', {})),
     key: store.get('hyperion-lab-key', '') || '', remember: store.get('hyperion-lab-remember', true),
-    folders: store.get('hyperion-lab-folders', { verilog: true }), job: null, watching: null, logN: 0, seen: null,
-    hinted: false, fresh: false, timer: null,
+    folders: store.get('hyperion-lab-folders', { verilog: true, hardware: true, 'hardware/rtl': true }), job: null, watching: null, logN: 0, seen: null,
+    hinted: false, fresh: false, timer: null, ghSteps: '', bell: store.get('hyperion-lab-bell', false), secretId: '', lastPing: store.get('hyperion-lab-ping', null),
   };
   const FCOL = { v: 'var(--indigo)', tb: 'var(--mint)', py: 'var(--amber)', sh: 'var(--leaf, #8fd16a)', md: 'var(--faint)', yml: 'var(--rose)', cst: 'var(--copper)', ipynb: 'var(--violet)', other: 'var(--faint)' };
 
   // ── little helpers ─────────────────────────────────────────────────────────────────────────────
-  const editable = (p) => PATH_OK.test(p);
-  const ext = (p) => { if (/^simulation\/.*\.v$/.test(p)) return 'tb'; const m = /\.([a-z]+)$/.exec(p); return m ? (FCOL[m[1]] ? m[1] : m[1] === 'yaml' ? 'yml' : 'other') : 'other'; };
+  const editable = (p) => PATH_OK.test(p) || HW_OK.test(p);
+  const isHw = (p) => p.startsWith('hardware/');
+  const inRepo = (p) => (isHw(p) ? p.slice(9) : p);                 // the path inside its own repo
+  const repoOf = (p) => (isHw(p) ? S.hwRepo : S.repo);
+  const shaOf = (p) => (isHw(p) ? S.hwSha : S.sha);
+  const ghFile = (p) => 'https://github.com/' + repoOf(p) + '/blob/' + (shaOf(p) || 'main') + '/' + inRepo(p);
+  const ext = (p) => { if (/^(simulation|hardware\/sim)\/.*\.v$/.test(p)) return 'tb'; const m = /\.([a-z]+)$/.exec(p); return m ? (FCOL[m[1]] ? m[1] : m[1] === 'yaml' ? 'yml' : 'other') : 'other'; };
   const colorOf = (p) => FCOL[ext(p)] || FCOL.other;
   const base = (p) => p.split('/').pop();
   const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.max(0, Math.floor(s)) % 60).padStart(2, '0');
@@ -92,7 +102,7 @@
   function liveClass(line) {
     const b = line.startsWith('[board]');
     const body = b ? line.slice(8) : line;
-    let c = /^✓/.test(body) ? 'ok' : /^(✗|ERROR)/.test(body) ? 'bad' : /^~/.test(body) ? 'warn' : /^RESULT/.test(body) ? 'big' : /^ {4}>/.test(body) ? 'dim' : '';
+    let c = /^✓/.test(body) ? 'ok' : /^(✗|ERROR)/.test(body) ? 'bad' : /^~/.test(body) ? 'warn' : /^RESULT/.test(body) ? 'big' : /^ {4}(>|✗)/.test(body) ? 'dim' : '';
     if (b) c = 'board' + (c ? ' ' + c : '');
     return c;
   }
@@ -105,24 +115,39 @@
     if (!r.ok) throw new Error('GitHub said ' + r.status);
     return r.json();
   }
-  async function loadRepo(force) {
-    const cached = session.get('hyperion-lab-repo');
-    let data = cached && cached.repo === S.repo && Date.now() - cached.at < 5 * 60e3 && !force ? cached : null;
+  // one repo's files: from the website (which asks GitHub with its token, so no hourly limit for you),
+  // or straight from GitHub's API when the website can't
+  async function repoFiles(which, repo, force) {
+    const key = 'hyperion-lab-repo-' + which;
+    const cached = session.get(key);
+    if (cached && cached.repo === repo && Date.now() - cached.at < 3 * 60e3 && !force) return cached;
+    let data = null;
+    try {
+      const r = await fetch(API + 'tree?repo=' + which);
+      if (r.ok) { const t = await r.json(); if (t.sha && t.files) data = { repo: t.repo || repo, sha: t.sha, message: t.message || '', files: t.files }; }
+    } catch (e) { /* the website is busy: GitHub itself, below */ }
     if (!data) {
-      const c = await gh('/repos/' + S.repo + '/commits/main');
-      const t = await gh('/repos/' + S.repo + '/git/trees/' + c.commit.tree.sha + '?recursive=1');
-      data = { repo: S.repo, at: Date.now(), sha: c.sha, message: (c.commit.message || '').split('\n')[0], date: c.commit.committer && c.commit.committer.date,
-        files: t.tree.filter((x) => x.type === 'blob').map((x) => ({ path: x.path, size: x.size })) };
-      session.set('hyperion-lab-repo', data);
+      const c = await gh('/repos/' + repo + '/commits/main');
+      const t = await gh('/repos/' + repo + '/git/trees/' + c.commit.tree.sha + '?recursive=1');
+      data = { repo, sha: c.sha, message: (c.commit.message || '').split('\n')[0], files: t.tree.filter((x) => x.type === 'blob').map((x) => ({ path: x.path, size: x.size })) };
     }
-    S.sha = data.sha; S.message = data.message; S.files = data.files;
+    data.at = Date.now();
+    session.set(key, data);
+    return data;
+  }
+  async function loadRepo(force) {
+    const [chip, hw] = await Promise.all([repoFiles('chip', S.repo, force), repoFiles('hardware', S.hwRepo, force).catch(() => null)]);
+    S.sha = chip.sha; S.message = chip.message;
+    S.files = chip.files.slice();
+    if (hw) { S.hwSha = hw.sha; S.hwMessage = hw.message; S.files = S.files.concat(hw.files.map((f) => ({ path: 'hardware/' + f.path, size: f.size }))); }
+    else S.hwError = 'Couldn\'t get the board\'s files (hyperion-hardware) from GitHub.';
   }
   async function getText(path) {
     if (S.text[path] != null) return S.text[path];
     if (S.changes[path] && S.changes[path].new) return '';
     const f = S.files.find((x) => x.path === path);
     if (f && f.size > 600000) return (S.text[path] = '(This file is ' + Math.round(f.size / 1024) + ' KB: too big to show here. Open it on GitHub.)');
-    const r = await fetch('https://raw.githubusercontent.com/' + S.repo + '/' + (S.sha || 'main') + '/' + path.split('/').map(encodeURIComponent).join('/'));
+    const r = await fetch('https://raw.githubusercontent.com/' + repoOf(path) + '/' + (shaOf(path) || 'main') + '/' + inRepo(path).split('/').map(encodeURIComponent).join('/'));
     if (!r.ok) throw new Error(r.status === 404 ? 'GitHub doesn\'t have ' + path : 'GitHub said ' + r.status);
     return (S.text[path] = await r.text());
   }
@@ -147,7 +172,7 @@
   }
 
   // ── the files on the left ──────────────────────────────────────────────────────────────────────
-  const ORDER = ['verilog', 'simulation', 'fpga', 'tools', 'docs', 'python', '.github'];
+  const ORDER = ['verilog', 'simulation', 'rtl', 'boards', 'sim', 'host', 'tools', 'docs', 'python', 'v1', '.github'];
   function allPaths() {
     const paths = S.files.map((f) => f.path);
     Object.keys(S.changes).forEach((p) => { if (!paths.includes(p)) paths.push(p); });
@@ -177,7 +202,7 @@
   function renderTree() {
     const box = $('#tree'), q = $('#find').value.trim().toLowerCase();
     box.innerHTML = '';
-    if (!S.files.length) { box.appendChild(el('div', 'loading', S.repoError || 'Getting Hyperion\'s files from GitHub…')); return; }
+    if (!S.files.length) { box.appendChild(el('div', 'loading', S.repoError || 'Getting the files from GitHub…')); return; }
     if (q) {
       const hits = allPaths().filter((p) => p.toLowerCase().includes(q)).sort();
       hits.slice(0, 200).forEach((p) => box.appendChild(fileButton(p, 0, p)));
@@ -185,7 +210,7 @@
       return;
     }
     const walk = (node, depth, prefix) => {
-      const dirs = Object.keys(node.dirs).sort((a, b) => {
+      const dirs = Object.keys(node.dirs).filter((d) => !(prefix === '' && d === 'hardware')).sort((a, b) => {
         const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
         return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
       });
@@ -199,7 +224,19 @@
       });
       node.files.sort().forEach((p) => box.appendChild(fileButton(p, depth)));
     };
-    walk(buildTree(), 0, '');
+    // two roots: the chip, and the board (the hyperion-hardware repo, under hardware/)
+    const tree = buildTree();
+    const root = (name, sub, color, sha) => {
+      const h = el('div', 'root', name); h.style.setProperty('--rc', color);
+      h.appendChild(el('small', '', sub));
+      h.title = name + ' @ ' + (sha || 'main');
+      box.appendChild(h);
+    };
+    root('hyperion', 'the chip', 'var(--sky)', S.sha);
+    walk(tree, 0, '');
+    root('hyperion-hardware', 'the board', 'var(--copper)', S.hwSha);
+    if (tree.dirs.hardware) walk(tree.dirs.hardware, 0, 'hardware/');
+    else box.appendChild(el('div', 'loading', S.hwError || 'Getting the board\'s files…'));
   }
   $('#find').addEventListener('input', renderTree);
   $('#phone-files').addEventListener('click', () => { const s = $('#side'); s.classList.toggle('shut'); $('#phone-files').setAttribute('aria-expanded', !s.classList.contains('shut')); });
@@ -249,9 +286,10 @@
     });
     store.set('hyperion-lab-open', S.open);
   }
-  function openFile(p) {
+  function openFile(p, line) {
     if (!S.open.includes(p)) S.open.push(p);
     if (S.open.length > 12) S.open.splice(0, S.open.length - 12);
+    S.goLine = line || 0;
     show(p);
   }
   function closeTab(id) {
@@ -265,6 +303,7 @@
     renderTabs(); renderTree();
     $('#welcome').hidden = id !== 'welcome';
     $('#editor').hidden = id === 'welcome';
+    $('#work').dataset.note = id === 'welcome' ? 'welcome' : (isHw(id) ? 'hyperion-hardware/' + inRepo(id) : id);
     if (id === 'welcome') { $('#ed-loading').hidden = true; welcome(); status(); return; }
     showFile(id);
   }
@@ -279,20 +318,38 @@
     code.value = text; code.readOnly = !editable(p);
     code.scrollTop = 0; code.scrollLeft = 0;
     paint(); edbar(); status();
+    if (S.goLine) goToLine(S.goLine);
+    S.goLine = 0;
+  }
+  // put the cursor on a line, in the middle of the editor
+  function goToLine(n) {
+    const lines = code.value.split('\n');
+    n = Math.max(1, Math.min(lines.length, n));
+    let at = 0;
+    for (let i = 0; i < n - 1; i++) at += lines[i].length + 1;
+    code.focus({ preventScroll: true });
+    code.setSelectionRange(at, at + lines[n - 1].length);
+    const lh = parseFloat(getComputedStyle(code).lineHeight) || 20.8;
+    code.scrollTop = Math.max(0, (n - 1) * lh - code.clientHeight / 2);
+    sync();
+    requestAnimationFrame(() => { $$('.gutter div.at').forEach((d) => d.classList.remove('at')); const d = gutter.children[n - 1]; if (d) d.classList.add('at'); });
   }
   function edbar() {
     const p = S.active;
-    const parts = p.split('/'), cr = $('#crumbs');
+    const parts = inRepo(p).split('/'), cr = $('#crumbs');
     cr.innerHTML = '';
-    parts.forEach((x, i) => { if (i) cr.append(' / '); cr.append(i === parts.length - 1 ? el('b', '', x) : x); });
+    const rl = el('a', 'repo' + (isHw(p) ? ' hw' : ''), isHw(p) ? 'hyperion-hardware' : 'hyperion'); rl.href = ghFile(p); rl.target = '_blank'; rl.rel = 'noopener'; rl.title = 'Open it on GitHub';
+    cr.append(rl);
+    parts.forEach((x, i) => { cr.append(' / '); cr.append(i === parts.length - 1 ? el('b', '', x) : x); });
     const note = $('#ednote');
     note.className = 'ednote';
-    if (!editable(p)) { note.textContent = 'Read only'; note.title = 'The Lab can change .v files in verilog/ and simulation/'; note.classList.add('ro'); }
+    if (!editable(p)) { note.textContent = 'Read only'; note.title = 'The Lab can change .v files in verilog/ and simulation/, and the board\'s rtl/, sim/ and boards/'; note.classList.add('ro'); }
     else if (S.changes[p] && S.changes[p].new) { note.textContent = 'New file'; note.classList.add('new'); }
     else if (S.changes[p]) { note.textContent = 'Changed'; note.classList.add('mod'); }
     else { note.textContent = 'Same as GitHub'; }
     $('#ed-undo').hidden = !S.changes[p];
-    $('#ed-run').hidden = !testsUsing(p).length && !(editable(p) && S.changes[p]);
+    $('#ed-run').hidden = !isHw(p) && !testsUsing(p).length && !(editable(p) && S.changes[p]);
+    $('#ed-run').textContent = isHw(p) ? '▶ board check' : '▶ run its tests';
   }
   // colours for the code
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -352,7 +409,7 @@
     const original = S.text[p];
     const isNew = S.changes[p] && S.changes[p].new;
     if (!isNew && code.value === original) delete S.changes[p];
-    else S.changes[p] = { text: code.value, base: (S.changes[p] && S.changes[p].base) || S.sha, new: !!isNew };
+    else S.changes[p] = { text: code.value, base: (S.changes[p] && S.changes[p].base) || shaOf(p), new: !!isNew };
     clearTimeout(saving); saving = setTimeout(saveChanges, 300);
     paint(); edbar(); renderChanges(); renderTabs(); renderTree();
   });
@@ -382,9 +439,11 @@
   $('#ed-run').addEventListener('click', () => runFile(S.active));
 
   // ── the panel: which one is showing, and how big it is ─────────────────────────────────────────
+  const PANEL_NAMES = { term: 'terminal', gh: 'github', tests: 'tests', report: 'report', board: 'board', waves: 'waves' };
   function panel(name) {
     $$('.ptab').forEach((t) => { const on = t.dataset.p === name; t.setAttribute('aria-selected', on); if (on) t.classList.remove('fresh'); });
-    ['term', 'tests', 'report', 'board', 'waves'].forEach((n) => { $('#p-' + n).hidden = n !== name; });
+    Object.keys(PANEL_NAMES).forEach((n) => { $('#p-' + n).hidden = n !== name; });
+    $('#panel').dataset.title = PANEL_NAMES[name];
     if (name === 'term') tin.focus({ preventScroll: true });
     if (name === 'waves') redrawWaves();
   }
@@ -463,9 +522,44 @@
   $$('#run-pop [data-run]').forEach((b) => b.addEventListener('click', () => {
     togglePop(runPop, null, false);
     const w = b.dataset.run;
-    command(w === 'all' ? 'test all' : w === 'board' ? 'board' : w === 'file' ? 'test file' : 'test mine');
+    command(w === 'all' ? 'test all' : w === 'board' ? 'board' : w === 'file' ? 'test file' : w === 'ping' ? 'ping' : 'test mine');
   }));
   function changedFiles() { return Object.keys(S.changes).filter(editable); }
+  $('#stop').addEventListener('click', () => command('stop'));
+  $('#new-file').addEventListener('click', () => { panel('term'); tin.value = 'new verilog/'; tin.focus(); T.dim('Type the new file\'s name: verilog/NAME.v, simulation/NAME_test.v, or hardware/rtl/NAME.v for the board.'); });
+
+  // ── telling you when a run is done, even in another tab (or after a night's sleep) ──────────────
+  function bellLabel() { const b = $('#bell'); b.setAttribute('aria-pressed', S.bell); b.classList.toggle('on', S.bell); b.title = S.bell ? 'You\'ll be told when a run finishes (press to stop)' : 'Tell me when a run finishes'; }
+  async function setBell(on) {
+    if (on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) { /* old browsers */ } }
+    S.bell = on; store.set('hyperion-lab-bell', on); bellLabel();
+    if (on && 'Notification' in window && Notification.permission === 'denied') T.warn('The browser blocks notifications for this site, so the tab\'s title will say it instead.');
+  }
+  $('#bell').addEventListener('click', () => setBell(!S.bell).then(() => toast(S.bell ? 'You\'ll be told when a run finishes.' : 'No more notifications.')));
+  bellLabel();
+  let titleFlash = 0;
+  const baseTitle = document.title;
+  function tell(title, body, ok) {
+    if (!S.bell) return;
+    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+      try { const n = new Notification(title, { body, tag: 'hyperion-lab' }); n.onclick = () => { window.focus(); n.close(); }; } catch (e) { /* phones */ }
+    }
+    if (document.hidden) {
+      clearInterval(titleFlash);
+      let on = false;
+      titleFlash = setInterval(() => { on = !on; document.title = on ? (ok ? '✓ ' : '✗ ') + title : baseTitle; }, 1000);
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearInterval(titleFlash); document.title = baseTitle; } });
+
+  // ── keys ─────────────────────────────────────────────────────────────────────────────────────────
+  document.addEventListener('keydown', (e) => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#side').classList.remove('shut'); $('#find').focus(); $('#find').select(); return; }
+    if (e.ctrlKey && e.key === '`') { e.preventDefault(); panel('term'); return; }
+    if (e.altKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); panel(Object.keys(PANEL_NAMES)[+e.key - 1]); return; }
+    if (!typing && e.key === '?') { e.preventDefault(); command('help'); }
+  });
   function runLabel() { $('#run').textContent = changedFiles().length ? '▶ Run my changes' : '▶ Run every test'; }
   $('#run').addEventListener('click', () => command(changedFiles().length ? 'test mine' : 'test all'));
   showSettings();
@@ -487,6 +581,7 @@
     return S.tests.filter((t) => t.files.some((f) => ws.some((w) => f.toLowerCase().includes(w))));   // "test softmax_unit.v"
   }
   function runFile(p) {
+    if (isHw(p)) return startRun({ tests: [], board: true, waves: 'off' }, 'the board check, with your change to ' + base(p));
     const ts = testsUsing(p);
     if (ts.length) return startRun({ tests: ts.map((t) => t.name) }, 'the ' + ts.length + ' test' + (ts.length === 1 ? '' : 's') + ' that use ' + base(p));
     if (editable(p) && S.changes[p]) return startRun({ which: 'affected' }, 'your new file ' + base(p) + ' (compile and synthesis checks)');
@@ -500,11 +595,13 @@
     if (S.ready === false) { T.bad('The Lab isn\'t set up on this website yet. The Welcome tab says how.'); show('welcome'); return; }
     if (!S.key) { T.bad('Sign in first: type  key YOUR-LAB-KEY  (or press Sign in at the top).'); togglePop(keyPop, $('#key-btn'), true); $('#key').focus(); return; }
     if (running()) { T.warn('A run is still going. Wait for it to finish (type  watch  to see it).'); return; }
-    const files = changedFiles().map((p) => ({ path: p, content: S.changes[p].text }));
+    const files = changedFiles().map((p) => (isHw(p) ? { repo: 'hardware', path: inRepo(p), content: S.changes[p].text } : { path: p, content: S.changes[p].text }));
+    const hwFiles = files.filter((f) => f.repo === 'hardware');
     const body = { key: S.key, files, synth: opts.synth != null ? opts.synth : S.settings.synth, waves: opts.waves || S.settings.waves,
       board: opts.board != null ? opts.board : S.settings.board, which: opts.which || 'affected', note: opts.note || '' };
     if (opts.tests) body.tests = opts.tests;
     if (!opts.tests && !files.length) body.which = 'all';
+    if (hwFiles.length && !body.board) { body.board = true; T.dim('  (your change to the board needs the board check, so it\'s on)'); }
     T.acc('▸ Sending to GitHub: ' + label + (body.board ? ', with the board check' : '') + (files.length ? ' · your changes: ' + files.map((f) => base(f.path)).join(', ') : ''));
     $('#run').disabled = true; $('#tbusy').textContent = 'sending…';
     let r, j;
@@ -519,12 +616,41 @@
     }
     rememberRun(j, label);
     if (r.status !== 200) { T.bad(j.error || 'GitHub didn\'t start it.'); S.job = j; showReport(j); return; }
-    T.dim('  run ' + j.id.slice(0, 8) + ' · you can leave this page: the run keeps going, and comes back here.');
+    T.dim('  run ' + j.id.slice(0, 8) + ' · you can leave this page: the run keeps going, and comes back here.' + (S.bell ? '' : ' (🔔 at the top: be told when it\'s done)'));
     watch(j.id, true);
+  }
+  // check the connection: GitHub runs nothing and signs an answer. If the website takes it, the secret's right.
+  async function startPing() {
+    panel('term');
+    if (S.ready === false) { T.bad('The Lab isn\'t set up on this website yet.'); return; }
+    if (!S.key) { T.bad('Sign in first: type  key YOUR-LAB-KEY'); return; }
+    if (running()) { T.warn('A run is still going. Wait for it (or  stop  it) first.'); return; }
+    T.acc('▸ Checking the connection: asking GitHub to answer, with a signature made from its Lab secret…');
+    if (S.secretId) T.dim('  this website\'s secret id: ' + S.secretId + ' (GitHub\'s run prints its own, in the "send" step)');
+    let r, j;
+    try { r = await fetch(API + 'ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: S.key }) }); j = await r.json(); }
+    catch (e) { T.bad('Couldn\'t reach the website.'); return; }
+    if (!j || !j.id) { T.bad((j && j.error) || 'That didn\'t work.'); if (j && j.help === 'key') togglePop(keyPop, $('#key-btn'), true); return; }
+    rememberRun(j, 'connection check');
+    if (r.status !== 200) { T.bad(j.error || 'GitHub didn\'t start it.'); S.job = j; showReport(j); return; }
+    T.dim('  about a minute: GitHub has to start a computer first.');
+    watch(j.id, true);
+  }
+  async function stopRun() {
+    const j = S.job;
+    if (!running()) { T.dim('Nothing is running.'); return; }
+    if (!S.key) { T.bad('Sign in first: type  key YOUR-LAB-KEY'); return; }
+    T.warn('■ Stopping it (on GitHub too)…');
+    let x;
+    try { x = await (await fetch(API + 'job/' + encodeURIComponent(j.id) + '/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: S.key }) })).json(); }
+    catch (e) { T.bad('Couldn\'t reach the website.'); return; }
+    if (x && x.error) { T.bad(x.error); return; }
+    T.ok('Stopped.' + (x && x.error ? '' : ''));
+    clearTimeout(S.timer); tick();
   }
   function watch(id, fresh, quiet) {
     clearTimeout(S.timer);
-    S.watching = id; S.logN = 0; S.seen = null; S.hinted = false; S.fresh = fresh;
+    S.watching = id; S.logN = 0; S.seen = null; S.hinted = false; S.fresh = fresh; S.ghSteps = ''; S.ghSeen = false;
     if (!quiet) history.replaceState(null, '', '?run=' + encodeURIComponent(id));
     tick();
   }
@@ -543,14 +669,15 @@
     if (j.state !== was) {   // what changed, before the lines it brought
       if (j.state === 'waiting' && S.fresh) T.dim('⧗ Waiting for a GitHub computer to pick it up…');
       if (j.state === 'running' && was === 'waiting') T.dim('▸ GitHub has it.');
-      if (j.state === 'failed') T.bad('✗ It didn\'t start: ' + (j.error || 'something went wrong.'));
       S.seen = j.state;
     }
     if (j.log && j.log.length) {
-      if (live || S.fresh || (j.state === 'done' && was != null)) j.log.forEach((line) => T.line(line, liveClass(line)));
+      if (live || S.fresh || (j.state !== 'waiting' && j.state !== 'running' && was != null)) j.log.forEach((line) => T.line(line, liveClass(line)));
       S.logN += j.log.length;
     }
+    ghProgress(j, live || S.fresh);
     if (j.state === 'done' && was !== 'done') finished(j, was != null || S.fresh);
+    if (j.state === 'failed' && was !== 'failed') failed(j, was != null || S.fresh);
     if (j.state === 'waiting' && !S.hinted && j.now - j.made > 360) {
       S.hinted = true;
       T.warn('GitHub hasn\'t picked it up yet (that happens when GitHub is busy). See the Lab runs on GitHub: https://github.com/' + S.repo + '/actions/workflows/lab.yml');
@@ -558,9 +685,61 @@
     S.job = j; status();
     if (live) S.timer = setTimeout(tick, document.hidden ? 6000 : 2200);
   }
+  // what GitHub says about the run: a line in the terminal when the step changes, and the GitHub panel
+  function ghProgress(j, loud) {
+    const g = j.github;
+    drawGitHub(j);
+    if (!g || !g.jobs) return;
+    const now = g.jobs.map((x) => {
+      const step = (x.steps || []).find((st) => st[1] === 'in_progress');
+      return x.name + ':' + (x.status === 'completed' ? (x.conclusion || 'done') : step ? step[0] : x.status);
+    }).join(' | ');
+    if (now === S.ghSteps) return;
+    const first = !S.ghSteps;
+    S.ghSteps = now;
+    if (!loud) return;
+    if (first && g.url && !S.ghSeen) { S.ghSeen = true; T.line('github: found the run → ' + g.url, 'gh'); }
+    g.jobs.forEach((x) => {
+      const step = (x.steps || []).find((st) => st[1] === 'in_progress');
+      const what = x.status === 'completed' ? (x.conclusion === 'success' ? '✓ done' : x.conclusion === 'skipped' ? '· skipped' : '✗ ' + (x.conclusion || 'over')) : step ? '▸ ' + step[0] : '⧗ ' + (x.status || 'waiting');
+      T.line('github: ' + x.name.split(' / ')[0].padEnd(7) + what, x.status === 'completed' && x.conclusion !== 'success' && x.conclusion !== 'skipped' ? 'bad' : 'gh');
+    });
+  }
+  // a run that ended without a report: why, and what to do
+  function failed(j, loud) {
+    S.job = j;
+    showReport(j); drawGitHub(j); welcome();
+    updateRun(j.id, { ok: false, note: j.help === 'stopped' ? 'stopped' : 'didn\'t finish' });
+    if (!loud && j.help !== 'secret') { T.dim('Loaded run ' + j.id.slice(0, 8) + ' from ' + when(j.made) + ': it didn\'t finish. Type  report  to see why.'); return; }
+    if (!loud) T.warn('Your run from ' + when(j.made) + ' (' + j.id.slice(0, 8) + ') never sent its report back:');
+    if (j.help === 'stopped') { T.warn('■ ' + (j.error || 'Stopped.')); return; }
+    T.bad('✗ ' + (j.error || 'It didn\'t finish.'));
+    if (j.help === 'secret') {
+      T.line('  ┌ how to fix it ─────────────────────────────────────────────────────', 'frame');
+      T.line('  │ 1. PythonAnywhere → Bash console:  cd ~/project-site && python3 site_hyperion.py show', 'frame');
+      T.line('  │ 2. copy the "Lab secret" line (the long one)', 'frame');
+      T.line('  │ 3. github.com/dpatel7-dev/hyperion → Settings → Secrets and variables → Actions', 'frame');
+      T.line('  │    → HYPERION_LAB_SECRET → the pencil → paste → Update secret', 'frame');
+      T.line('  │ 4. back here, type  ping  (about a minute)', 'frame');
+      T.line('  └────────────────────────────────────────────────────────────────────', 'frame');
+    }
+    if (loud) tell('Hyperion Lab: the run didn\'t finish', (j.error || '').slice(0, 160), false);
+  }
   function finished(j, loud) {
     const r = j.report || {}, s = r.summary || {};
-    showReport(j); showTests(); drawBoard(r.board, r); drawWaves(r);
+    showReport(j); showTests(); drawBoard(r.board, r); drawWaves(r); drawGitHub(j);
+    if (r.ping) {
+      S.lastPing = { ok: true, at: j.finished || j.now }; store.set('hyperion-lab-ping', S.lastPing);
+      if (loud) {
+        T.ok('✓ Connected. GitHub got the job from this website, and its Lab secret matches: the answer\'s signature checked out.');
+        T.dim('  Runs will come back here now. Try  test .');
+        tell('Hyperion Lab: connected ✓', 'GitHub has this website\'s Lab secret.', true);
+      }
+      updateRun(j.id, { ok: true, note: 'connected' });
+      return;
+    }
+    updateRun(j.id, { ok: !!r.ok, note: s.total ? (r.ok ? 'all ' + s.total + ' passed' : s.failed + ' of ' + s.total + ' failed') : '' });
+    if (loud) tell('Hyperion Lab: ' + (r.ok ? 'all ' + (s.total || '') + ' passed' : (s.failed || '?') + ' of ' + (s.total || '?') + ' failed'), (r.board && r.board.build ? boardSummary(r.board) : '') || 'The report is ready.', !!r.ok);
     if (loud) {
       if (r.error) T.bad('✗ ' + r.error);
       else if (s.total) {
@@ -568,6 +747,7 @@
         else T.bad('✗ ' + s.failed + ' of ' + s.total + ' failed: ' + (r.results || []).filter((x) => !x.ok).map((x) => x.name).join(', '));
       }
       if (r.board && r.board.build) T.line(boardSummary(r.board), r.board.build.ok ? 'board ok' : 'board bad');
+      if (r.board && r.board.virtual) { const v = r.board.virtual, sc = v.scenarios || []; T.line('[board] ' + (v.ok ? '✓' : '✗') + ' virtual board: ' + sc.filter((x) => x.ok).length + ' of ' + sc.length + ' scenarios passed', v.ok ? 'board ok' : 'board bad'); }
       const waves = (r.results || []).filter((x) => x.wave && !x.wave.error).length;
       T.dim('  report · copy · waves' + (r.ok && (j.files || []).length ? ' · save' : '') + '  ← type one of these, or open the panels above.' + (waves ? ' (' + waves + ' waveform' + (waves > 1 ? 's' : '') + ')' : ''));
       freshTab('report'); if (r.board) freshTab('board'); if (waves) freshTab('waves');
@@ -584,6 +764,13 @@
     store.set('hyperion-lab-runs', list.slice(0, 20));
     welcome();
   }
+  function updateRun(id, how) {
+    const list = runs(), x = list.find((r) => r.id === id);
+    if (!x) return;
+    Object.assign(x, how);
+    store.set('hyperion-lab-runs', list);
+    welcome();
+  }
 
   // ── the report panel ───────────────────────────────────────────────────────────────────────────
   function showReport(j) {
@@ -597,11 +784,37 @@
     pick.append(el('span', 'meta', 'Run'), sel);
     box.appendChild(pick);
     if (j.state !== 'done') {
-      box.appendChild(el('div', j.state === 'failed' ? 'hint bad' : 'hint', j.state === 'failed' ? (j.error || 'It didn\'t start.') : 'Still running on GitHub: the terminal shows how it\'s going.'));
+      if (j.state !== 'failed') { box.appendChild(el('div', 'hint', 'Still running on GitHub: the terminal shows how it\'s going, and the GitHub panel which step it\'s on.')); return; }
+      const v = el('div', 'verdict'); v.style.setProperty('--vc', j.help === 'stopped' ? 'var(--amber)' : 'var(--bad)');
+      v.append(el('span', 'mark', j.help === 'stopped' ? '■' : '✗'), el('b', '', j.help === 'stopped' ? 'Stopped' : j.help === 'secret' ? 'The report never arrived' : 'It didn\'t finish'),
+        el('span', '', when(j.made) + (j.github && j.github.conclusion ? ' · GitHub says: ' + j.github.conclusion : '')));
+      box.append(v, el('div', 'hint bad', j.error || 'It didn\'t start.'));
+      if (j.help === 'secret') {
+        const n = el('div', 'note'); n.style.marginTop = '12px';
+        n.appendChild(el('h3', '', 'How to fix it (2 minutes)'));
+        const ol = el('ol');
+        [['PythonAnywhere', ': open a Bash console and type  cd ~/project-site && python3 site_hyperion.py show'], ['Copy', ' the Lab secret (the long line of letters and numbers).'],
+          ['GitHub', ': dpatel7-dev/hyperion → Settings → Secrets and variables → Actions → HYPERION_LAB_SECRET → the pencil. Paste it, press Update secret.'],
+          ['Check', ': press Check the connection below. In about a minute it says whether GitHub and this website match.']].forEach(([b, t]) => { const li = el('li'); li.append(el('b', '', b), t); ol.appendChild(li); });
+        n.appendChild(ol);
+        const a = el('div', 'acts');
+        const ping = el('button', 'tb go', '⇄ Check the connection'); ping.type = 'button'; ping.addEventListener('click', () => command('ping'));
+        const sec = el('a', 'tb', 'Open the secret on GitHub'); sec.href = 'https://github.com/' + S.repo + '/settings/secrets/actions'; sec.target = '_blank'; sec.rel = 'noopener';
+        a.append(ping, sec); n.appendChild(a);
+        box.appendChild(n);
+      }
+      if (j.github && j.github.url) { const a = el('a', 'tb', 'See it on GitHub'); a.href = j.github.url; a.target = '_blank'; a.rel = 'noopener'; const acts = el('div', 'acts'); acts.appendChild(a); box.appendChild(acts); }
+      const n = $('#n-report'); n.hidden = false; n.className = 'n bad'; n.textContent = j.help === 'stopped' ? '■' : '✗';
       return;
     }
-    const boardOnly = r.which === 'none';
-    const ok = boardOnly ? !!(r.board && r.board.build && r.board.build.ok) : !!r.ok;
+    if (r.ping) {
+      const v = el('div', 'verdict'); v.style.setProperty('--vc', 'var(--mint)');
+      v.append(el('span', 'mark', '⇄'), el('b', '', 'Connected'), el('span', '', 'GitHub reached this website, and its Lab secret matches · ' + when(j.made)));
+      box.append(v, el('pre', 'hint', r.text || ''));
+      return;
+    }
+    const boardOnly = r.which === 'none' || r.hardware_only;
+    const ok = boardOnly ? !!(r.board && (r.board.ok != null ? r.board.ok : r.board.build && r.board.build.ok)) : !!r.ok;
     const v = el('div', 'verdict'); v.style.setProperty('--vc', ok ? 'var(--mint)' : 'var(--bad)');
     const parts = [];
     [['sim', 'simulation'], ['synth', 'synthesis'], ['check', 'own checks']].forEach(([k, label]) => { const p = s[k + '_pass'] || 0, f = s[k + '_fail'] || 0; if (p + f) parts.push(label + ' ' + p + '/' + (p + f)); });
@@ -616,7 +829,7 @@
     dl.addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.text || ''], { type: 'text/plain' })); a.download = 'hyperion-lab-' + j.id.slice(0, 8) + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
     acts.append(copy, dl);
     if (r.run_url) { const a = el('a', 'tb', 'See it on GitHub'); a.href = r.run_url; a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a); }
-    if (r.ok && (j.files || []).length && !j.saved) {
+    if (r.ok && (j.files || []).length && !j.saved && (!(j.files || []).some((f) => f.repo === 'hardware') || (r.board && r.board.ok))) {
       const sv = el('button', 'tb', 'Save to GitHub'); sv.type = 'button'; sv.style.background = 'var(--amber)'; sv.style.color = '#141416';
       sv.title = 'Make a pull request with this change'; sv.addEventListener('click', () => command('save'));
       acts.appendChild(sv);
@@ -653,9 +866,61 @@
   }
   function savedBox(saved) {
     const box = el('div', 'saved');
-    const a = el('a', '', 'Pull request #' + saved.number + ' →'); a.href = saved.url; a.target = '_blank'; a.rel = 'noopener';
-    box.append(el('span', '', 'Saved to GitHub.'), a, el('span', 'meta', 'Merge it there when its Tests check is green.'));
+    box.append(el('span', '', 'Saved to GitHub.'));
+    (saved.prs || [saved]).forEach((pr) => {
+      const a = el('a', '', (pr.repo && pr.repo.endsWith('hardware') ? 'hyperion-hardware ' : '') + '#' + pr.number + ' →'); a.href = pr.url; a.target = '_blank'; a.rel = 'noopener';
+      box.append(a);
+    });
+    box.append(el('span', 'meta', 'Merge ' + ((saved.prs || []).length > 1 ? 'them' : 'it') + ' there when the Tests check is green' + ((saved.prs || []).length > 1 ? ' (hyperion-hardware first).' : '.')));
     return box;
+  }
+
+  // ── the github panel: each GitHub computer, and which step it's on ─────────────────────────────
+  const JOB_COLOR = { run: 'var(--mint)', board: 'var(--copper)', send: 'var(--sky)' };
+  const JOB_WORDS = { run: 'the tests', board: 'the board check', send: 'sending the report back' };
+  function drawGitHub(j) {
+    const box = $('#p-gh'), g = j && j.github, n = $('#n-gh');
+    if (!g || !g.run_id) {
+      n.hidden = true;
+      box.innerHTML = '';
+      const e = el('div', 'empty'), p = el('p');
+      p.append(el('b', '', j && (j.state === 'waiting' || j.state === 'running') ? 'Looking for the run on GitHub…' : 'No run on GitHub yet.'), el('br'),
+        (g && g.trouble) ? g.trouble : 'While a run goes, this shows each GitHub computer and which step it\'s on (the website looks every 12 seconds).');
+      e.appendChild(p); box.appendChild(e);
+      return;
+    }
+    n.hidden = false;
+    // the report came back: GitHub is only tidying up (the website stops looking once the report is in)
+    const over = g.status === 'completed' || j.state === 'done', good = j.state === 'done' || g.conclusion === 'success';
+    n.className = 'n ' + (!over ? 'live' : good ? 'ok' : 'bad');
+    n.textContent = !over ? '●' : good ? '✓' : '✗';
+    box.innerHTML = '';
+    const wrap = el('div', 'ghrun'), head = el('div', 'ghhead');
+    head.append(el('b', '', 'GitHub run ' + g.run_id + ' · ' + (g.status === 'completed' ? (g.conclusion || 'done') : g.status.replace('_', ' '))));
+    const a = el('a', '', 'open it on GitHub →'); a.href = g.url; a.target = '_blank'; a.rel = 'noopener'; head.appendChild(a);
+    if (g.looked) head.appendChild(el('span', 'meta', 'looked ' + mmss(Math.max(0, (j.now || g.looked) - g.looked)) + ' ago'));
+    wrap.appendChild(head);
+    const jobs = el('div', 'ghjobs');
+    (g.jobs || []).forEach((x) => {
+      const key = x.name.split(' / ')[0];
+      const b = el('div', 'box ghjob'); b.dataset.title = key + ' · ' + (JOB_WORDS[key] || 'a job'); b.style.setProperty('--jc', JOB_COLOR[key] || 'var(--violet)');
+      b.dataset.note = x.status === 'completed' ? (x.conclusion || '') + (x.started && x.finished ? ' · ' + mmss(x.finished - x.started) : '') : x.started ? mmss((j.now || 0) - x.started) : '';
+      const ol = el('ol');
+      (x.steps || []).forEach(([name, st, c]) => {
+        if (/^(Set up job|Complete job|Post )/.test(name)) return;
+        const cls = st === 'in_progress' ? 'now' : c === 'success' ? 'ok' : c === 'skipped' ? 'skip' : c === 'failure' || c === 'cancelled' ? 'bad' : '';
+        const li = el('li', cls); li.append(el('i', '', st === 'in_progress' ? '▸' : c === 'success' ? '✓' : c === 'skipped' ? '·' : c ? '✗' : '○'), el('span', '', name));
+        ol.appendChild(li);
+      });
+      if (!(x.steps || []).length) ol.appendChild(el('li', '', x.status === 'queued' ? 'waiting for a GitHub computer…' : '…'));
+      b.appendChild(ol);
+      if (x.url) { const l = el('a', '', 'its log on GitHub →'); l.href = x.url; l.target = '_blank'; l.rel = 'noopener'; b.appendChild(l); }
+      jobs.appendChild(b);
+    });
+    wrap.appendChild(jobs);
+    if (j.bad_reports) wrap.appendChild(el('div', 'hint bad', 'GitHub has tried to send the report ' + j.bad_reports + ' time' + (j.bad_reports > 1 ? 's' : '') + ', and its signature didn\'t match this website\'s Lab secret' +
+      (j.secret_ids && j.secret_ids.github ? ' (GitHub\'s secret id ' + j.secret_ids.github + ', this website\'s ' + j.secret_ids.site + ')' : '') + '.'));
+    box.appendChild(wrap);
   }
 
   // ── the tests panel ────────────────────────────────────────────────────────────────────────────
@@ -723,15 +988,41 @@
   function boardSummary(b) {
     const build = (b && b.build) || {};
     if (b && b.error && !build.top) return '[board] couldn\'t run: ' + b.error;
-    if (build.ok) return '[board] ✓ fits on a ' + (b.board || 'Tang Nano 20K') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made';
+    if (build.ok) return '[board] ✓ fits on a ' + (b.board || 'Tang Nano 20K') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made' +
+      (b.virtual ? ' · virtual board ' + (b.virtual.scenarios || []).filter((x) => x.ok).length + '/' + (b.virtual.scenarios || []).length : '');
     if (build.fits) return '[board] ~ fits, but the bitstream wasn\'t made';
     return '[board] ✗ ' + (build.why || 'doesn\'t fit yet');
+  }
+  // the board, in pixels: a Tang Nano 20K, its 6 LEDs lit by how the virtual board did
+  function boardPicture(b) {
+    const c = el('canvas'); c.width = 100; c.height = 60; c.setAttribute('aria-hidden', 'true');
+    const g = c.getContext('2d'), v = (b && b.virtual) || null, sc = (v && v.scenarios) || [];
+    g.fillStyle = '#070914'; g.fillRect(0, 0, 100, 60);
+    g.fillStyle = '#1d6b4a'; g.fillRect(8, 10, 84, 40);                       // the board
+    g.fillStyle = '#145238'; for (let x = 10; x < 90; x += 4) g.fillRect(x, 48, 2, 2);   // the pins along the edge
+    g.fillStyle = '#c9ccd6'; g.fillRect(2, 24, 9, 12); g.fillStyle = '#8a8fa3'; g.fillRect(3, 26, 7, 8);   // USB-C
+    g.fillStyle = '#141728'; g.fillRect(40, 18, 24, 24);                     // the FPGA
+    g.fillStyle = '#2b3157'; g.fillRect(42, 20, 20, 20);
+    g.fillStyle = '#f5c431'; g.fillRect(44, 22, 2, 2);
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) if ((i + k) % 2) { g.fillStyle = ['#8c9bff', '#5fe3c0', '#ff7aa8', '#6fc3ff'][(i + k) % 4]; g.fillRect(46 + i * 4, 26 + k * 3, 2, 1); }
+    g.fillStyle = '#e2a35c'; g.fillRect(70, 14, 10, 6);                      // the crystal
+    g.fillStyle = '#dcdce4'; g.fillRect(14, 13, 5, 4); g.fillRect(22, 13, 5, 4);   // the buttons
+    // the LEDs: green for each scenario that passed, red for one that didn't, dark when there's nothing
+    for (let i = 0; i < 6; i++) {
+      const s = sc[i];
+      g.fillStyle = !b ? '#2a2f45' : !v ? (i === 0 ? '#5fe3c0' : '#2a2f45') : s ? (s.ok ? '#5fe3c0' : '#ff6b7d') : '#2a2f45';
+      g.fillRect(14 + i * 4, 40, 2, 3);
+    }
+    return c;
   }
   function drawBoard(b, r) {
     const box = $('#p-board');
     if (!b) return;
     box.innerHTML = '';
     const build = b.build || {};
+    const nb = $('#n-board'); nb.hidden = false;
+    const allOk = b.ok != null ? b.ok : !!build.ok;
+    nb.className = 'n ' + (allOk ? 'ok' : 'bad'); nb.textContent = allOk ? '✓' : '✗';
     const h = el('h2', 'ph', 'Board check: ' + (b.board || 'Tang Nano 20K'));
     h.appendChild(el('small', '', (b.chip || '') + ' · ' + (b.clock_mhz || 27) + ' MHz crystal'));
     box.appendChild(h);
@@ -784,6 +1075,36 @@
       grid.appendChild(right);
     }
     box.appendChild(grid);
+    // the virtual board: the board in simulation, with a computer talking to it over a messy wire
+    const v = b.virtual;
+    const vb = el('div', 'vboard');
+    vb.appendChild(boardPicture(b));
+    const right = el('div');
+    if (v) {
+      const sc = v.scenarios || [];
+      right.appendChild(el('h3', 'ph', 'The virtual board')).appendChild(el('small', '', sc.filter((x) => x.ok).length + ' of ' + sc.length + ' scenarios passed' + (v.seconds ? ' · ' + Math.round(v.seconds) + ' s' : '')));
+      const ul = el('ul', 'scen');
+      sc.slice().sort((x, y) => (x.ok === y.ok ? 0 : x.ok ? 1 : -1)).forEach((x) => {
+        const li = el('li', x.ok ? 'ok' : 'no'), d = el('details'), sm = el('summary');
+        const wire = (x.baud ? Number(x.baud).toLocaleString('en-US') + ' baud' : '') + (x.host_ppm ? ' · computer ' + (x.host_ppm > 0 ? '+' : '') + (x.host_ppm / 10000).toFixed(1) + '%' : '') + (x.gates ? ' · gate level' : '');
+        const t = el('span'); t.append(el('b', '', x.name), ' — ', x.title || '');
+        sm.append(el('span', 'm', x.ok ? '✓' : '✗'), t, el('em', '', wire + (x.sim_us ? ' · ' + (x.sim_us / 1000).toFixed(1) + ' ms' : '')));
+        d.appendChild(sm);
+        const cl = el('ul');
+        (x.checks || []).forEach(([ok, text]) => cl.appendChild(el('li', ok ? '' : 'bad', (ok ? '✓ ' : '✗ ') + text)));
+        if (!x.ok && x.why) cl.appendChild(el('li', 'bad', '→ ' + x.why));
+        if (x.tail) cl.appendChild(el('li', '')).appendChild(el('pre', 'wave-none', x.tail.split('\n').slice(-8).join('\n')));
+        d.appendChild(cl);
+        d.open = !x.ok;
+        li.appendChild(d); ul.appendChild(li);
+      });
+      right.append(ul, el('p', 'fine', 'Hyperion on a Tang Nano 20K in simulation (sim/board_tb.v in hyperion-hardware): a computer whose clock runs fast or slow, noise on the wire, a reset button that bounces, the LEDs watched. The computer\'s side is host/hyperion_board.py, the program that talks to the real board.'));
+    } else {
+      right.appendChild(el('h3', 'ph', 'The virtual board'));
+      right.appendChild(el('p', 'bsub', 'This board check is from before the virtual board. Run  board  again to see it.'));
+    }
+    vb.appendChild(right);
+    box.appendChild(vb);
   }
 
   // ── the waves panel ────────────────────────────────────────────────────────────────────────────
@@ -813,9 +1134,11 @@
   }
 
   // ── the welcome tab ────────────────────────────────────────────────────────────────────────────
-  const CHEAT = [['test', 'run the tests your changes use (or every test)'], ['test attention', 'run the tests with "attention" in their name'], ['test all', 'run every test'],
-    ['board', 'check it on a Tang Nano 20K'], ['ls verilog', 'list a folder'], ['open verilog/mac_unit.v', 'open a file'], ['changes', 'what you\'ve changed'], ['diff', 'see your changes, line by line'],
-    ['report', 'the last report'], ['copy', 'copy it, to send to Claude'], ['save', 'save a change that passed, as a pull request'], ['help', 'everything else']];
+  const CHEAT = [['test', 'run the tests your changes use (or every test)'], ['test tpu', 'run the tests with "tpu" in their name'], ['test all', 'run every test'],
+    ['board', 'a real Tang Nano 20K build, and the virtual board'], ['ping', 'is GitHub\'s Lab secret the same as this website\'s?'], ['doctor', 'everything the Lab knows about itself'],
+    ['ls hardware/rtl', 'list a folder (the board\'s files are under hardware/)'], ['open hyperion_tpu.v:120', 'open a file, at a line'], ['grep busy', 'find words in the files'],
+    ['diff', 'your changes, line by line'], ['compare', 'what changed between your last two runs'], ['report', 'the last report  (copy: copy it, for Claude)'],
+    ['save', 'save a change that passed, as a pull request'], ['stop', 'stop the run that\'s going'], ['help', 'everything else']];
   function welcome() {
     const alert = $('#w-alert');
     alert.innerHTML = '';
@@ -834,11 +1157,24 @@
       const n = el('div', 'note'); n.style.marginTop = '20px';
       n.append(el('h3', '', 'Sign in to run things'), el('p', '', 'Press Sign in at the top and type your Lab key (python3 site_hyperion.py show on PythonAnywhere prints it). Or type  key YOUR-KEY  in the terminal.'));
       alert.appendChild(n);
+    } else if (S.ready && S.key && S.job && S.job.state === 'failed' && S.job.help === 'secret') {
+      const n = el('div', 'note bad'); n.style.marginTop = '20px';
+      n.append(el('h3', '', 'Your last run\'s report never arrived'), el('p', '', 'GitHub ran it, but this website couldn\'t check the report\'s signature: the Lab secret on GitHub isn\'t the same as this website\'s. The Report panel says how to fix it (2 minutes), then type  ping .'));
+      const a = el('div', 'acts'), go = el('button', 'tb', 'Show me'); go.type = 'button'; go.addEventListener('click', () => panel('report'));
+      const ping = el('button', 'tb go', '⇄ Check the connection'); ping.type = 'button'; ping.addEventListener('click', () => command('ping'));
+      a.append(go, ping); n.appendChild(a);
+      alert.appendChild(n);
     }
     const list = runs();
     $('#w-runs').hidden = !list.length;
     const ul = $('#w-runlist'); ul.innerHTML = '';
-    list.slice(0, 8).forEach((x) => { const b = el('button'); b.type = 'button'; b.append(el('b', '', x.what || 'a run'), el('span', '', when(x.made))); b.addEventListener('click', () => { panel('report'); watch(x.id, false); }); const li = el('li'); li.appendChild(b); ul.appendChild(li); });
+    list.slice(0, 8).forEach((x) => {
+      const b = el('button'); b.type = 'button';
+      if (x.ok != null) b.appendChild(el('span', 'm ' + (x.ok ? 'ok' : 'bad'), x.ok ? '✓' : '✗'));
+      b.append(el('b', '', x.what || 'a run'), el('span', '', when(x.made) + (x.note ? ' · ' + x.note : '')));
+      b.addEventListener('click', () => { panel('report'); watch(x.id, false); });
+      const li = el('li'); li.appendChild(b); ul.appendChild(li);
+    });
     const dl = $('#cheat');
     if (!dl.childElementCount) CHEAT.forEach(([c, d]) => { const dt = el('dt'); const k = el('code', '', c); k.title = 'Type it in the terminal'; k.addEventListener('click', () => { panel('term'); tin.value = c; tin.focus(); }); dt.appendChild(k); dl.append(dt, el('dd', '', d)); });
   }
@@ -846,6 +1182,7 @@
     const g = c.dataset.go;
     if (g === 'all') command('test all');
     if (g === 'board') command('board');
+    if (g === 'ping') command('ping');
     if (g === 'open') { S.folders.verilog = true; renderTree(); $('#side').classList.remove('shut'); $('#find').focus(); }
     if (g === 'term') { panel('term'); tin.value = 'help'; tin.focus(); }
   }));
@@ -855,7 +1192,10 @@
     const lab = $('#st-lab');
     lab.innerHTML = '';
     let dot = '', text = '';
-    if (running()) { dot = 'live'; text = (S.job.state === 'waiting' ? 'Waiting for GitHub ' : 'Running on GitHub ') + mmss((S.job.now || Date.now() / 1000) - (S.job.started || S.job.made)); }
+    if (running()) {
+      const g = S.job.github, step = g && (g.jobs || []).map((x) => (x.steps || []).find((st) => st[1] === 'in_progress')).filter(Boolean)[0];
+      dot = 'live'; text = (S.job.state === 'waiting' ? 'Waiting for GitHub ' : 'Running on GitHub ') + mmss((S.job.now || Date.now() / 1000) - (S.job.started || S.job.made)) + (step ? ' · ' + step[0] : '');
+    }
     else if (S.ready === false) { dot = 'warn'; text = 'Lab not set up on this website'; }
     else if (S.ready && !S.key) { dot = 'warn'; text = 'Signed out'; }
     else if (S.ready) { dot = 'ok'; text = 'Ready'; }
@@ -865,14 +1205,20 @@
     lab.append(el('span', 'dot ' + dot), ' ', text);
     lab.style.display = 'inline-flex'; lab.style.alignItems = 'center'; lab.style.gap = '6px';
     const m = $('#st-main'); m.innerHTML = '';
-    if (S.sha) { const a = el('a', '', 'main @ ' + S.sha.slice(0, 7)); a.href = 'https://github.com/' + S.repo + '/commit/' + S.sha; a.target = '_blank'; a.rel = 'noopener'; a.title = S.message; m.appendChild(a); }
+    if (S.sha) { const a = el('a', '', 'chip ' + S.sha.slice(0, 7)); a.href = 'https://github.com/' + S.repo + '/commit/' + S.sha; a.target = '_blank'; a.rel = 'noopener'; a.title = S.message; m.appendChild(a); }
+    if (S.hwSha) { const a = el('a', '', 'board ' + S.hwSha.slice(0, 7)); a.href = 'https://github.com/' + S.hwRepo + '/commit/' + S.hwSha; a.target = '_blank'; a.rel = 'noopener'; a.title = S.hwMessage; m.append(' · ', a); }
     const n = changedFiles().length;
     $('#st-changes').textContent = n ? n + ' changed file' + (n > 1 ? 's' : '') : 'no changes';
     const r = S.job && S.job.report, st = $('#st-run');
     st.textContent = r && r.summary && r.summary.total ? 'last run: ' + (r.ok ? '✓ all ' + r.summary.total + ' passed' : '✗ ' + r.summary.failed + ' of ' + r.summary.total + ' failed') : '';
     $('#tbusy').textContent = running() ? (S.job.state === 'waiting' ? 'waiting ' : 'running ') + mmss((S.job.now || Date.now() / 1000) - (S.job.started || S.job.made)) : '';
+    $('#stop').hidden = !running();
+    $('#run').hidden = running();
+    $('#run-more').hidden = running();
     $('#side-foot').innerHTML = '';
-    if (S.sha) { $('#side-foot').append('main @ '); const a = el('a', '', S.sha.slice(0, 7)); a.href = 'https://github.com/' + S.repo + '/commit/' + S.sha; a.target = '_blank'; a.rel = 'noopener'; $('#side-foot').append(a, el('br'), S.message.slice(0, 60)); }
+    const foot = (label, repo, sha, msg) => { if (!sha) return; const a = el('a', '', sha.slice(0, 7)); a.href = 'https://github.com/' + repo + '/commit/' + sha; a.target = '_blank'; a.rel = 'noopener'; a.title = msg; $('#side-foot').append(label + ' @ ', a, '  '); };
+    foot('chip', S.repo, S.sha, S.message); foot('board', S.hwRepo, S.hwSha, S.hwMessage);
+    $('#panel').dataset.note = running() ? '● ' + (S.job.state === 'waiting' ? 'waiting' : 'running') : S.job && S.job.report ? 'last run ' + (S.job.report.ok ? '✓' : '✗') : '';
     runLabel();
   }
   setInterval(() => { if (running()) { S.job.now = (S.job.now || 0) + 1; status(); } }, 1000);
@@ -883,21 +1229,27 @@
     ['test all', 'run every test, with your changes in place'],
     ['test <words>', 'run the tests whose names match, like  test attention  or  test bf16'],
     ['test file', 'run the tests that use the file you have open'],
-    ['board', 'check it on a Tang Nano 20K: does it fit, how fast is it, and the bitstream'],
+    ['board', 'the board check: a real Tang Nano 20K build (fit, speed, bitstream) and the virtual board'],
+    ['ping', 'check the connection: does GitHub have this website\'s Lab secret? (about a minute)'],
+    ['stop', 'stop the run that\'s going (on GitHub too)'],
+    ['doctor', 'everything the Lab knows about itself, and what to fix'],
     ['  --board --no-board', 'with test: board check too, or not'],
     ['  --waves all|failed|off', 'with test: which waveforms to record'],
     ['  --no-synth', 'with test: skip synthesis (quicker)'],
     ['ls [folder]', 'list files  (tree for all of them)'],
-    ['open <file>', 'open a file in the editor  (cat <file> prints it here)'],
-    ['new <file>', 'start a new file in verilog/ or simulation/'],
+    ['open <file>[:line]', 'open a file in the editor, at a line  (cat <file> prints it here)'],
+    ['grep <words> [folder]', 'find words in the files, like  grep busy  or  grep "always @" hardware/rtl'],
+    ['new <file>', 'start a new file in verilog/ or simulation/ (or the board\'s hardware/rtl/, hardware/sim/)'],
     ['changes', 'the files you\'ve changed'],
     ['diff [file]', 'your changes, line by line'],
     ['undo <file|all>', 'throw your changes away'],
     ['tests [words]', 'list the tests, and how they did last time'],
     ['report', 'print the last report  (copy: copy it, to send to Claude)'],
     ['runs', 'your recent runs  (run <number> opens one)'],
+    ['compare [a] [b]', 'what changed between two runs (the last two, or run numbers from  runs )'],
     ['watch', 'follow the run that\'s going'],
-    ['waves · board-panel · tests-panel', 'open a panel'],
+    ['waves · github · board-panel · tests-panel', 'open a panel  (or Alt + 1 to 6)'],
+    ['notify on|off', 'be told when a run finishes (the 🔔 at the top)'],
     ['save [title]', 'save a change that passed every test, as a pull request on GitHub'],
     ['key <your key>', 'sign in  (signout to sign out)'],
     ['set', 'see or change the run options:  set board on · set waves all · set synth off'],
@@ -905,7 +1257,7 @@
     ['clear', 'clear the terminal'],
     ['about', 'what this is'],
   ];
-  const COMMANDS = ['test', 'board', 'ls', 'tree', 'open', 'cat', 'new', 'changes', 'status', 'diff', 'undo', 'tests', 'report', 'copy', 'runs', 'run', 'watch', 'waves', 'board-panel', 'tests-panel', 'save', 'key', 'signout', 'set', 'look', 'clear', 'about', 'help', 'git', 'pwd', 'cd', 'whoami'];
+  const COMMANDS = ['test', 'board', 'ping', 'stop', 'doctor', 'grep', 'compare', 'notify', 'ls', 'tree', 'open', 'cat', 'new', 'changes', 'status', 'diff', 'undo', 'tests', 'report', 'copy', 'runs', 'run', 'watch', 'waves', 'github', 'board-panel', 'tests-panel', 'save', 'key', 'signout', 'set', 'look', 'clear', 'about', 'help', 'git', 'pwd', 'cd', 'whoami'];
   function words(line) { const out = []; line.replace(/"([^"]*)"|'([^']*)'|(\S+)/g, (m, a, b, c) => { out.push(a != null ? a : b != null ? b : c); }); return out; }
   function findPath(q) {
     if (!q) return null;
@@ -1034,9 +1386,10 @@
     }
     if (c === 'open' || c === 'cat' || c === 'less' || c === 'more' || c === 'code' || c === 'nano' || c === 'vim') {
       if (!args[0]) { T.dim('Which file? Like  ' + c + ' verilog/mac_unit.v'); return; }
-      const p = findPath(args[0]);
-      if (!p) { T.bad('No file called ' + args[0] + '.'); suggest(args[0]); return; }
-      if (c !== 'cat' && c !== 'less' && c !== 'more') { openFile(p); T.dim('Opened ' + p + (editable(p) ? '.' : ' (read only).')); return; }
+      const at = /^(.*?):(\d+)$/.exec(args[0]);
+      const p = findPath(at ? at[1] : args[0]);
+      if (!p) { T.bad('No file called ' + args[0] + '.'); suggest(at ? at[1] : args[0]); return; }
+      if (c !== 'cat' && c !== 'less' && c !== 'more') { openFile(p, at ? +at[2] : 0); T.dim('Opened ' + p + (at ? ' at line ' + at[2] : '') + (editable(p) ? '.' : ' (read only).')); return; }
       const text = current(p) != null ? current(p) : await getText(p);
       const lines = text.split('\n');
       lines.slice(0, 300).forEach((l, i) => T.line(String(i + 1).padStart(4) + '  ' + l));
@@ -1046,16 +1399,16 @@
     if (c === 'new' || c === 'touch') {
       let p = args[0] || '';
       if (p && !p.includes('/')) p = (/_test(bench)?\.v$|_tb\.v$/.test(p) ? 'simulation/' : 'verilog/') + p;
-      if (p && !/\.v$/.test(p)) p += '.v';
-      if (!editable(p)) { T.bad('New files go in verilog/ or simulation/ and end in .v, like  new verilog/my_unit.v'); return; }
+      if (p && !/\.(v|cst)$/.test(p)) p += '.v';
+      if (!editable(p)) { T.bad('New files go in verilog/ or simulation/ (the chip), or hardware/rtl/, hardware/sim/ or hardware/boards/NAME/ (the board), and end in .v, like  new verilog/my_unit.v'); return; }
       if (allPaths().includes(p)) { T.dim(p + ' is already there: opening it.'); openFile(p); return; }
       const mod = base(p).replace(/\.v$/, '').replace(/[^A-Za-z0-9_]/g, '_');
-      const text = p.startsWith('simulation/')
+      const text = /^(simulation|hardware\/sim)\//.test(p)
         ? '`timescale 1ns/1ps\nmodule ' + mod + ';\n    reg clk = 0;\n    always #5 clk = ~clk;\n\n    initial begin\n        // ...\n        $display("' + mod + ' works!");\n        $finish;\n    end\nendmodule\n'
         : '// ' + mod + ': what it does, in a line\nmodule ' + mod + ' (\n    input  clk,\n    input  reset\n);\n\nendmodule\n';
-      S.changes[p] = { text, base: S.sha, new: true }; saveChanges();
+      S.changes[p] = { text, base: shaOf(p), new: true }; saveChanges();
       renderChanges(); openFile(p);
-      T.ok('Made ' + p + '. Write it, then  test  checks it compiles and turns into gates' + (p.startsWith('verilog/') ? ' (add a testbench with  new simulation/' + mod + '_test.v ).' : '.'));
+      T.ok('Made ' + p + '. Write it, then ' + (isHw(p) ? ' board  checks it with the board build and the virtual board.' : ' test  checks it compiles and turns into gates' + (p.startsWith('verilog/') ? ' (add a testbench with  new simulation/' + mod + '_test.v ).' : '.')));
       return;
     }
     if (c === 'changes' || c === 'status') {
@@ -1157,6 +1510,18 @@
       await copyText(r.text || ''); T.ok('Copied the report. Paste it to Claude.'); return;
     }
     if (c === 'waves' || c === 'waveforms') { if (!waveList.length) { T.dim('No waveforms in the last run. Failed simulations get one; or  test <name> --waves all .'); return; } panel('waves'); return; }
+    if (c === 'github' || c === 'gh') { panel('gh'); return; }
+    if (c === 'ping' || c === 'check') return startPing();
+    if (c === 'stop' || c === 'cancel' || c === 'kill') return stopRun();
+    if (c === 'notify' || c === 'bell') {
+      const v = (args[0] || '').toLowerCase();
+      if (v === 'on' || v === 'off') await setBell(v === 'on');
+      T.line('notify  ' + (S.bell ? 'on: you\'re told when a run finishes (a notification, and the tab\'s title)' : 'off  (notify on, or the 🔔 at the top)'));
+      return;
+    }
+    if (c === 'doctor') return doctor();
+    if (c === 'grep' || c === 'find' || c === 'search') return grep(args);
+    if (c === 'compare' || c === 'cmp') return compare(args);
     if (c === 'board-panel') { panel('board'); return; }
     if (c === 'tests-panel') { panel('tests'); return; }
     if (c === 'save') {
@@ -1205,6 +1570,90 @@
     T.bad('Not a Lab command: ' + c + '. Type  help  to see them all.');
   }
 
+  // doctor: everything the Lab knows about itself, and what to do about it
+  async function doctor() {
+    const ok = (t) => T.ok('✓ ' + t), bad = (t) => T.bad('✗ ' + t), meh = (t) => T.warn('~ ' + t);
+    T.acc('Hyperion Lab doctor');
+    let st = null;
+    try { st = await (await fetch(API + 'status')).json(); } catch (e) { /* below */ }
+    if (!st) bad('This website didn\'t answer.');
+    else if (!st.ready) bad('The Lab isn\'t set up on this website: python3 site_hyperion.py setup, on PythonAnywhere.');
+    else ok('The Lab is set up on this website (' + st.repo + '). Its Lab secret\'s id: ' + (st.secret_id || '?'));
+    if (S.key) ok('Signed in on this browser.'); else meh('Not signed in:  key YOUR-LAB-KEY');
+    if (S.sha) ok('The chip\'s files: ' + S.repo + ' @ ' + S.sha.slice(0, 7)); else bad(S.repoError || 'The chip\'s files didn\'t load.');
+    if (S.hwSha) ok('The board\'s files: ' + S.hwRepo + ' @ ' + S.hwSha.slice(0, 7)); else meh(S.hwError || 'The board\'s files didn\'t load.');
+    if (S.lastPing && S.lastPing.ok) ok('The last connection check (' + when(S.lastPing.at) + ') passed: GitHub has this website\'s Lab secret.');
+    else meh('No connection check yet from this browser: type  ping  (about a minute).');
+    const last = runs()[0];
+    if (last) {
+      let j = null;
+      try { j = await (await fetch(API + 'job/' + encodeURIComponent(last.id))).json(); } catch (e) { /* below */ }
+      if (!j || !j.state) meh('Your last run (' + when(last.made) + ') isn\'t on this website any more.');
+      else if (j.state === 'done') ok('Your last run (' + (last.what || '') + ', ' + when(j.made) + ') came back with its report.');
+      else if (j.state === 'failed') { bad('Your last run (' + when(j.made) + ') didn\'t finish: ' + (j.error || '?')); }
+      else meh('Your last run (' + when(j.made) + ') is still ' + j.state + (j.github && j.github.url ? ': ' + j.github.url : '') + '.');
+      if (j && j.bad_reports) bad('GitHub\'s report for it was refused ' + j.bad_reports + ' time' + (j.bad_reports > 1 ? 's' : '') + ': the Lab secrets don\'t match.');
+    }
+    T.line('notify ' + (S.bell ? 'on' : 'off') + ' · ' + changedFiles().length + ' changed file' + (changedFiles().length === 1 ? '' : 's') + ' · ' + checks() + ' tests known', 'dim');
+  }
+
+  // grep: words in the files (fetches the ones it needs from GitHub, a few at a time)
+  async function grep(args) {
+    if (!args.length) { T.dim('What to look for? Like  grep busy  or  grep "always @" hardware/rtl'); return; }
+    const words = args[0], where = (args[1] || '').replace(/\/+$/, '');
+    let re;
+    try { re = new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); } catch (e) { T.bad('Can\'t look for that.'); return; }
+    const kinds = /\.(v|sv|vh|py|sh|md|yml|yaml|cst|xdc|txt)$/;
+    const pool = allPaths().filter((p) => kinds.test(p) && (where ? p.startsWith(where + '/') || p === where : /^(verilog|simulation|hardware\/(rtl|sim|boards|host|tools))\//.test(p)));
+    if (!pool.length) { T.bad('No files to look in' + (where ? ' under ' + where : '') + '.'); return; }
+    T.dim('  looking in ' + pool.length + ' files…');
+    let hits = 0, filesHit = 0;
+    const out = [];
+    for (let i = 0; i < pool.length; i += 8) {
+      const texts = await Promise.all(pool.slice(i, i + 8).map((p) => (current(p) != null ? Promise.resolve(current(p)) : getText(p).catch(() => ''))));
+      texts.forEach((text, k) => {
+        const p = pool[i + k];
+        let any = false;
+        String(text).split('\n').forEach((line, n) => {
+          if (re.test(line) && hits < 200) { out.push([p, n + 1, line.trim().slice(0, 150)]); hits++; any = true; }
+        });
+        if (any) filesHit++;
+      });
+    }
+    let last = '';
+    out.forEach(([p, n, line]) => { if (p !== last) { T.acc(p); last = p; } T.line(String(n).padStart(5) + '  ' + line); });
+    T.dim('  ' + (hits ? hits + (hits >= 200 ? '+' : '') + ' line' + (hits === 1 ? '' : 's') + ' in ' + filesHit + ' file' + (filesHit === 1 ? '' : 's') + ' · open FILE:LINE goes there' : 'not found'));
+  }
+
+  // compare: what changed between two runs
+  async function compare(args) {
+    const list = runs();
+    const pick = (a, d) => { const n = parseInt(a, 10); return n >= 1 && n <= list.length ? list[n - 1] : list[d]; };
+    const A = pick(args[1], 1), B = pick(args[0], 0);
+    if (!A || !B || A.id === B.id) { T.dim('There need to be two runs from this browser. Type  runs  for the list.'); return; }
+    let a, b;
+    try { [a, b] = await Promise.all([A, B].map((x) => fetch(API + 'job/' + encodeURIComponent(x.id)).then((r) => r.json()))); } catch (e) { T.bad('Couldn\'t reach the website.'); return; }
+    const ra = (a && a.report) || {}, rb = (b && b.report) || {};
+    if (!ra.results || !rb.results) { T.dim('Both runs need a report.'); return; }
+    T.acc('compare: ' + (A.what || 'run') + ' (' + when(A.made) + ')  →  ' + (B.what || 'run') + ' (' + when(B.made) + ')');
+    const key = (x) => x.kind + ':' + x.name, ma = {}, mb = {};
+    ra.results.forEach((x) => { ma[key(x)] = x; }); rb.results.forEach((x) => { mb[key(x)] = x; });
+    let same = 0, changed = 0;
+    Object.keys(Object.assign({}, ma, mb)).sort().forEach((k) => {
+      const x = ma[k], y = mb[k];
+      const kind = k.split(':')[0].toUpperCase().padEnd(6), name = k.split(':').slice(1).join(':');
+      if (x && y && x.ok === y.ok && (x.gates || 0) === (y.gates || 0)) { same++; return; }
+      changed++;
+      if (!x) T.line('+ ' + kind + name + (y.ok ? '  ✓ (new in the later run)' : '  ✗ (new, and failing)'), y.ok ? 'ok' : 'bad');
+      else if (!y) T.dim('- ' + kind + name + '  (not in the later run)');
+      else if (x.ok !== y.ok) T.line((y.ok ? '✓ ' : '✗ ') + kind + name + (y.ok ? '  fixed' : '  broke: ' + (y.why || '')), y.ok ? 'ok' : 'bad');
+      else { const d = (y.gates || 0) - (x.gates || 0); T.line('~ ' + kind + name + '  ' + (d > 0 ? '+' : '') + d.toLocaleString('en-US') + ' gates (' + Number(y.gates).toLocaleString('en-US') + ')', d > 0 ? 'warn' : 'ok'); }
+    });
+    T.dim('  ' + changed + ' different · ' + same + ' the same');
+    const fa = ra.board && ra.board.build && ra.board.build.fmax_mhz, fb = rb.board && rb.board.build && rb.board.build.fmax_mhz;
+    if (fa && fb && fa !== fb) T.line('[board] fastest clock ' + fa + ' → ' + fb + ' MHz', fb >= fa ? 'board ok' : 'board bad');
+  }
+
   // typing in the terminal
   $('#tform').addEventListener('submit', (e) => { e.preventDefault(); const v = tin.value; tin.value = ''; command(v); });
   tin.addEventListener('keydown', (e) => {
@@ -1223,6 +1672,7 @@
     let pool;
     if (parts.length <= 1) pool = COMMANDS;
     else if (['test', 'tests', 'board'].includes(parts[0])) pool = ['all', 'mine', 'file', '--board', '--no-board', '--no-synth', '--waves'].concat(S.tests.map((t) => t.name.split(/\s+/)[0].toLowerCase()));
+    else if (parts[0] === 'notify') pool = ['on', 'off'];
     else if (parts[0] === 'set') pool = parts.length === 2 ? ['board', 'synth', 'waves'] : ['on', 'off', 'all', 'failed'];
     else if (parts[0] === 'look') pool = ['day', 'night', 'auto'];
     else pool = allPaths().concat([...new Set(allPaths().filter((p) => p.includes('/')).map((p) => p.split('/')[0] + '/'))]);
@@ -1235,12 +1685,47 @@
     else T.dim(hits.slice(0, 30).join('   '));
   });
 
+  // ── drop .v files on the page: a file with the same name is replaced, anything else is new ────────
+  let dragDepth = 0;
+  const dropBox = $('#drop');
+  const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; dropBox.hidden = false; });
+  addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dropBox.hidden = true; });
+  addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  addEventListener('drop', async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragDepth = 0; dropBox.hidden = true;
+    const files = [...e.dataTransfer.files].filter((f) => /\.(v|cst)$/.test(f.name) && f.size < 400 * 1024);
+    if (!files.length) { toast('Only .v (and .cst) files, under 400 KB.'); return; }
+    panel('term');
+    for (const f of files) {
+      const text = await f.text();
+      const same = allPaths().filter((p) => base(p) === f.name && editable(p));
+      const p = same.length === 1 ? same[0] : (/_test(bench)?\.v$|_tb\.v$/.test(f.name) ? 'simulation/' : 'verilog/') + f.name.replace(/[^A-Za-z0-9_.-]/g, '_');
+      if (!editable(p)) { T.bad(f.name + ': not a name the Lab can use.'); continue; }
+      const isNew = !S.files.some((x) => x.path === p);
+      const original = isNew ? null : await getText(p).catch(() => null);
+      if (original === text) { T.dim(f.name + ' is the same as GitHub\'s ' + p + '.'); continue; }
+      S.changes[p] = { text, base: shaOf(p), new: isNew };
+      T.ok((isNew ? 'New file ' : 'Replaced ') + p + ' with your ' + f.name + ' (' + text.split('\n').length + ' lines).');
+      openFile(p);
+    }
+    saveChanges(); renderChanges(); renderTree(); renderTabs();
+  });
+  $('#find').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const first = $('#tree button:not(.fold)');
+    if (first) { e.preventDefault(); first.click(); }
+  });
+
   // ── starting up ────────────────────────────────────────────────────────────────────────────────
-  T.acc('Hyperion Lab');
-  T.dim('Type  help  to see what it can do, or  test  to run the tests. Your changes stay in this browser until you run or save them.');
+  T.line('┌─ hyperion-lab ──────────────────────────────────────────────┐', 'frame');
+  T.line('│ the chip and the board · the tests run on GitHub, live here │', 'frame');
+  T.line('└─────────────────────────────────────────────────────────────┘', 'frame');
+  T.dim('Type  help  to see what it can do,  test  to run the tests, or  ping  to check the connection. Your changes stay in this browser until you run or save them.');
   renderTabs(); renderChanges(); welcome(); status();
   fetch(API + 'status').then((r) => r.json()).then((s) => {
-    S.repo = s.repo || S.repo; S.ready = !!s.ready;
+    S.repo = s.repo || S.repo; S.hwRepo = s.hardware_repo || S.hwRepo; S.ready = !!s.ready; S.secretId = s.secret_id || '';
     if (!S.ready) T.warn('The Lab isn\'t set up on this website yet, so runs won\'t start. You can still look through everything. The Welcome tab says how to set it up.');
     welcome(); status();
   }).catch(() => { S.ready = null; status(); });
@@ -1248,7 +1733,7 @@
     .then(() => loadTests().catch((e) => { T.bad('Couldn\'t read the test list: ' + e.message); }))
     .then(() => {
       renderTree(); showTests(); status();
-      if (S.files.length) T.dim(S.files.length + ' files and ' + checks() + ' tests, from main @ ' + S.sha.slice(0, 7) + (S.message ? ' (' + S.message.slice(0, 60) + ')' : ''));
+      if (S.files.length) T.dim(S.files.length + ' files and ' + checks() + ' tests · the chip @ ' + S.sha.slice(0, 7) + (S.hwSha ? ' · the board @ ' + S.hwSha.slice(0, 7) : '') + (S.message ? ' (' + S.message.slice(0, 60) + ')' : ''));
       const n = changedFiles().length;
       if (n) T.warn('You have ' + n + ' changed file' + (n > 1 ? 's' : '') + ' from before: ' + changedFiles().map(base).join(', ') + '.  test  runs the tests they use.');
       const open = S.open.filter((p) => allPaths().includes(p));

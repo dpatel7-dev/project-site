@@ -19,6 +19,8 @@ os.environ['PIGEON_DATA'] = os.path.join(DATA, 'pigeon-data')
 os.environ['SITE_DATA'] = os.path.join(DATA, 'site-data')
 sys.path.insert(0, HERE)
 import site_app  # noqa: E402
+import site_hyperion  # noqa: E402
+site_hyperion.TRACKING = False   # no looking at real runs on GitHub (test_hyperion_lab_watches_github uses a pretend one)
 
 
 def call(path, method='GET', body=b'', host='djp7.pythonanywhere.com', headers=None):
@@ -657,8 +659,9 @@ class Site(unittest.TestCase):
         code, h, body = call('/hyperion/lab')
         lab = body.decode()
         self.assertEqual(code, 200)
-        # the Lab is a whole environment: files, the editor, the terminal and the panels, on DiceOS's paper
-        for bit in ('id="tree"', 'id="code"', 'id="tin"', 'hyperion-lab $', 'data-p="tests"', 'data-p="board"', 'data-p="waves"', 'id="key"',
+        # the Lab is a whole environment: files, the editor, the terminal and the panels, in a terminal app's window on DiceOS's paper
+        for bit in ('id="tree"', 'id="code"', 'id="tin"', 'hyperion-lab <b>~</b> $', 'data-p="tests"', 'data-p="board"', 'data-p="waves"', 'data-p="gh"', 'id="key"',
+                    'class="win tui"', 'class="lights"', 'data-title="files"', 'class="keys"', 'id="stop"', 'id="bell"',
                     '/hyperion/lab.js', '/hyperion/wave.js', '/hyperion/chip.js', 'class="dtop"', "localStorage.getItem('djp7-look')"):
             self.assertIn(bit, lab)
         self.assertNotIn('<header class="stop">', lab)  # its own bar, not the site's
@@ -769,6 +772,7 @@ class Site(unittest.TestCase):
 
     def lab_ready(self):
         import site_hyperion
+        shutil.rmtree(site_hyperion._jobs(), ignore_errors=True)   # each test starts with no runs (20 an hour is the limit)
         cfg_path = site_hyperion.config_path()
         os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
         with open(cfg_path, 'w') as f:
@@ -956,6 +960,211 @@ class Site(unittest.TestCase):
             self.assertEqual(code, 403)
         code, h, body = call('/hyperion/lab/api/run', 'POST', json.dumps({'key': 'copper-otter-nebula-mint-42'}).encode(), headers=guess)
         self.assertEqual(code, 429)  # even the right key has to wait now
+
+    def test_hyperion_lab_two_repos_and_ping(self):
+        sh = self.lab_ready()
+        asked, real = [], sh.dispatch
+        sh.dispatch = lambda cfg, job_id, site, board=False: asked.append(board)
+        key = 'copper-otter-nebula-mint-42'
+        try:
+            # a board file: it goes with its repo, and the board check comes with it
+            hw = {'repo': 'hardware', 'path': 'rtl/hb_uart.v', 'content': 'module hb_uart_rx;\nendmodule\n'}
+            chip = {'path': 'verilog/hyperion_tpu.v', 'content': 'module hyperion_tpu;\nendmodule\n'}
+            code, job = self.lab_api('run', {'key': key, 'files': [hw, chip]})
+            self.assertEqual(code, 200, job)
+            self.assertEqual((job['board'], asked[-1]), (True, True))
+            self.assertEqual(job['files'], [{'path': 'rtl/hb_uart.v', 'lines': 3, 'repo': 'hardware'}, {'path': 'verilog/hyperion_tpu.v', 'lines': 3}])
+            given = self.lab_api('job/%s/input?part=board' % job['id'])[1]
+            self.assertEqual([f.get('repo', 'chip') for f in given['files']], ['hardware', 'chip'])
+            self.assertEqual(self.lab_api('run', {'key': key, 'files': [hw], 'tests': []})[0], 200)   # a board change on its own
+            for bad in ({'repo': 'hardware', 'path': 'verilog/x.v'}, {'repo': 'hardware', 'path': 'tools/board.py'},
+                        {'repo': 'hardware', 'path': 'boards/../x.v'}, {'repo': 'chip', 'path': 'rtl/x.v'}, {'repo': 'other', 'path': 'verilog/x.v'}):
+                self.assertEqual(self.lab_api('run', {'key': key, 'files': [dict(bad, content='x')]})[0], 400, bad)
+            same = dict(hw, repo='hardware')
+            self.assertEqual(self.lab_api('run', {'key': key, 'files': [hw, same]})[0], 400)
+            self.assertEqual(self.lab_api('run', {'key': key, 'files': [hw, dict(chip, path='rtl/hb_uart.v')]})[0], 400)  # a chip file in rtl/
+
+            # check the connection: a job with nothing to run, and a signed answer
+            self.assertEqual(self.lab_api('ping', {'key': 'nope'})[0], 403)
+            code, ping = self.lab_api('ping', {'key': key})
+            self.assertEqual((code, ping['ping'], ping['board'], ping['which']), (200, True, False, 'none'))
+            self.assertTrue(self.lab_api('job/%s/input?part=run' % ping['id'])[1]['ping'])
+            self.assertEqual(self.lab_report(ping['id'], {'ok': True, 'ping': True, 'text': 'HYPERION LAB: connection check'}), 200)
+            self.assertEqual(self.lab_api('job/' + ping['id'])[1]['state'], 'done')
+            # the status says which secret the website has, never the secret
+            st = self.lab_api('status')[1]
+            self.assertEqual(st['secret_id'], sh.secret_id('ab' * 32))
+            self.assertEqual(st['hardware_repo'], 'dpatel7-dev/hyperion-hardware')
+            self.assertNotIn('ab' * 32, json.dumps(st))
+        finally:
+            sh.dispatch = real
+
+    def test_hyperion_lab_explains_a_wrong_secret(self):
+        sh = self.lab_ready()
+        real = sh.dispatch
+        sh.dispatch = lambda cfg, job_id, site, board=False: None
+        key = 'copper-otter-nebula-mint-42'
+        try:
+            code, job = self.lab_api('run', {'key': key, 'which': 'all'})
+            body = json.dumps({'ok': True}).encode()
+            # a report signed with some other secret: refused, and kept in mind, but the run goes on
+            code, got = self.lab_api('job/%s/report' % job['id'], body, headers={'HTTP_X_LAB_SIGNATURE': '0' * 64, 'HTTP_X_LAB_SECRET_ID': '1234abcd'})
+            self.assertEqual(code, 403)
+            self.assertIn(sh.secret_id('ab' * 32), got['error'])
+            now = self.lab_api('job/' + job['id'])[1]
+            self.assertEqual((now['state'], now['bad_reports'], now['secret_ids']), ('running' if now['started'] else 'waiting', 1,
+                                                                                    {'site': sh.secret_id('ab' * 32), 'github': '1234abcd'}))
+            self.assertIn('1234abcd', sh.secret_trouble(sh.load_job(job['id'])))
+            # the right report still gets in
+            self.assertEqual(self.lab_report(job['id'], {'ok': True}), 200)
+            # a connection check with the wrong secret says so straight away
+            code, ping = self.lab_api('ping', {'key': key})
+            self.lab_api('job/%s/report' % ping['id'], body, headers={'HTTP_X_LAB_SIGNATURE': 'f' * 64, 'HTTP_X_LAB_SECRET_ID': 'not hex!'})
+            failed = self.lab_api('job/' + ping['id'])[1]
+            self.assertEqual((failed['state'], failed['help'], failed['secret_ids']['github']), ('failed', 'secret', ''))
+            self.assertIn('HYPERION_LAB_SECRET', failed['error'])
+            self.assertIn('site_hyperion.py show', failed['error'])
+        finally:
+            sh.dispatch = real
+        # a secret pasted with a new line on the end still checks out
+        cfg = sh.config()
+        cfg['secret'] = ' ' + 'ab' * 32 + '\n'
+        with open(sh.config_path(), 'w') as f:
+            json.dump(cfg, f)
+        sh.dispatch = lambda cfg, job_id, site, board=False: None
+        try:
+            code, job = self.lab_api('run', {'key': key, 'which': 'all'})
+            self.assertEqual(self.lab_report(job['id'], {'ok': True}), 200)
+        finally:
+            sh.dispatch = real
+
+    def test_hyperion_lab_watches_github(self):
+        sh = self.lab_ready()
+        real = (sh.dispatch, sh._call, sh._github, sh.TRACKING)
+        runs, jobs, cancelled = [], {}, []
+
+        def github(cfg, method, path, body=None):
+            if '/workflows/lab.yml/runs?' in path:
+                return {'workflow_runs': runs}
+            m = re.search(r'/actions/runs/(\d+)/jobs', path)
+            if m:
+                return {'jobs': jobs.get(int(m.group(1)), [])}
+            m = re.search(r'/actions/runs/(\d+)$', path)
+            if m:
+                return [r for r in runs if r['id'] == int(m.group(1))][0]
+            raise AssertionError(path)
+
+        class Done:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def post(cfg, method, path, body=None, timeout=20):
+            cancelled.append(path)
+            return Done()
+        sh.dispatch = lambda cfg, job_id, site, board=False: None
+        sh._call, sh._github, sh.TRACKING = github, post, True
+        key = 'copper-otter-nebula-mint-42'
+        iso = lambda t: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))  # noqa: E731
+        try:
+            code, job = self.lab_api('run', {'key': key, 'which': 'all'})
+            made = job['made']
+            # GitHub hasn't started it: nothing changes for 5 minutes
+            self.assertEqual(sh.track(sh.load_job(job['id']), made + 30)['state'], 'waiting')
+            # it's going: the Lab sees which step GitHub is on
+            runs.append({'id': 77, 'display_title': 'Hyperion Lab ' + job['id'], 'html_url': 'https://github.com/x/runs/77',
+                         'status': 'in_progress', 'conclusion': None, 'created_at': iso(made + 3), 'updated_at': iso(made + 40)})
+            jobs[77] = [{'name': 'run', 'status': 'in_progress', 'conclusion': None, 'html_url': 'u', 'started_at': iso(made + 10),
+                         'steps': [{'name': 'Install iverilog and yosys', 'status': 'completed', 'conclusion': 'success'},
+                                   {'name': 'Run the tests', 'status': 'in_progress', 'conclusion': None}]}]
+            got = sh.track(sh.load_job(job['id']), made + 60)
+            self.assertEqual((got['state'], got['github']['run_id'], got['github']['jobs'][0]['steps'][1]), ('waiting', 77, ['Run the tests', 'in_progress', None]))
+            self.assertEqual(sh.track(sh.load_job(job['id']), made + 65)['github']['looked'], made + 60)   # not again so soon
+            # GitHub finished, the send step failed, and no report came: closed, with the reason
+            runs[0].update(status='completed', conclusion='failure', updated_at=iso(made + 200))
+            jobs[77] = [{'name': 'run', 'status': 'completed', 'conclusion': 'success', 'steps': []},
+                        {'name': 'send', 'status': 'completed', 'conclusion': 'failure', 'steps': []}]
+            self.assertEqual(sh.track(sh.load_job(job['id']), made + 230)['state'], 'waiting')   # a little longer, for the report
+            done = sh.track(sh.load_job(job['id']), made + 300)
+            self.assertEqual((done['state'], done['help']), ('failed', 'secret'))
+            self.assertIn('ran (GitHub says: success)', done['error'])
+            # an old run with no job id in its name: the one that started just after the job
+            code, old = self.lab_api('run', {'key': key, 'which': 'all'})
+            runs.append({'id': 78, 'display_title': 'Hyperion Lab run', 'html_url': 'h', 'status': 'completed', 'conclusion': 'success',
+                         'created_at': iso(old['made'] + 5), 'updated_at': iso(old['made'] + 90)})
+            jobs[78] = [{'name': 'run', 'conclusion': 'success'}, {'name': 'send', 'conclusion': 'success'}]
+            gone = sh.track(sh.load_job(old['id']), old['made'] + 400)
+            self.assertEqual((gone['state'], gone['help'], gone['github']['run_id']), ('failed', 'github', 78))
+            # one GitHub never started
+            runs.clear()
+            code, lost = self.lab_api('run', {'key': key, 'which': 'all'})
+            sh.TRACKING = True
+            self.assertEqual(sh.track(sh.load_job(lost['id']), lost['made'] + 200)['state'], 'waiting')
+            never = sh.track(sh.load_job(lost['id']), lost['made'] + 400)
+            self.assertEqual(never['help'], 'github')
+            self.assertIn('never started', never['error'])
+            # stopping a run: GitHub is told, and a late report is turned away
+            code, going = self.lab_api('run', {'key': key, 'which': 'all'})
+            runs.append({'id': 79, 'display_title': 'Hyperion Lab ' + going['id'], 'status': 'in_progress', 'created_at': iso(going['made'])})
+            self.assertEqual(self.lab_api('job/%s/stop' % going['id'], {'key': 'nope'})[0], 403)
+            code, stopped = self.lab_api('job/%s/stop' % going['id'], {'key': key})
+            self.assertEqual((code, stopped['state'], stopped['help']), (200, 'failed', 'stopped'))
+            self.assertTrue(cancelled[-1].endswith('/actions/runs/79/cancel'))
+            self.assertEqual(self.lab_report(going['id'], {'ok': True}), 409)
+            self.assertEqual(self.lab_api('job/%s/stop' % going['id'], {'key': key})[0], 409)
+        finally:
+            sh.dispatch, sh._call, sh._github, sh.TRACKING = real
+
+    def test_hyperion_lab_file_lists_and_saving_to_both_repos(self):
+        sh = self.lab_ready()
+        calls, real = [], (sh.dispatch, sh._call)
+
+        def github(cfg, method, path, body=None):
+            calls.append((method, path, body))
+            if path.endswith('/commits/main'):
+                return {'sha': 's' * 40}
+            if '/git/trees/' in path and method == 'GET':
+                return {'tree': [{'path': 'rtl/hb_uart.v', 'type': 'blob'}, {'path': 'rtl', 'type': 'tree'}]}
+            if '/git/commits/' in path:
+                return {'tree': {'sha': 'tree0'}}
+            if path.endswith('/git/trees'):
+                return {'sha': 'tree1'}
+            if path.endswith('/git/commits'):
+                return {'sha': 'commit1'}
+            if path.endswith('/git/refs'):
+                return {}
+            if path.endswith('/pulls'):
+                n = len([c for c in calls if c[1].endswith('/pulls')])
+                return {'html_url': 'https://github.com/%s/pull/%d' % (path.split('/')[2] + '/' + path.split('/')[3], n), 'number': n}
+            raise AssertionError(path)
+        sh.dispatch = lambda cfg, job_id, site, board=False: None
+        sh._call = github
+        key = 'copper-otter-nebula-mint-42'
+        try:
+            code, tree = self.lab_api('tree?repo=hardware')
+            self.assertEqual((code, tree['repo'], tree['paths']), (200, 'dpatel7-dev/hyperion-hardware', ['rtl/hb_uart.v']))
+            n = len(calls)
+            self.assertEqual(self.lab_api('tree?repo=hardware')[1]['sha'], 's' * 40)
+            self.assertEqual(len(calls), n)   # kept for a while: GitHub isn't asked again
+            self.assertEqual(self.lab_api('tree?repo=../x')[0], 400)
+            calls.clear()
+            files = [{'path': 'verilog/hyperion_tpu.v', 'content': 'module a;\nendmodule'},
+                     {'repo': 'hardware', 'path': 'rtl/hb_uart.v', 'content': 'module b;\nendmodule'}]
+            passed = {'ok': True, 'commit_full': 'c' * 40, 'summary': {'total': 3, 'sim_pass': 3}, 'text': 'REPORT',
+                      'board': {'ok': True, 'hw_commit_full': 'd' * 40}}
+            code, job = self.lab_api('run', {'key': key, 'files': files, 'note': 'faster uart'})
+            self.assertEqual(self.lab_report(job['id'], dict(passed, board={'ok': False, 'hw_commit_full': 'd' * 40})), 200)
+            self.assertEqual(self.lab_api('job/%s/save' % job['id'], {'key': key})[0], 409)   # the board check didn't pass
+            code, job = self.lab_api('run', {'key': key, 'files': files, 'note': 'faster uart'})
+            self.assertEqual(self.lab_report(job['id'], passed), 200)
+            code, saved = self.lab_api('job/%s/save' % job['id'], {'key': key})
+            self.assertEqual(code, 200, saved)
+            self.assertEqual([p['repo'] for p in saved['saved']['prs']], ['dpatel7-dev/hyperion', 'dpatel7-dev/hyperion-hardware'])
+            trees = [b for m, p, b in calls if p.endswith('/git/trees')]
+            self.assertEqual([[t['path'] for t in x['tree']] for x in trees], [['verilog/hyperion_tpu.v'], ['rtl/hb_uart.v']])
+            parents = [b['parents'] for m, p, b in calls if p.endswith('/git/commits')]
+            self.assertEqual(parents, [['c' * 40], ['d' * 40]])
+        finally:
+            sh.dispatch, sh._call = real
 
     def test_only_get_for_our_pages(self):
         self.assertEqual(call('/tot', 'POST', b'x')[0], 405)
