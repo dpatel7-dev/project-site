@@ -79,7 +79,7 @@
   .aiband .btn.main { background: #5fe3c0; }
   .aiband .btn.soft { color: #eef1ff; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(186, 198, 255, .2); }
   .aiband .btn.soft:hover { background: rgba(255, 255, 255, .12); }
-  .tests { min-height: calc(8 * 1.7em + 28px); margin: 0; padding: 14px 16px; border-radius: 18px; font: 500 .9rem/1.7 var(--mono); background: #070a13; color: #7f87a6; box-shadow: inset 0 0 0 1px rgba(186, 198, 255, .12); white-space: pre; overflow: hidden; }
+  .tests { min-height: calc(9 * 1.7em + 28px); margin: 0; padding: 14px 16px; border-radius: 18px; font: 500 .9rem/1.7 var(--mono); background: #070a13; color: #7f87a6; box-shadow: inset 0 0 0 1px rgba(186, 198, 255, .12); white-space: pre; overflow: hidden; }
   .tests .ok { color: #5fe3c0; }
 
   /* ── the die, and what it says ── */
@@ -398,7 +398,7 @@
   if (still) { seen = APPS.slice(0, 3); i = 3; typed = APPS[3][0].length; draw(); } else { draw(); setInterval(tick, 140); }
 
   // AI: Hyperion's tests, ticking through
-  const T = ['$ hyperion lab --run', '  ✓ SIM   MAC unit', '  ✓ SIM   Systolic array 16x16', '  ✓ SIM   Attention unit', '  ✓ SIM   GPT-2 — 12 blocks', '  ✓ SYNTH LoRA unit — 78,160 gates', '  ✓ SIM   FPGA top-level wrapper', 'all passed · copy the report'];
+  const T = ['$ hyperion lab --run', '  ✓ SIM   MAC unit', '  ✓ SIM   Systolic array 16x16', '  ✓ SIM   Attention unit', '  ✓ SIM   GPT-2 — 12 blocks', '  ✓ SYNTH LoRA unit — 78,160 gates', '  ✓ SIM   FPGA top-level wrapper', '  ✓ BOARD Tang Nano 20K — fits, 206 MHz', 'all passed · copy the report'];
   const pre = document.getElementById('tests');
   let n = still ? T.length : 0;
   const show = () => { pre.innerHTML = ''; T.slice(0, n).forEach((t, k) => { const s = document.createElement('span'); if (t.includes('✓') || k === T.length - 1) s.className = 'ok'; s.textContent = t + '\n'; pre.appendChild(s); }); };
