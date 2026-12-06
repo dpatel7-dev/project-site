@@ -19,9 +19,9 @@
   }
   /* by day (or when Day is picked in All apps) */
   @media (prefers-color-scheme: light) { :root:not([data-look=dark]) { --night: #fffaf4; --burrow: #f8efe4; --wood: #efe3d4; --line: #e3d3c0; --cream: #2a2018; --dim: #6e5f4f; --faint: #a3927f; --fox-hi: #c4581a; --moss: #4e8a2e; --sky: #2f6fc4; --sun: #a87a10; --berry: #b8457a; --err: #c8402e; --teal: #23857d; } }
-  :root[data-look=light] { --night: #fffaf4; --burrow: #f8efe4; --wood: #efe3d4; --line: #e3d3c0; --cream: #2a2018; --dim: #6e5f4f; --faint: #a3927f; --fox-hi: #c4581a; --moss: #4e8a2e; --sky: #2f6fc4; --sun: #a87a10; --berry: #b8457a; --err: #c8402e; --teal: #23857d; }
+  :root[data-look=light] { --fox-text: #b4501a; --night: #fffaf4; --burrow: #f8efe4; --wood: #efe3d4; --line: #e3d3c0; --cream: #2a2018; --dim: #6e5f4f; --faint: #a3927f; --fox-hi: #c4581a; --moss: #4e8a2e; --sky: #2f6fc4; --sun: #a87a10; --berry: #b8457a; --err: #c8402e; --teal: #23857d; }
   /* den itself, and Terminal, look the way they really do */
-  .term, .den, .card pre, .card code { --night: #17120e; --burrow: #211a14; --wood: #2d241c; --line: #3d3127; --cream: #f3e9dc; --dim: #ad9c86; --faint: #6d5f50; --fox-hi: #ffb07a; --moss: #9ccf7a; --sky: #82b8ff; --sun: #f2c86b; --berry: #e88aa8; --err: #ff7b6b; --teal: #6cc7c0; color: var(--cream); }
+  .term, .den, .card pre, .card code { --fox-text: #f0843c; --night: #17120e; --burrow: #211a14; --wood: #2d241c; --line: #3d3127; --cream: #f3e9dc; --dim: #ad9c86; --faint: #6d5f50; --fox-hi: #ffb07a; --moss: #9ccf7a; --sky: #82b8ff; --sun: #f2c86b; --berry: #e88aa8; --err: #ff7b6b; --teal: #6cc7c0; color: var(--cream); }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -40,13 +40,13 @@
   .ember canvas { display: block; image-rendering: pixelated; }
   .ember .floor { height: 10px; margin: 2px -14px 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); }
   h1 { margin: 0; font: 650 clamp(2.5rem, 6.6vw, 4.9rem)/.98 var(--display); font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; letter-spacing: -.02em; }
-  h1 em { font-style: italic; font-weight: 500; color: var(--fox); }
+  h1 em { font-style: italic; font-weight: 500; color: var(--fox-text, var(--fox)); }
   .lede { margin: 18px 0 0; max-width: 36em; color: var(--dim); font-size: 1.14rem; }
   .lede b { color: var(--cream); }
 
   /* install, right where you'll want it */
   .term { margin-top: 26px; background: #100c09; border: 1px solid var(--line); border-radius: 12px; padding: 16px 16px 14px; max-width: 640px; }
-  .os { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .os { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; padding: 0; background: none; box-shadow: none; border-radius: 0; }
   .os button { font: 700 .88rem/1 var(--body); color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 8px 12px; cursor: pointer; }
   .os button[aria-pressed=true] { color: var(--night); background: var(--cream); border-color: var(--cream); }
   .cmd { display: flex; align-items: center; gap: 10px; }
@@ -84,7 +84,7 @@
   .bubble { position: relative; flex: 1; background: var(--wood); border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; font-family: var(--body); font-size: 1rem; line-height: 1.4; }
   .bubble::before { content: ""; position: absolute; left: -6px; bottom: 12px; width: 12px; height: 12px; background: var(--wood); transform: rotate(45deg); }
   .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-family: var(--body); }
-  .card h3 { margin: 0 0 6px; font: 700 1.05rem/1.3 var(--mono); color: var(--fox); }
+  .card h3 { margin: 0 0 6px; font: 700 1.05rem/1.3 var(--mono); color: var(--fox-text, var(--fox)); }
   .card.bad { border-color: rgba(255, 123, 107, .6); }
   .card.bad h3 { color: var(--err); font-family: var(--body); }
   .card p { margin: 0 0 8px; }
@@ -98,7 +98,7 @@
   .sub { margin: 0 0 34px; color: var(--dim); max-width: 40em; }
   .rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px 22px; }
   .room { position: relative; border: 1px solid var(--line); border-radius: 12px; padding: 24px 20px 18px; }
-  .room h3 { position: absolute; top: -.85em; left: 14px; margin: 0; padding: 0 8px; background: var(--night); font: 700 1rem/1.5 var(--mono); color: var(--fox); }
+  .room h3 { position: absolute; top: -.85em; left: 14px; margin: 0; padding: 0 8px; background: var(--night); font: 700 1rem/1.5 var(--mono); color: var(--fox-text, var(--fox)); }
   .room p { margin: 0; color: var(--dim); }
   .room p b { color: var(--cream); }
   .room.wide { grid-column: span 2; }

@@ -10,6 +10,9 @@
      typeface, and the picture of hey in the colours it really has. */
   .page { --c: #f2c14e; }
   .screen { --bg: #1c1712; --panel: #261f18; --ink: #f6ecdc; --muted: #b3a491; --line: #3a3026; --accent: #f2c14e; --accent-ink: #f7d47e; --dark: #120e0a; --dark-ink: #f6ecdc; --soft: #2e251c; }
+  /* hey's three colours, deep enough to read on paper by day, and as in the terminal at night */
+  .lvl.safe { color: #3b7a1c; } .lvl.careful { color: #8a5f00; } .lvl.risky { color: #c0392b; }
+  :root[data-look=dark] .lvl.safe { color: #8fd16a; } :root[data-look=dark] .lvl.careful { color: #f2c14e; } :root[data-look=dark] .lvl.risky { color: #ff6b6b; }
 </style>
 </head>
 <body>
@@ -64,9 +67,9 @@
   <section class="wrap" aria-labelledby="safe-title">
     <h2 id="safe-title">How careful it is</h2>
     <ul class="rules">
-      <li><b style="color:#8fd16a">● Safe</b>: it only looks. Enter runs it.</li>
-      <li><b style="color:#f2c14e">● Careful</b>: it moves, makes or changes something. hey asks "Run it? y/n" first.</li>
-      <li><b style="color:#ff6b6b">● Risky</b>: it deletes things for good, uses sudo, runs a script from the internet, or can break things. You type <code>yes</code> first.</li>
+      <li><b class="lvl safe">● Safe</b>: it only looks. Enter runs it.</li>
+      <li><b class="lvl careful">● Careful</b>: it moves, makes or changes something. hey asks "Run it? y/n" first.</li>
+      <li><b class="lvl risky">● Risky</b>: it deletes things for good, uses sudo, runs a script from the internet, or can break things. You type <code>yes</code> first.</li>
       <li>hey has its own rules for this, so a careless AI answer can't slip through as "safe".</li>
     </ul>
   </section>

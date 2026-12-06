@@ -113,6 +113,63 @@ class Site(unittest.TestCase):
         for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'tidy', 'pigeon'):
             self.assertIn(app, v)
 
+    def test_tab_pictures(self):
+        # every page names a whole set of tab pictures, and every one of them is there
+        pages = {'/': 'djp7', '/apps': 'all', '/hyperion': 'hyperion', '/hyperion/forge': 'hyperion', '/dice': 'dice', '/workstation': 'workstation',
+                 '/gossip': 'gossip', '/scout': 'scout', '/start': 'start', '/nope': 'djp7'}
+        for path, name in pages.items():
+            text = call(path)[2].decode()
+            for ref in ('/icons/%s.svg' % name, '/icons/%s-32.png' % name, '/icons/%s-16.png' % name, '/icons/%s-180.png' % name, '/icons/%s.webmanifest' % name):
+                self.assertIn('href="%s"' % ref, text, path)
+            self.assertIn('<meta name="darkreader-lock">', text, path)   # the site's own Night, not Dark Reader's on top of it
+        for name in set(pages.values()):
+            m = json.loads(call('/icons/%s.webmanifest' % name)[2])
+            for icon in m['icons']:
+                code, h, data = call(icon['src'])
+                self.assertEqual((code, h['Content-Type']), (200, icon['type']), icon['src'])
+                if icon['type'] == 'image/png':
+                    self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n')
+                    w, hgt = int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
+                    self.assertEqual('%dx%d' % (w, hgt), icon['sizes'], icon['src'])
+                else:
+                    self.assertTrue(data.startswith(b'<svg '), icon['src'])
+            for size in (16, 32, 180):
+                code, h, data = call('/icons/%s-%d.png' % (name, size))
+                self.assertEqual((code, int.from_bytes(data[16:20], 'big')), (200, size))
+        # the site's own picture where browsers look without being told: an .ico with 16, 32 and 48 in it
+        code, h, ico = call('/favicon.ico')
+        self.assertEqual((code, h['Content-Type']), (200, 'image/x-icon'))
+        self.assertEqual(ico[:6], b'\0\0\1\0\3\0')
+        self.assertEqual([ico[6 + 16 * i] for i in range(3)], [16, 32, 48])
+        code, h, apple = call('/apple-touch-icon.png')
+        self.assertEqual((code, int.from_bytes(apple[16:20], 'big')), (200, 180))
+        # no such picture, and nothing that isn't one
+        for bad in ('/icons/nope-32.png', '/icons/djp7-33.png', '/icons/djp7.png', '/icons/djp7-32.svg', '/icons/../site_app.py', '/icons/'):
+            self.assertEqual(call(bad)[0], 404, bad)
+        # the planner keeps Axiom's own manifest and picture, and DiceWeb has its die
+        planner = call('/planner')[2].decode()
+        self.assertNotIn('/icons/', planner)
+        self.assertNotIn('icons/dice-180.png', planner)
+        dw = call('/diceweb/')[2].decode()
+        self.assertIn('href="icons/dice-180.png"', dw)
+        self.assertEqual(call('/diceweb/icons/dice-180.png')[0], 200)
+
+    def test_words_on_paper_stay_readable(self):
+        # pages drawn for daytime only keep it even when Night is picked (the Lab's paper, the Forge)
+        for path in ('/hyperion/lab', '/hyperion/forge'):
+            self.assertIn('data-look-only="light"', call(path)[2].decode(), path)
+        self.assertIn("o=r.getAttribute('data-look-only')", call('/')[2].decode())
+        # tidy's folders keep their own dark ink at night (the site's --ink turns light then)
+        tidy = call('/tidy')[2].decode()
+        self.assertIn('--fink: #2a1f16', tidy)
+        self.assertNotRegex(tidy, r'\.(folder|ask|card) \{[^}]*color: var\(--ink\)')
+        # a code pill is always dark words on light paper, or light on dark; never the terminal's light words on paper
+        css = open(os.path.join(HERE, 'pages', 'shell', 'site.css')).read()
+        self.assertRegex(css, r'\ncode \{[^}]*background: var\(--soft\)[^}]*color: var\(--ink\)')
+        self.assertIn('@supports not (color: color-mix(in oklab, red, blue))', css)
+        start = call('/start')[2].decode()
+        self.assertRegex(start, r'\.cmdbox code \{[^}]*background: none')
+
     def test_planner(self):
         # Axiom on its own, for anyone with a browser: DiceWeb's page, installable, and kept for no internet
         code, h, body = call('/planner')

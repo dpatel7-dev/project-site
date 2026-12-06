@@ -485,6 +485,8 @@ def planner_routes(environ, start_response, path):
             return _send(start_response, '404 Not Found', 'not found\n', 'text/plain; charset=utf-8')
         page = page.replace('<head>', '<head>' + PLANNER_HEAD, 1).replace('<title>DiceWeb</title>', '<title>Axiom</title>', 1)
         page = page.replace('<meta name="theme-color" content="#ffffff">', '<meta name="theme-color" content="#0a0c10">', 1)
+        # Axiom's own pictures, not DiceWeb's die
+        page = page.replace('<link rel="icon" type="image/png" sizes="32x32" href="icons/dice-32.png"><link rel="apple-touch-icon" sizes="180x180" href="icons/dice-180.png">', '', 1)
         return _send(start_response, '200 OK', page)
     if path == '/planner.webmanifest':
         return _send(start_response, '200 OK', json.dumps(PLANNER_MANIFEST), 'application/manifest+json')
@@ -1215,8 +1217,18 @@ def application(environ, start_response):
         if answer is not None:
             return answer
 
+    # the tab pictures: the site's own at /favicon.ico, and a whole set for every page under /icons/
+    if path in ('/favicon.ico', '/apple-touch-icon.png') or path.startswith('/icons/'):
+        got = site_shell.icon_file(path)
+        if got is None:
+            return _send(start_response, '404 Not Found', 'not found\n', 'text/plain; charset=utf-8')
+        data, ctype = got
+        start_response('200 OK', [('Content-Type', ctype), ('Content-Length', str(len(data))), ('Cache-Control', 'public, max-age=86400'),
+                                  ('X-Content-Type-Options', 'nosniff')])
+        return [data] if method != 'HEAD' else [b'']
+
     # gossip's chat hub keeps the addresses every gossip install already knows
-    if path in ('/api', '/install.sh', '/install.ps1', '/healthz', '/favicon.ico'):
+    if path in ('/api', '/install.sh', '/install.ps1', '/healthz'):
         return gossip.application(environ, start_response)
     if path in ('/gossip', '/gossip/'):
         return _docked(gossip.application, dict(environ, PATH_INFO='/'), start_response, 'gossip', 'scroll')

@@ -14,7 +14,7 @@
     --term: #121417;
     --term-ink: #e4e6ea;
     --term-dim: #8a8f99;
-    --term-faint: #4c5160;
+    --term-faint: #4c5160; --term-quiet: #868c9d;  /* faint for lines; quiet, a little lighter, for words */
     --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   /* at night (or when Night is picked in All apps) */
@@ -39,20 +39,20 @@
   .term .top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
   .term .top b { font-weight: 700; }
   .term .top span { color: var(--term-dim); }
-  .term .top i { font-style: normal; color: var(--term-faint); }
+  .term .top i { font-style: normal; color: var(--term-quiet); }
   .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .card { border: 1px solid var(--term-faint); border-radius: 8px; padding: 14px 14px 12px; cursor: pointer; text-align: left; font: inherit; color: inherit; background: none; display: flex; flex-direction: column; }
   .card .pic { height: 54px; display: flex; align-items: flex-end; justify-content: center; margin: 4px 0 12px; }
   .card canvas { image-rendering: pixelated; max-width: 100%; height: auto; }
   .card b { font-weight: 700; }
   .card .about { color: var(--term-dim); }
-  .card .more { color: var(--term-faint); }
-  .card .st { color: var(--term-faint); }
+  .card .more { color: var(--term-quiet); }
+  .card .st { color: var(--term-quiet); }
   .card .st .ok { color: var(--c); }
   .card[aria-pressed=true] { border-color: var(--c); }
   .card[aria-pressed=true] b { color: var(--c); }
   .term .hint { margin-top: 18px; color: var(--term-dim); min-height: 1.45em; }
-  .term .from { margin-top: 12px; color: var(--term-faint); }
+  .term .from { margin-top: 12px; color: var(--term-quiet); }
   .try { color: var(--grey); font-size: .88rem; margin: 10px 0 0; }
 
   section.wrap { padding-top: 64px; }

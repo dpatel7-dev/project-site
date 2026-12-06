@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-look="light">
+<html lang="en" data-look="light" data-look-only="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -37,7 +37,7 @@
   .steps button { border: 0; background: none; cursor: pointer; padding: 15px 12px 13px; text-align: left; display: grid; gap: 2px; border-bottom: 3px solid transparent; font: inherit; color: var(--muted); }
   .steps button b { font: 700 .98rem/1.1 var(--read); color: var(--ink); }
   .steps button small { font-size: .8rem; color: var(--faint); }
-  .steps button i { font-style: normal; font: 700 .72rem/1 var(--read); letter-spacing: .12em; text-transform: uppercase; color: var(--sc); }
+  .steps button i { font-style: normal; font: 700 .72rem/1 var(--read); letter-spacing: .12em; text-transform: uppercase; color: var(--sc); color: color-mix(in oklab, var(--sc) 62%, #000); }
   .steps button[aria-selected=true] { background: rgba(255, 255, 255, .8); border-bottom-color: var(--sc); }
   .pane { padding: 22px clamp(16px, 3vw, 28px) 26px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; }
