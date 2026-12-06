@@ -261,7 +261,7 @@ def installer(app, kind, environ):
 # file in /var/www that points here.
 
 CODE = [os.path.join(HERE, 'site_app.py'), os.path.join(HERE, 'site_shell.py'), os.path.join(HERE, 'site_check.py'),
-        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
+        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'site_forge.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
 WSGI_FILES = '/var/www/*_wsgi.py'
 
 
