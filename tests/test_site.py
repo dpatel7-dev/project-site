@@ -1024,6 +1024,123 @@ class Site(unittest.TestCase):
         self.assertTrue(admin('delete/' + rid, {})[1]['ok'])
         self.assertEqual(call('/hyperion/forge/api/status/' + rid)[0], 404)
 
+    def test_hyperion_forge_email(self):
+        # with email on: a code to the address first, updates as it goes, and never a code that matters in an email
+        import site_forge
+        shutil.rmtree(os.path.join(DATA, 'site-data', 'forge'), ignore_errors=True)
+        self.lab_ready()
+        sent, real = [], site_forge._smtp_send
+        site_forge._smtp_send = lambda cfg, msg: sent.append({'to': msg['To'], 'from': msg['From'], 'subject': msg['Subject'], 'body': msg.get_content()})
+        try:
+            self.assertEqual(json.loads(call('/hyperion/forge/api/info')[2])['mail'], False)
+            site_forge._save_mail({'user': 'forge.bot@gmail.com', 'password': 'abcdabcdabcdabcd', 'owner': 'dhruv@example.com', 'site': 'https://djp7.pythonanywhere.com'})
+            self.assertEqual(oct(os.stat(os.path.join(site_forge._home(), 'mail.json')).st_mode & 0o777), '0o600')
+            self.assertEqual(json.loads(call('/hyperion/forge/api/info')[2])['mail'], True)
+            c, h, _ = call('/hyperion/lab/api/unlock', 'POST', json.dumps({'code': 'copper-otter-nebula-mint-42'}).encode())
+            me = {'HTTP_COOKIE': h['Set-Cookie'].split(';')[0]}
+
+            def admin(path, body=None):
+                c, h, data = call('/hyperion/forge/api/admin/' + path, 'POST' if body is not None else 'GET', json.dumps(body).encode() if body is not None else b'', headers=me)
+                return c, json.loads(data)
+            invite = admin('invite', {'label': 'Sam', 'uses': 3})[1]['code']
+            worker = {'HTTP_AUTHORIZATION': 'Bearer ' + admin('worker-token', {})[1]['token']}
+
+            def api(path, body, ip='10.4.4.4'):
+                c, h, data = call('/hyperion/forge/api/' + path, 'POST', json.dumps(body).encode(), headers={'REMOTE_ADDR': ip})
+                return c, json.loads(data)
+
+            def ask(**kw):
+                return api('request', dict({'invite': invite, 'title': 'Pong player', 'about': 'Learn to play Pong from the pixels, with PPO.',
+                                            'file_name': 'train.py', 'base': 'own', 'hours': 2, 'agree': True, 'email': 'sam@example.com', 'nick': 'Sam'}, **kw))
+            self.assertIn('email', ask(email='not-an-address')[1]['error'])
+            self.assertIn('email', ask(email='')[1]['error'])
+            self.assertEqual(sent, [])
+            # the request: no upload token or claim code yet, only an email with a 6-digit code
+            c, got = ask()
+            self.assertEqual(c, 200, got)
+            self.assertEqual((got['verify'], got['sent_to']), (True, 's•••@example.com'))
+            self.assertNotIn('claim', got)
+            self.assertNotIn('upload', got)
+            rid = got['id']
+            self.assertEqual((sent[-1]['to'], sent[-1]['from']), ('sam@example.com', 'Hyperion Forge <forge.bot@gmail.com>'))
+            code = re.search(r'\b(\d{6})\b', sent[-1]['body']).group(1)
+            self.assertIn(code, sent[-1]['subject'])
+            m = site_forge.meta(rid)
+            self.assertEqual(m['state'], 'verifying')
+            self.assertNotIn(code, json.dumps(m))                                     # kept only as a hash
+            self.assertEqual(call('/hyperion/forge/api/status/' + rid)[0], 404)
+            # a new code waits a minute, and the old one stops working
+            self.assertIn('wait', api('resend/' + rid, {})[1])
+            site_forge._save(dict(site_forge.meta(rid), sent_at=0))
+            c, again = api('resend/' + rid, {})
+            self.assertEqual(c, 200, again)
+            old, code = code, re.search(r'\b(\d{6})\b', sent[-1]['body']).group(1)
+            if old != code:
+                c, wrong = api('verify/' + rid, {'code': old})
+                self.assertEqual((c, wrong['left']), (403, site_forge.VERIFY_TRIES - 1))
+            # the right code: now the upload token and the claim code, shown once
+            c, ok = api('verify/' + rid, {'code': code[:3] + ' ' + code[3:]})
+            self.assertEqual(c, 200, ok)
+            self.assertEqual(api('verify/' + rid, {'code': code})[0], 404)            # once only
+            script = b'print("training")\n'
+            self.assertEqual(call('/hyperion/forge/api/upload/' + rid, 'PUT', script, headers={'HTTP_X_UPLOAD_TOKEN': ok['upload']})[0], 200)
+            subjects = [x['subject'] for x in sent]
+            self.assertIn('Got it: Pong player', subjects)
+            self.assertIn('Waiting for you: Pong player', subjects)
+            self.assertEqual(next(x for x in sent if x['subject'].startswith('Waiting'))['to'], 'dhruv@example.com')
+            # approved, training, done: an email each, with the request's page, and never the claim code
+            admin('decide/' + rid, {'approve': True, 'note': 'Nice idea.'})
+            call('/hyperion/forge/api/worker/next', 'POST', b'{}', headers=worker)
+            call('/hyperion/forge/api/worker/result/' + rid, 'PUT', b'PK zip', headers=worker)
+            for want in ('Approved: Pong player', 'Training now: Pong player', 'Ready to claim: Pong player'):
+                mail = next(x for x in sent if x['subject'] == want)
+                self.assertIn('https://djp7.pythonanywhere.com/hyperion/forge?id=' + rid, mail['body'])
+                self.assertIn('Hi Sam', mail['body'])
+                self.assertNotIn(ok['claim'], mail['body'])
+            self.assertIn("Dhruv's note: Nice idea.", next(x for x in sent if x['subject'].startswith('Approved'))['body'])
+            self.assertNotIn('email', json.loads(call('/hyperion/forge/api/status/' + rid)[2]))
+            self.assertEqual(next(r for r in admin('list')[1]['requests'] if r['id'] == rid)['email'], 's•••@example.com')
+            # "no more emails": the address is forgotten (a wrong link does nothing)
+            quiet = re.search(r'quiet=([0-9a-f]+)', sent[-1]['body']).group(1)
+            self.assertEqual(api('quiet/' + rid, {'t': '0' * 32})[0], 403)
+            self.assertEqual(api('quiet/' + rid, {'t': quiet})[0], 200)
+            self.assertNotIn('email', site_forge.meta(rid))
+            # five wrong codes: the request is gone and the invite gets its go back
+            c, got2 = ask(title='Second one', ip='10.4.4.5')
+            uses = admin('list')[1]['invites'][0]['uses_left']
+            for n in range(site_forge.VERIFY_TRIES):
+                c, wrong = api('verify/' + got2['id'], {'code': '%06d' % n if '%06d' % n != code else '999999'}, ip='10.4.4.%d' % (10 + n))
+            self.assertTrue(wrong.get('gone'), wrong)
+            self.assertIsNone(site_forge.meta(got2['id']))
+            self.assertEqual(admin('list')[1]['invites'][0]['uses_left'], uses + 1)
+            # a code runs out
+            c, got3 = ask(title='Third one', ip='10.4.4.6')
+            site_forge._save(dict(site_forge.meta(got3['id']), verify_until=0))
+            self.assertTrue(api('verify/' + got3['id'], {'code': '123456'})[1].get('expired'))
+            # Gmail saying no: the request isn't made (and the invite isn't used)
+            site_forge._smtp_send = lambda cfg, msg: (_ for _ in ()).throw(OSError('535 bad credentials'))
+            before = admin('list')[1]['invites'][0]['uses_left']
+            c, bad = ask(title='Fourth one', ip='10.4.4.7')
+            self.assertEqual(c, 502)
+            self.assertEqual(admin('list')[1]['invites'][0]['uses_left'], before)
+            self.assertIn('535', open(os.path.join(site_forge._home(), 'mail-errors')).read())
+            self.assertNotIn('abcdabcdabcdabcd', open(os.path.join(site_forge._home(), 'mail-errors')).read())
+            # the desk: whether email is on, and a test (which says so when it fails)
+            lst = admin('list')[1]
+            self.assertEqual(lst['mail'], {'on': True, 'from': 'f•••@gmail.com', 'owner': 'd•••@example.com'})
+            self.assertEqual(admin('mail-test', {})[0], 502)
+            site_forge._smtp_send = lambda cfg, msg: sent.append({'to': msg['To'], 'subject': msg['Subject'], 'body': msg.get_content()})
+            self.assertEqual(admin('mail-test', {}), (200, {'ok': True, 'to': 'd•••@example.com', 'error': None}))
+            # an email that can't go never stops the Forge itself
+            site_forge._smtp_send = lambda cfg, msg: (_ for _ in ()).throw(OSError('no internet'))
+            self.assertEqual(admin('delete/' + rid, {})[1], {'ok': True})
+        finally:
+            site_forge._smtp_send = real
+            try:
+                os.remove(os.path.join(site_forge._home(), 'mail.json'))
+            except OSError:
+                pass
+
     def lab_ready(self):
         import site_hyperion
         shutil.rmtree(site_hyperion._jobs(), ignore_errors=True)   # each test starts with no runs (20 an hour is the limit)
