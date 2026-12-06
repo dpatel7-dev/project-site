@@ -745,11 +745,16 @@
       updateRun(j.id, { ok: true, note: 'connected' });
       return;
     }
-    updateRun(j.id, { ok: !!r.ok, note: s.total ? (r.ok ? 'all ' + s.total + ' passed' : s.failed + ' of ' + s.total + ' failed') : '' });
-    if (loud) tell('Hyperion Lab: ' + (r.ok ? 'all ' + (s.total || '') + ' passed' : (s.failed || '?') + ' of ' + (s.total || '?') + ' failed'), (r.board && r.board.build ? boardSummary(r.board) : '') || 'The report is ready.', !!r.ok);
+    const onlyBoard = !s.total && (r.which === 'none' || r.hardware_only) && !!r.board, good = runOk(r);
+    const said = onlyBoard ? (good ? 'board check passed' : 'board check: not yet') : s.total ? (r.ok ? 'all ' + s.total + ' passed' : s.failed + ' of ' + s.total + ' failed') : '';
+    updateRun(j.id, { ok: good, note: said });
+    if (loud) tell('Hyperion Lab: ' + (said || (r.error ? 'it couldn\'t run' : 'nothing ran')), (r.board && r.board.build ? boardSummary(r.board) : '') || 'The report is ready.', good);
     if (loud) {
       if (r.error) T.bad('✗ ' + r.error);
-      else if (s.total) {
+      else if (onlyBoard) {
+        if (good) T.ok('✓ The board check passed.');
+        else T.bad('✗ The board check found a problem: open the Board panel.');
+      } else if (s.total) {
         if (r.ok) T.ok('✓ All ' + s.total + ' passed.');
         else T.bad('✗ ' + s.failed + ' of ' + s.total + ' failed: ' + (r.results || []).filter((x) => !x.ok).map((x) => x.name).join(', '));
       }
@@ -759,7 +764,7 @@
       T.dim('  report · copy · waves' + (r.ok && (j.files || []).length ? ' · save' : '') + '  ← type one of these, or open the panels above.' + (waves ? ' (' + waves + ' waveform' + (waves > 1 ? 's' : '') + ')' : ''));
       freshTab('report'); if (r.board) freshTab('board'); if (waves) freshTab('waves');
     } else {
-      T.dim('Loaded run ' + j.id.slice(0, 8) + ' from ' + when(j.made) + (s.total ? ': ' + (r.ok ? 'all ' + s.total + ' passed' : s.failed + ' of ' + s.total + ' failed') : '') + '. Type  report  to read it.');
+      T.dim('Loaded run ' + j.id.slice(0, 8) + ' from ' + when(j.made) + (said ? ': ' + said : '') + '. Type  report  to read it.');
     }
   }
 
@@ -821,7 +826,7 @@
       return;
     }
     const boardOnly = r.which === 'none' || r.hardware_only;
-    const ok = boardOnly ? !!(r.board && (r.board.ok != null ? r.board.ok : r.board.build && r.board.build.ok)) : !!r.ok;
+    const ok = runOk(r);
     const v = el('div', 'verdict'); v.style.setProperty('--vc', ok ? 'var(--mint)' : 'var(--bad)');
     const parts = [];
     [['sim', 'simulation'], ['synth', 'synthesis'], ['check', 'own checks']].forEach(([k, label]) => { const p = s[k + '_pass'] || 0, f = s[k + '_fail'] || 0; if (p + f) parts.push(label + ' ' + p + '/' + (p + f)); });
@@ -992,6 +997,12 @@
   // ── the board panel ────────────────────────────────────────────────────────────────────────────
   const pctColor = (p) => (p > 100 ? 'var(--bad)' : p > 80 ? 'var(--warn)' : 'var(--ok)');
   const num = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
+  // A run that tested no chip files is judged by its board check; any other run by its tests.
+  function runOk(r) {
+    if (r.which === 'none' || r.hardware_only) return !!(r.board && (r.board.ok != null ? r.board.ok : r.board.build && r.board.build.ok));
+    return !!r.ok;
+  }
+
   function boardSummary(b) {
     const build = (b && b.build) || {};
     if (b && b.error && !build.top) return '[board] couldn\'t run: ' + b.error;
