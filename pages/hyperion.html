@@ -272,6 +272,17 @@
     </div>
   </section>
 
+  <section class="wrap" aria-labelledby="forge-h" style="padding-top:0">
+    <div class="pane labband" style="margin-top:28px">
+      <div>
+        <p class="eyebrow" style="--k: var(--amber)">The Forge</p>
+        <h2 id="forge-h">Have a model trained.</h2>
+        <p>Got an invite? Send a notebook or a script, Dhruv reads it and trains it on the workstation, and you claim the finished model with your code.</p>
+      </div>
+      <a class="btn" href="/hyperion/forge" style="--k: var(--amber)">Open the Forge</a>
+    </div>
+  </section>
+
   <footer class="wrap foot"><a href="/">The front page</a><a href="https://github.com/dpatel7-dev/hyperion">Hyperion on GitHub</a><a href="/dice">DiceOS</a><a href="/apps">The apps</a><a href="/me">Made by Dhruv</a></footer>
 </main>
 
@@ -300,8 +311,8 @@
       facts: ['gradient unit: 18,403 gates', 'SGD weight updates', 'loss 0 in 2 steps'] },
     mem: { tag: 'Where the numbers wait', text: 'Weights and in-between results wait in on-chip memory (SRAM) right beside the array, so the multiply-adds never sit idle waiting for them. Feeding an array fast enough is half of making an AI chip quick.',
       facts: ['on-chip SRAM', 'tested on its own', 'feeds the array'] },
-    io: { tag: 'USB, by way of UART', text: 'On a real board, Hyperion talks to a computer over USB: a starting word goes in, the next word comes out, and four lights show what it\'s doing. The wrapper for an FPGA board is written, tested, and built for a Tang Nano 20K on every change; the board itself comes next.',
-      facts: ['115,200 baud', '4 status lights', 'an FPGA-ready top level'] },
+    io: { tag: 'USB, by way of UART', text: 'On a real board, Hyperion talks to a computer over USB: a starting word goes in, the next word comes out, and four lights show what it\'s doing. The board version is written, tested on a virtual board, and checked to fit an Arty A7-100T on every change; a Jetson Orin Nano will drive the real one.',
+      facts: ['2,000,000 baud', '6 status lights', 'a 16×16 tile at 100 MHz'] },
   };
   const byId = Object.fromEntries(H.PARTS.map((p) => [p.id, p]));
 

@@ -1001,7 +1001,7 @@
       return '[board] ' + (!a.ok ? '? the Arty A7-100T fit didn\'t finish' : (a.verdict === 'too big' ? '✗ too big for' : '✓ fits on') + ' the Arty A7-100T (' +
         num(a.use.dsp) + ' of ' + num(a.capacity.dsp) + ' DSP blocks, ' + num(a.use.logic) + ' of ' + num(a.capacity.logic) + ' LUTs)') + vb;
     }
-    if (build.ok) return '[board] ✓ fits on a ' + (b.board || 'ULX3S 85F') + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made' +
+    if (build.ok) return '[board] ✓ fits, placed and routed with the open tools' + (build.fmax_mhz ? ' · up to ' + build.fmax_mhz + ' MHz' : '') + ' · bitstream made' +
       (b.virtual ? ' · virtual board ' + (b.virtual.scenarios || []).filter((x) => x.ok).length + '/' + (b.virtual.scenarios || []).length : '');
     if (build.fits) return '[board] ~ fits, but the bitstream wasn\'t made';
     return '[board] ✗ ' + (build.why || 'doesn\'t fit yet');
@@ -1013,7 +1013,7 @@
     g.fillStyle = '#f6f4ef'; g.fillRect(0, 0, 100, 60);
     g.fillStyle = '#1d6b4a'; g.fillRect(8, 10, 84, 40);                       // the board
     g.fillStyle = '#145238'; for (let x = 10; x < 90; x += 4) g.fillRect(x, 48, 2, 2);   // the pins along the edge
-    g.fillStyle = '#c9ccd6'; g.fillRect(2, 24, 9, 12); g.fillStyle = '#8a8fa3'; g.fillRect(3, 26, 7, 8);   // USB-C
+    g.fillStyle = '#c9ccd6'; g.fillRect(2, 24, 9, 12); g.fillStyle = '#8a8fa3'; g.fillRect(3, 26, 7, 8);   // USB
     g.fillStyle = '#141728'; g.fillRect(40, 18, 24, 24);                     // the FPGA
     g.fillStyle = '#2b3157'; g.fillRect(42, 20, 20, 20);
     g.fillStyle = '#f5c431'; g.fillRect(44, 22, 2, 2);
@@ -1036,7 +1036,7 @@
     const nb = $('#n-board'); nb.hidden = false;
     const allOk = b.ok != null ? b.ok : !!build.ok;
     nb.className = 'n ' + (allOk ? 'ok' : 'bad'); nb.textContent = allOk ? '✓' : '✗';
-    const h = el('h2', 'ph', 'Board check: Arty A7-100T' + (b.build && !b.build.skipped ? ' · ' + (b.board || 'ULX3S 85F') + ' place and route' : ''));
+    const h = el('h2', 'ph', 'Board check: Arty A7-100T' + (b.build && !b.build.skipped ? ' · open-tools place and route' : ''));
     h.appendChild(el('small', '', 'XC7A100T · 100 MHz' + (build.skipped ? '' : ' · ' + (b.chip || '') + ' · ' + (b.clock_mhz || 25) + ' MHz')));
     box.appendChild(h);
     if (b.error) box.appendChild(el('div', 'hint bad', b.error));
@@ -1056,7 +1056,7 @@
         box.appendChild(el('p', 'fine', 'From synthesis for the Arty\'s chip. The bitstream itself comes from Vivado (hyperion-hardware/docs/BOARDS.md says how).'));
       }
     }
-    if (build.skipped) box.appendChild(el('p', 'bsub', 'Place and route on a ULX3S is skipped in the Lab (it takes about half an hour): GitHub\'s Tests run does it on every push.'));
+    if (build.skipped) box.appendChild(el('p', 'bsub', 'Place and route (the open-tools check) is skipped in the Lab: it takes about half an hour, and GitHub\'s Tests run does it on every push.'));
     if (build.top) {
       let v, c;
       if (build.ok) { v = '✓ Hyperion fits on the board'; c = 'var(--ok)'; }
