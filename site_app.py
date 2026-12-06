@@ -54,6 +54,7 @@ import site_check  # noqa: E402  (the quick "are you a person?" check)
 import site_shell  # noqa: E402  (the dock along the bottom of every page)
 import site_link  # noqa: E402  (DiceLink: a laptop anywhere finding a Dice PC at home)
 import site_hyperion  # noqa: E402  (Hyperion Lab: testing the chip on GitHub, from the website)
+import site_forge  # noqa: E402  (Hyperion Forge: training requests, trained on Dhruv's workstation)
 
 gossip = _load('gossip_hub', 'gossip', 'hub', 'gossip_hub.py')
 pigeon = _load('pigeon_server', 'pigeon', 'server', 'pigeon_server.py')
@@ -260,7 +261,7 @@ def installer(app, kind, environ):
 # file in /var/www that points here.
 
 CODE = [os.path.join(HERE, 'site_app.py'), os.path.join(HERE, 'site_shell.py'), os.path.join(HERE, 'site_check.py'),
-        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
+        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'site_forge.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
 WSGI_FILES = '/var/www/*_wsgi.py'
 
 
@@ -1196,6 +1197,8 @@ def application(environ, start_response):
 
     if path.startswith('/dice/link/'):
         return site_link.route(environ, start_response, path, method)
+    if path.startswith('/hyperion/forge/api/'):
+        return site_forge.route(environ, start_response, path, method)
     if path.startswith('/hyperion/'):
         answer = site_hyperion.route(environ, start_response, path, method, origin(environ))
         if answer is not None:
@@ -1232,8 +1235,11 @@ def application(environ, start_response):
                 return _send(start_response, '200 OK', text, 'text/plain; charset=utf-8')
 
     # Hyperion's two pages: the chip, and the Lab (like the DiceOS page, they're a way in, so no dock)
-    if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/'):
-        name = 'hyperion-lab' if path.startswith('/hyperion/lab') else 'hyperion'
+    if path in ('/hyperion/forge/admin', '/hyperion/forge/admin/') and not site_hyperion.unlocked(environ):
+        start_response('302 Found', [('Location', '/hyperion/lab'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
+        return [b'']   # the Forge's admin page is yours: the Sigil first
+    if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/', '/hyperion/forge', '/hyperion/forge/', '/hyperion/forge/admin', '/hyperion/forge/admin/'):
+        name = {'lab': 'hyperion-lab', 'forge': 'hyperion-forge', 'admin': 'hyperion-forge-admin'}.get(path.rstrip('/').split('/')[-1], 'hyperion')
         if name == 'hyperion-lab' and not site_hyperion.unlocked(environ):
             name = 'hyperion-sigil'   # the Lab is hidden: the Sigil opens it, with the Lab key
         page = _read('pages', name + '.html')

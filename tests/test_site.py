@@ -859,6 +859,114 @@ class Site(unittest.TestCase):
         self.assertEqual(unlock('anything')[0], 503)
         self.assertIn(b'<title>Sigil</title>', call('/hyperion/lab', headers=cookie)[2])
 
+    def test_hyperion_forge(self):
+        import site_forge
+        shutil.rmtree(os.path.join(DATA, 'site-data', 'forge'), ignore_errors=True)
+        self.lab_ready()
+        # the pages: the public one, and the desk (only once the Sigil is open)
+        code, h, body = call('/hyperion/forge')
+        self.assertEqual(code, 200)
+        for bit in (b'Hyperion <b>Forge</b>', b'id="invite"', b'/hyperion/forge/api/', b'name="base" value="kepler" disabled', b'class="p-word">FORGE'):
+            self.assertIn(bit, body)
+        code, h, body = call('/hyperion/forge/admin')
+        self.assertEqual((code, h['Location']), (302, '/hyperion/lab'))
+        self.assertEqual(call('/hyperion/forge/api/admin/list')[0], 403)
+        c, h, _ = call('/hyperion/lab/api/unlock', 'POST', json.dumps({'code': 'copper-otter-nebula-mint-42'}).encode())
+        me = {'HTTP_COOKIE': h['Set-Cookie'].split(';')[0]}
+        self.assertIn(b'Forge <b>desk</b>', call('/hyperion/forge/admin', headers=me)[2])
+
+        def admin(path, body=None):
+            c, h, data = call('/hyperion/forge/api/admin/' + path, 'POST' if body is not None else 'GET', json.dumps(body).encode() if body is not None else b'', headers=me)
+            return c, json.loads(data) if h.get('Content-Type') == 'application/json' else data
+        invite = admin('invite', {'label': 'Sam', 'uses': 2})[1]['code']
+        token = admin('worker-token', {})[1]['token']
+        worker = {'HTTP_AUTHORIZATION': 'Bearer ' + token}
+
+        def ask(**kw):
+            body = dict({'invite': invite, 'title': 'Pong player', 'about': 'Learn to play Pong from the pixels, with PPO.', 'file_name': 'train.ipynb',
+                         'base': 'own', 'hours': 3, 'agree': True}, **kw)
+            c, h, data = call('/hyperion/forge/api/request', 'POST', json.dumps(body).encode(), headers={'REMOTE_ADDR': kw.pop('ip', '10.1.1.1')})
+            return c, json.loads(data)
+        # what's refused
+        self.assertEqual(ask(invite='forge-nope')[0], 403)
+        self.assertIn('notebook', ask(file_name='model.exe')[1]['error'])
+        self.assertIn('ready', ask(base='kepler')[1]['error'])
+        self.assertIn('which file', ask(file_name='project.zip')[1]['error'])
+        self.assertIn('which file', ask(file_name='project.zip', entry='-c.py')[1]['error'])
+        self.assertIn('https://', ask(data_url='https://evil.example.com/x.zip')[1]['error'])
+        self.assertIn('rules', ask(agree=False)[1]['error'])
+        # a request: its id and claim code, then the file
+        c, got = ask(data_url='https://huggingface.co/datasets/x/y')
+        self.assertEqual(c, 200, got)
+        rid, claim = got['id'], got['claim']
+        notebook = json.dumps({'cells': [{'cell_type': 'code', 'source': 'print(1)'}], 'nbformat': 4}).encode()
+        self.assertEqual(call('/hyperion/forge/api/upload/' + rid, 'PUT', notebook, headers={'HTTP_X_UPLOAD_TOKEN': 'wrong'})[0], 404)
+        self.assertEqual(call('/hyperion/forge/api/status/' + rid)[0], 404)        # no file yet: not a request yet
+        c, h, data = call('/hyperion/forge/api/upload/' + rid, 'PUT', notebook, headers={'HTTP_X_UPLOAD_TOKEN': got['upload']})
+        self.assertEqual(c, 200, data)
+        status = json.loads(call('/hyperion/forge/api/status/' + rid)[2])
+        self.assertEqual((status['state'], status['place'], status['title']), ('waiting', 1, 'Pong player'))
+        self.assertNotIn('claim_hash', status)
+        self.assertNotIn('about', status)
+        # the worker gets nothing until you approve it, and you can read the code first
+        self.assertEqual(call('/hyperion/forge/api/worker/next', 'POST', b'{}', headers=worker)[2], b'{"none": true}')
+        self.assertEqual(call('/hyperion/forge/api/worker/next', 'POST', b'{}')[0], 401)
+        self.assertEqual(admin('file/' + rid)[1], notebook)
+        self.assertEqual(admin('decide/' + rid, {'approve': True, 'note': 'looks good'})[1]['state'], 'approved')
+        job = json.loads(call('/hyperion/forge/api/worker/next', 'POST', b'{}', headers=worker)[2])
+        self.assertEqual((job['id'], job['entry'], job['hours'], job['data_url']), (rid, 'upload.ipynb', 3, 'https://huggingface.co/datasets/x/y'))
+        self.assertEqual(call('/hyperion/forge/api/worker/file/' + rid, headers=worker)[2], notebook)
+        c, h, data = call('/hyperion/forge/api/worker/log/' + rid, 'POST', json.dumps({'lines': ['epoch 1 loss 0.9'], 'progress': 40}).encode(), headers=worker)
+        self.assertEqual(json.loads(data), {'ok': True, 'stop': False})
+        status = json.loads(call('/hyperion/forge/api/status/' + rid)[2])
+        self.assertEqual((status['state'], status['progress'], status['log']), ('training', 40, ['epoch 1 loss 0.9']))
+        # not done yet: nothing to claim
+        self.assertEqual(call('/hyperion/forge/api/claim/' + rid, 'POST', json.dumps({'claim': claim}).encode())[0], 409)
+        self.assertEqual(call('/hyperion/forge/api/worker/result/' + rid, 'PUT', b'PK fake zip', headers=worker)[0], 200)
+        # the claim: the wrong code is counted, the right one gives a download that runs out
+        c, h, data = call('/hyperion/forge/api/claim/' + rid, 'POST', json.dumps({'claim': 'nope'}).encode(), headers={'REMOTE_ADDR': '10.2.2.2'})
+        self.assertEqual((c, json.loads(data)['left']), (403, site_forge.BAD_CODES - 1))
+        c, h, data = call('/hyperion/forge/api/claim/' + rid, 'POST', json.dumps({'claim': claim}).encode())
+        self.assertEqual(c, 200)
+        link = json.loads(data)['download']
+        c, h, data = call(link)
+        self.assertEqual((c, data, h['Content-Type']), (200, b'PK fake zip', 'application/zip'))
+        self.assertIn('pong-player-model.zip', h['Content-Disposition'])
+        self.assertEqual(call(link[:-4] + '0000')[0], 403)                       # a forged ticket
+        self.assertTrue(json.loads(call('/hyperion/forge/api/status/' + rid)[2])['claimed'])
+        # a second request uses the invite's last go, then it's used up
+        c, got2 = ask(title='Second one')
+        self.assertEqual(c, 200)
+        self.assertIn('used up', ask(title='Third one')[1]['error'])
+        # stopping from the desk tells the worker; a failure says why
+        old, site_forge.UPLOAD_MAX = site_forge.UPLOAD_MAX, 10
+        try:                                                                   # too big: refused before it's kept
+            self.assertEqual(call('/hyperion/forge/api/upload/' + got2['id'], 'PUT', notebook, headers={'HTTP_X_UPLOAD_TOKEN': got2['upload']})[0], 413)
+        finally:
+            site_forge.UPLOAD_MAX = old
+        self.assertEqual(call('/hyperion/forge/api/upload/' + got2['id'], 'PUT', b'not a notebook', headers={'HTTP_X_UPLOAD_TOKEN': got2['upload']})[0], 400)
+        self.assertEqual(call('/hyperion/forge/api/upload/' + got2['id'], 'PUT', notebook, headers={'HTTP_X_UPLOAD_TOKEN': got2['upload']})[0], 200)
+        admin('decide/' + got2['id'], {'approve': True})
+        call('/hyperion/forge/api/worker/next', 'POST', b'{}', headers=worker)
+        admin('stop/' + got2['id'], {})
+        c, h, data = call('/hyperion/forge/api/worker/log/' + got2['id'], 'POST', b'{"lines": ["x"]}', headers=worker)
+        self.assertTrue(json.loads(data)['stop'])
+        lst = admin('list')[1]
+        self.assertEqual(sorted(r['state'] for r in lst['requests']), ['done', 'failed'])
+        self.assertEqual(lst['invites'], [{'label': 'Sam', 'uses_left': 0, 'made': lst['invites'][0]['made']}])
+        ali = admin('invite', {'label': 'Ali', 'uses': 1})[1]['code']
+        self.assertEqual(ask(title='Never sent', invite=ali)[0], 200)
+        self.assertEqual(admin('list')[1]['invites'][1]['uses_left'], 0)
+        site_forge.tidy(time.time() + 2 * 3600)                                  # a request whose file never came is dropped,
+        self.assertEqual(admin('list')[1]['invites'][1]['uses_left'], 1)         # and the invite gets its go back
+        cfg = site_forge.config()
+        site_forge._save_config(dict(cfg, store_mb=0.001))                     # out of room: new requests wait
+        self.assertEqual(ask(title='No room', invite=ali)[0], 503)
+        site_forge._save_config(cfg)
+        self.assertEqual(lst['most_mb'], site_forge.STORE_MB)
+        self.assertTrue(admin('delete/' + rid, {})[1]['ok'])
+        self.assertEqual(call('/hyperion/forge/api/status/' + rid)[0], 404)
+
     def lab_ready(self):
         import site_hyperion
         shutil.rmtree(site_hyperion._jobs(), ignore_errors=True)   # each test starts with no runs (20 an hour is the limit)
