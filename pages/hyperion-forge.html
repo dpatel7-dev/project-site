@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-look="light">
+<html lang="en" data-look="light" data-look-only="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -37,7 +37,7 @@
   .steps button { border: 0; background: none; cursor: pointer; padding: 15px 12px 13px; text-align: left; display: grid; gap: 2px; border-bottom: 3px solid transparent; font: inherit; color: var(--muted); }
   .steps button b { font: 700 .98rem/1.1 var(--read); color: var(--ink); }
   .steps button small { font-size: .8rem; color: var(--faint); }
-  .steps button i { font-style: normal; font: 700 .72rem/1 var(--read); letter-spacing: .12em; text-transform: uppercase; color: var(--sc); }
+  .steps button i { font-style: normal; font: 700 .72rem/1 var(--read); letter-spacing: .12em; text-transform: uppercase; color: var(--sc); color: color-mix(in oklab, var(--sc) 62%, #000); }
   .steps button[aria-selected=true] { background: rgba(255, 255, 255, .8); border-bottom-color: var(--sc); }
   .pane { padding: 22px clamp(16px, 3vw, 28px) 26px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; }
@@ -102,6 +102,12 @@
     font: 500 .8rem/1.5 var(--mono); color: #2a2a30; white-space: pre-wrap; }
   .note { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(232, 160, 0, .1); box-shadow: inset 0 0 0 1px rgba(232, 160, 0, .35); font-size: .9rem; }
   .hint { color: var(--faint); font-size: .84rem; }
+  /* the email code: six big boxes' worth of digits, and the ways to get another */
+  .verify { display: grid; gap: 14px; padding: 20px; border-radius: 16px; background: linear-gradient(150deg, #fff 40%, rgba(84, 101, 255, .07)); box-shadow: inset 0 0 0 1.5px rgba(84, 101, 255, .35); }
+  .verify h2 { margin: 0; font: 700 1.6rem/1 var(--pixel); }
+  .verify p { margin: 0; color: var(--muted); }
+  .verify .in.code6 { font: 700 1.9rem/1 var(--mono); letter-spacing: .42em; text-align: center; max-width: 15ch; padding: 12px 10px 12px 18px; }
+  .quiet { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 12px; }
   @media (max-width: 680px) {
     .grid, .ticket .codes { grid-template-columns: minmax(0, 1fr); }
     .steps button small { display: none; }
@@ -134,6 +140,7 @@
       <form id="send" class="grid" autocomplete="off">
         <label class="f">Invite code <small>Dhruv gives these out</small><input class="in mono" id="invite" placeholder="forge-xxxx-xxxx-xxxx" required></label>
         <label class="f">Your nickname <small>optional, so Dhruv knows who it is</small><input class="in" id="nick" maxlength="40"></label>
+        <label class="f full" id="email-row" hidden>Your email <small>a code goes to it first, then an email when your model is approved, starts, and is done (never your claim code)</small><input class="in" id="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
         <label class="f full">Name of the model<input class="in" id="title" maxlength="80" placeholder="Pong player, crop-disease spotter, …" required></label>
         <label class="f full">What should it learn to do? <small>and anything Dhruv should know before running it</small><textarea class="in" id="about" maxlength="3000" required></textarea></label>
         <div class="f full"><label class="f" style="margin-bottom:4px">Start from</label>
@@ -160,6 +167,13 @@
         <div class="row full"><label class="agree"><input type="checkbox" id="agree">I read the rules</label><button class="go" id="go" type="submit">Send it</button></div>
         <div class="full"><div class="bar" id="up-bar" hidden><i></i></div><div class="msg" id="send-msg" role="status" aria-live="polite"></div></div>
       </form>
+      <form class="verify" id="verify" hidden autocomplete="off">
+        <h2>Check your email</h2>
+        <p>A 6-digit code went to <b id="v-to"></b>. Type it here to send your model. It works for <span id="v-min">15</span> minutes; look in spam if it isn't there.</p>
+        <div class="row"><input class="in code6" id="v-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="The 6-digit code"><button class="go" id="v-go" type="submit">Send my model</button></div>
+        <div class="row"><button class="ghost" type="button" id="v-again">Send a new code</button><button class="ghost" type="button" id="v-back">Change something</button></div>
+        <div class="msg" id="v-msg" role="status" aria-live="polite"></div>
+      </form>
       <div class="ticket" id="ticket" hidden>
         <h2>Sent. Keep these.</h2>
         <div class="codes">
@@ -174,6 +188,7 @@
     <section class="pane" id="p-check" hidden>
       <form id="check" class="row" autocomplete="off"><label class="f" style="flex:1">Request id<input class="in mono" id="c-id" required></label><button class="go" type="submit">Check</button></form>
       <div class="msg" id="check-msg" role="status" aria-live="polite"></div>
+      <div class="quiet" id="quiet" hidden><span>Stop the emails about this request? (It carries on; you can still check it here.)</span><button class="ghost" type="button" id="quiet-go">Stop emails</button></div>
       <div id="status" hidden>
         <div class="state"><h2 id="s-title"></h2><em id="s-line"></em></div>
         <div class="track" id="track"><span data-s="waiting">Sent</span><span data-s="approved">Approved</span><span data-s="training">Training</span><span data-s="done">Done</span><span data-s="claimed">Claimed</span></div>
@@ -279,25 +294,61 @@
       x.open('PUT', API + 'upload/' + id); x.setRequestHeader('X-Upload-Token', token); x.setRequestHeader('Content-Type', 'application/octet-stream'); x.send(f);
     });
   }
+  let mailOn = false, pending = null;   // pending: the request waiting for its email code (its id and the file)
+  api('info').then((r) => { mailOn = !!(r.ok && r.j.mail); $('#email-row').hidden = !mailOn; $('#email').required = mailOn; if (r.j.code_minutes) $('#v-min').textContent = r.j.code_minutes; });
+  async function sendFile(id, token, claim) {
+    say('#send-msg', 'Uploading ' + file.name + '…'); say('#v-msg', 'Uploading ' + file.name + '…');
+    const u = await upload(id, token, file);
+    $('#go').disabled = false; $('#v-go').disabled = false; $('#up-bar').hidden = true;
+    if (!u.ok) { say(pending ? '#v-msg' : '#send-msg', u.j.error || 'The upload didn\'t work. Try again.', 'bad'); return; }
+    pending = null;
+    $('#send').hidden = true; $('#verify').hidden = true; $('#ticket').hidden = false;
+    $('#t-id').textContent = id; $('#t-claim').textContent = claim;
+    $('#t-watch').href = '?id=' + id;
+    try { localStorage.setItem('forge-last', id); } catch (er) { /* private mode */ }
+    rippleAt($('#ticket'), ['#12b886', '#37b24d', '#1c86e8', '#e8a000']);
+  }
   $('#send').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!file) { say('#send-msg', 'Choose the file to train first.', 'bad'); return; }
     if (!$('#agree').checked) { say('#send-msg', 'Tick that you read the rules.', 'bad'); return; }
-    $('#go').disabled = true; say('#send-msg', 'Sending…');
+    $('#go').disabled = true; say('#send-msg', mailOn ? 'Sending you a code…' : 'Sending…');
     const body = { invite: $('#invite').value, nick: $('#nick').value, title: $('#title').value, about: $('#about').value, base: document.querySelector('input[name=base]:checked').value,
-      file_name: file.name, entry: $('#entry').value, data_url: $('#data').value, hours: +$('#hours').value, agree: true };
+      file_name: file.name, entry: $('#entry').value, data_url: $('#data').value, hours: +$('#hours').value, agree: true, email: $('#email').value.trim() };
     const r = await api('request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) { $('#go').disabled = false; say('#send-msg', r.j.error || 'That didn\'t work.', 'bad'); return; }
-    say('#send-msg', 'Uploading ' + file.name + '…');
-    const u = await upload(r.j.id, r.j.upload, file);
-    $('#go').disabled = false; $('#up-bar').hidden = true;
-    if (!u.ok) { say('#send-msg', u.j.error || 'The upload didn\'t work. Try again.', 'bad'); return; }
-    $('#send').hidden = true; $('#ticket').hidden = false;
-    $('#t-id').textContent = r.j.id; $('#t-claim').textContent = r.j.claim;
-    $('#t-watch').href = '?id=' + r.j.id;
-    try { localStorage.setItem('forge-last', r.j.id); } catch (er) { /* private mode */ }
-    rippleAt($('#ticket'), ['#12b886', '#37b24d', '#1c86e8', '#e8a000']);
+    if (r.j.verify) {   // first the email code
+      pending = { id: r.j.id };
+      $('#go').disabled = false; say('#send-msg', '');
+      $('#send').hidden = true; $('#verify').hidden = false; $('#v-to').textContent = r.j.sent_to; say('#v-msg', '');
+      $('#v-code').value = ''; $('#v-code').focus();
+      return;
+    }
+    await sendFile(r.j.id, r.j.upload, r.j.claim);
   });
+  $('#v-code').addEventListener('input', () => { const d = $('#v-code').value.replace(/\D/g, '').slice(0, 6); $('#v-code').value = d; if (d.length === 6) $('#verify').requestSubmit(); });
+  $('#verify').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!pending) return;
+    const code = $('#v-code').value.replace(/\D/g, '');
+    if (code.length !== 6) { say('#v-msg', 'The code is 6 digits.', 'bad'); return; }
+    $('#v-go').disabled = true; say('#v-msg', 'Checking…');
+    const r = await api('verify/' + encodeURIComponent(pending.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+    if (!r.ok) {
+      $('#v-go').disabled = false;
+      say('#v-msg', (r.j.error || 'That didn\'t work.') + (r.j.left != null ? ' ' + r.j.left + ' tries left.' : ''), 'bad');
+      if (r.j.gone) { pending = null; setTimeout(() => { $('#verify').hidden = true; $('#send').hidden = false; say('#send-msg', 'Send it again for a new code.', 'bad'); }, 2200); }
+      return;
+    }
+    await sendFile(r.j.id, r.j.upload, r.j.claim);
+  });
+  $('#v-again').addEventListener('click', async () => {
+    if (!pending) return;
+    const r = await api('resend/' + encodeURIComponent(pending.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    say('#v-msg', r.ok ? 'A new code went to ' + r.j.sent_to + '. The old one doesn\'t work any more.' : (r.j.error || 'That didn\'t work.'), r.ok ? 'ok' : 'bad');
+    if (r.j.gone) { pending = null; $('#verify').hidden = true; $('#send').hidden = false; }
+  });
+  $('#v-back').addEventListener('click', () => { pending = null; $('#verify').hidden = true; $('#send').hidden = false; say('#send-msg', 'Change what you need, then send it again (a new code comes).'); });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-copy]'); if (!b) return;
     navigator.clipboard.writeText($('#' + b.dataset.copy).textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); });
@@ -344,6 +395,14 @@
   // ── where to start ──
   const q = new URLSearchParams(location.search);
   if (q.get('id')) { $('#c-id').value = q.get('id'); step('check'); watching = q.get('id'); check(watching); }
+  if (q.get('id') && q.get('quiet')) {
+    $('#quiet').hidden = false;
+    $('#quiet-go').addEventListener('click', async () => {
+      const r = await api('quiet/' + encodeURIComponent(q.get('id')), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: q.get('quiet') }) });
+      $('#quiet').firstChild.textContent = r.ok ? 'Done: no more emails about this request.' : (r.j.error || 'That didn\'t work.');
+      $('#quiet-go').hidden = true;
+    });
+  }
   else step('send');
   setTimeout(() => ripple(innerWidth * 0.5, 160), 300);
 })();

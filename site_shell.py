@@ -109,6 +109,17 @@ ICONS = {
     # the Dice die (DiceWeb's die3d.js ISO16): the 1 on the left, the 2 on top, the 3 on the right
     'dice': (['......tttt......', '....tttttttt....', '..tttttttttttt..', '.tttPPttttPPttt.', '.llmmttttttmmrr.', '.llllmmttmmrrSS.', '.llllllmmrrrrSS.', '.lllllllrrSSrrr.', '.lllQQllrrSSrrr.', '.lllQQllrrrrrrr.', '.lllllllSSrrrrr.', '...lllllSSrrr...', '.....lllrrr.....', '.......lr.......'],
              {'t': '#3b3b45', 'l': '#2a2a32', 'r': '#1b1b21', 'm': '#5a5a66', 'P': '#f6f6f8', 'Q': '#e4e4e9', 'S': '#c4c4cc'}),
+    # the site's own: a bold pixel d, striped with the apps' colours, on a dark tile
+    'djp7': (['..........III', '..........III', '..........HHH', '..........HHH', '...GGGGGG.GGG', '..FFFFFFFFFFF', '.EEEE....EEEE',
+              'DDDD......DDD', 'DDD.......DDD', 'CCC.......CCC', 'CCC.......CCC', 'BBBB......BBB', '.BBBB....BBBB', '..AAAAAAAAAAA',
+              '...AAAAAA.AAA'],
+             {'I': '#d39cf5', 'H': '#7c9cff', 'G': '#7cc4ff', 'F': '#2bc4b2', 'E': '#8fd16a', 'D': '#f2c14e', 'C': '#ef6a1f',
+              'B': '#ff7a59', 'A': '#f6a6b8'}),
+    # Hyperion: the chip, from above. Copper pins, a silver edge, and four blocks inside in Hyperion's colours
+    'hyperion': (['...p.p.p.p.p...', '...p.p.p.p.p...', '..CCCCCCCCCCC..', 'ppCkkkkkkkkkCpp', '..CkIIIkMMMkC..', 'ppCkIIIkMMMkCpp',
+                  '..CkIIIkMMMkC..', 'ppCkkkkkkkkkCpp', '..CkAAAkRRRkC..', 'ppCkAAAkRRRkCpp', '..CkAAAkRRRkC..', 'ppCkkkkkkkkkCpp',
+                  '..CCCCCCCCCCC..', '...p.p.p.p.p...', '...p.p.p.p.p...'],
+                 {'p': '#e2a35c', 'C': '#c9cfee', 'k': '#1a2140', 'I': '#7b8cff', 'M': '#5fe3c0', 'A': '#f5c431', 'R': '#ff7aa8'}),
     'find': (['..KKKK......', '.KbbbbK.....', 'KbWbbbbK....', 'KbWbbbbK....', 'KbbbbbbK....', 'KbbbbbbK....', '.KbbbbK.....', '..KKKKSS....',
               '......SSS...', '.......SSS..', '........SSS.', '.........SS.'],
              {'K': '#55555f', 'b': '#9fd3ff', 'W': '#ffffff', 'S': '#c08a4a'}),
@@ -193,54 +204,167 @@ def _mix(colour, other, t):
     return bytes(round(a[i] + (b[i] - a[i]) * t) for i in range(3)) + b'\xff'
 
 
-def tile(grid, ink, colour=None, size=32):
+def tile(grid, ink, colour=None, size=32, back=None, full=False):
     """A square picture for a browser tab: the pixel art as big as fits, crisp, on a
-    rounded tile of a pale version of the colour (or on nothing, with no colour)."""
+    rounded tile of a pale version of the colour (or of `back` exactly, or on nothing).
+    full: the tile fills the whole square and the art keeps to the middle (a home
+    screen's "maskable" icon, which the phone cuts into its own shape)."""
     rows = _trim(grid)
     w, h = max(len(r) for r in rows), len(rows)
-    pad = 3 if colour else 1
-    scale = max(1, min((size - 2 * pad) // w, (size - 2 * pad) // h))
+    tiled = bool(colour or back)
     canvas = [[b'\0\0\0\0'] * size for _ in range(size)]
-    if colour:
-        fill, edge = _mix(colour, '#ffffff', 0.62), _mix(colour, '#ffffff', 0.25)
-        r = max(3, size // 5)
+    if tiled:
+        fill, edge = (_rgba(back), _rgba(back)) if back else (_mix(colour, '#ffffff', 0.62), _mix(colour, '#ffffff', 0.25))
+        r = 0 if full else max(2, size // 5)
         for y in range(size):
             for x in range(size):
                 cx = r if x < r else size - 1 - r if x > size - 1 - r else x
                 cy = r if y < r else size - 1 - r if y > size - 1 - r else y
                 if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
-                    canvas[y][x] = edge if y >= size - max(2, size // 10) else fill
-    ox, oy = (size - w * scale) // 2, (size - h * scale) // 2
-    for y, row in enumerate(rows):
-        for x, ch in enumerate(row):
+                    canvas[y][x] = edge if (not back and y >= size - max(2, size // 10)) else fill
+    # the room the art gets: the middle 58% of a full-bleed tile; at tab sizes, as much as possible, so
+    # the pixels can be whole (a 15-pixel picture is twice as big at 32 with 1 pixel of tile round it);
+    # bigger, most of the tile
+    box = size * 0.58 if full else size if size <= 16 else size - 2 if size <= 48 else size - 2 * (size // 10 if tiled else 1)
+    scale = box / max(w, h)
+    if scale >= 1:
+        scale = int(scale)   # whole pixels, so it stays crisp
+    aw, ah = max(1, int(w * scale)), max(1, int(h * scale))
+    ox, oy = (size - aw) // 2, (size - ah) // 2
+    for y in range(ah):
+        row = rows[min(h - 1, int(y / scale))]
+        for x in range(aw):
+            cx = int(x / scale)
+            ch = row[cx] if cx < len(row) else '.'
             if ch in ink:
                 c = _rgba(ink[ch])
-                if c[3] == 0:
-                    continue
-                for dy in range(scale):
-                    for dx in range(scale):
-                        canvas[oy + y * scale + dy][ox + x * scale + dx] = c
+                if c[3] and 0 <= oy + y < size and 0 <= ox + x < size:
+                    canvas[oy + y][ox + x] = c
     return _png_bytes(size, size, [b''.join(r) for r in canvas])
 
 
-# which picture each page's tab gets
-TAB = {'home': ('all', None), 'start': ('start', '#8fd16a'), 'new': ('new', '#d39cf5'), '': ('scout', '#7c9cff')}
+def _svg(grid, ink, colour=None, back=None):
+    """The same tab picture drawn as an SVG: sharp at any size (browsers that take one use it first)."""
+    rows = _trim(grid)
+    w, h = max(len(r) for r in rows), len(rows)
+    tiled = bool(colour or back)
+    pad = round(max(w, h) * 0.12, 2) if tiled else 0
+    side = max(w, h) + 2 * pad
+    ox, oy = pad + (max(w, h) - w) / 2, pad + (max(w, h) - h) / 2
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %g %g" shape-rendering="crispEdges">' % (side, side)]
+    if tiled:
+        fill = back or '#%02x%02x%02x' % tuple(_mix(colour, '#ffffff', 0.62)[:3])
+        out.append('<rect width="%g" height="%g" rx="%g" fill="%s"/>' % (side, side, round(side * 0.2, 2), fill))
+    for y, row in enumerate(rows):
+        x = 0
+        while x < len(row):
+            ch, run = row[x], 1
+            while x + run < len(row) and row[x + run] == ch:
+                run += 1
+            if ch in ink and _rgba(ink[ch])[3]:
+                out.append('<rect x="%g" y="%g" width="%d" height="1" fill="%s"/>' % (ox + x, oy + y, run, ink[ch]))
+            x += run
+    out.append('</svg>')
+    return ''.join(out)
 
 
-def favicon(here):
-    """<link> tags for this page's tab picture: its app's mascot, or the site's own."""
-    key = ('favicon', here)
+def _ico(pngs):
+    """A .ico file holding PNG pictures (what browsers ask /favicon.ico for), smallest first."""
+    head = struct.pack('<HHH', 0, 1, len(pngs))
+    offset, entries, body = 6 + 16 * len(pngs), b'', b''
+    for size, data in pngs:
+        entries += struct.pack('<BBBBHHII', size % 256, size % 256, 0, 0, 1, 32, len(data), offset + len(body))
+        body += data
+    return head + entries + body
+
+
+# which picture each page's tab gets: (picture, colour of a pale tile) or (picture, None, the tile's colour exactly)
+MAIN_ICON = 'djp7'
+TAB = {'home': ('all', None), 'start': ('start', '#8fd16a'), 'new': ('new', '#d39cf5'),
+       'djp7': ('djp7', None, '#17171c'), 'door': ('djp7', None, '#17171c'), '': ('djp7', None, '#17171c'), 'me': ('djp7', None, '#17171c'),
+       'hyperion': ('hyperion', None, '#0a0d18'), 'emulator': ('dice', None)}
+# what a page is called when it's saved to a home screen, where it opens, and its colour there
+ICON_PAGES = {'djp7': ('djp7', '/', '#17171c'), 'all': ('The apps', '/apps', '#f1f0ec'), 'start': ('Start here', '/start', '#f1f0ec'),
+              'new': ("What's new", '/new', '#f1f0ec'), 'hyperion': ('Hyperion', '/hyperion', '#0a0d18'), 'dice': ('DiceOS', '/dice', '#f1f0ec'),
+              'workstation': ('Dice Workstation', '/workstation', '#f1f0ec')}
+
+
+def _icon_art(name):
+    """(grid, ink, colour, back) for a picture, by its own name or a page's; None if there's no such picture."""
+    if name not in TAB and name not in BY_ID and name not in ICONS and name not in mascots():
+        return None
+    spec = TAB.get(name, (name, BY_ID[name]['c'] if name in BY_ID else None))
+    pic, colour, back = spec[0], spec[1], (spec[2] if len(spec) > 2 else None)
+    art = mascots().get(pic)
+    grid, ink = (art['grid'], art['ink']) if art else ICONS.get(pic, ICONS['all'])
+    return grid, ink, colour, back
+
+
+def icon_name(here):
+    """The name a page's picture files go by (pages with the same picture share them)."""
+    spec = TAB.get(here)
+    pic = spec[0] if spec else here
+    return pic if pic and _icon_art(pic) else MAIN_ICON
+
+
+def icon_file(path):
+    """(bytes, content type) for one of the tab pictures' addresses, or None:
+    /favicon.ico, /apple-touch-icon.png, and /icons/<name>.svg, -<size>.png, -maskable.png and .webmanifest."""
+    if path == '/favicon.ico':
+        name, kind = MAIN_ICON, 'ico'
+    elif path == '/apple-touch-icon.png':
+        name, kind = MAIN_ICON, '180'
+    else:
+        m = re.match(r'^/icons/([a-z0-9]+)(?:-(16|32|48|180|192|512|maskable))?\.(png|svg|webmanifest)$', path)
+        if not m:
+            return None
+        name, size, ext = m.groups()
+        if (ext == 'png') != bool(size):
+            return None
+        kind = size or ext
+    key = ('iconfile', name, kind)
     stamp = _read(os.path.join(HERE, 'pages', 'art.js'))
     hit = _cache.get(key)
     if hit and hit[0] is stamp:
         return hit[1]
-    pic, colour = TAB.get(here, (here, BY_ID[here]['c'] if here in BY_ID else None))
-    art = mascots().get(pic)
-    grid, ink = (art['grid'], art['ink']) if art else ICONS.get(pic, ICONS['all'])
-    small, big = tile(grid, ink, colour, 32), tile(grid, ink, colour or '#ffffff', 180)
-    out = ('<link rel="icon" type="image/png" sizes="32x32" href="%s"><link rel="apple-touch-icon" href="%s">' % (_uri(small), _uri(big)))
+    art = _icon_art(name)
+    if not art:
+        return None
+    grid, ink, colour, back = art
+    if kind == 'ico':
+        out = (_ico([(n, tile(grid, ink, colour, n, back)) for n in (16, 32, 48)]), 'image/x-icon')
+    elif kind == 'svg':
+        out = (_svg(grid, ink, colour, back).encode('utf-8'), 'image/svg+xml')
+    elif kind == 'maskable':
+        pale = '#%02x%02x%02x' % tuple(_mix(colour, '#ffffff', 0.62)[:3]) if colour else '#f1f0ec'
+        out = (tile(grid, ink, None, 512, back or pale, full=True), 'image/png')
+    elif kind == 'webmanifest':
+        title, start, bg = ICON_PAGES.get(name) or ((BY_ID[name]['name'] if name in BY_ID else name), '/' + name, '#f1f0ec')
+        man = {'name': title if name == MAIN_ICON else title + ' · djp7', 'short_name': title, 'start_url': start,
+               'display': 'browser', 'background_color': bg, 'theme_color': bg,
+               'icons': [{'src': '/icons/%s-192.png' % name, 'sizes': '192x192', 'type': 'image/png'},
+                         {'src': '/icons/%s-512.png' % name, 'sizes': '512x512', 'type': 'image/png'},
+                         {'src': '/icons/%s-maskable.png' % name, 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'},
+                         {'src': '/icons/%s.svg' % name, 'sizes': 'any', 'type': 'image/svg+xml'}]}
+        out = (json.dumps(man, ensure_ascii=False).encode('utf-8'), 'application/manifest+json')
+    else:
+        n = int(kind)
+        # a home screen's picture always has a tile behind it (a see-through corner shows up black on a phone)
+        out = (tile(grid, ink, colour or (None if back or n < 180 else '#ffffff'), n, back), 'image/png')
     _cache[key] = (stamp, out)
     return out
+
+
+def favicon(here):
+    """<link> tags for this page's tab picture (its app's mascot, or the site's own), in every size and kind:
+    the SVG for browsers that take one, PNGs for the rest, a bigger one for iPhones and iPads, and a
+    manifest for Android's home screen."""
+    n = icon_name(here)
+    return ('<link rel="icon" href="/icons/{n}.svg" type="image/svg+xml">'
+            '<link rel="icon" href="/icons/{n}-32.png" type="image/png" sizes="32x32">'
+            '<link rel="icon" href="/icons/{n}-16.png" type="image/png" sizes="16x16">'
+            '<link rel="apple-touch-icon" href="/icons/{n}-180.png" sizes="180x180">'
+            '<link rel="manifest" href="/icons/{n}.webmanifest">').format(n=n)
 
 
 def icons():
@@ -308,6 +432,7 @@ def _data(here, kind):
 
 
 # Day or night, set before anything is drawn. Chosen in All apps (Day or Night), or
+# (a page drawn for one look only, like the Lab's, says so with data-look-only on <html>)
 # Auto: by the time of day. Night is from sunset to sunrise, worked out from the
 # date (for about 40 degrees north, the middle of the US and Europe).
 CLOCK = ("function(d){d=d||new Date();var y=d.getFullYear(),n=Math.floor((d-new Date(y,0,0))/864e5),"
@@ -315,10 +440,11 @@ CLOCK = ("function(d){d=d||new Date();var y=d.getFullYear(),n=Math.floor((d-new 
          "h=Math.acos(Math.max(-1,Math.min(1,x)))*12/Math.PI,"
          "s=d.getTimezoneOffset()<Math.max(new Date(y,0,1).getTimezoneOffset(),new Date(y,6,1).getTimezoneOffset())?1:0,"
          "t=d.getHours()+d.getMinutes()/60;return t<12+s-h||t>=12+s+h}")
-LOOK = ("<script>(function(){var r=document.documentElement,l=null;window.djp7ClockNight=" + CLOCK + ";"
+LOOK = ("<script>(function(){var r=document.documentElement,l=null,o=r.getAttribute('data-look-only');window.djp7ClockNight=" + CLOCK + ";"
         "try{l=localStorage.getItem('djp7-look')}catch(e){}"
-        "r.setAttribute('data-look',l==='dark'?'dark':l==='auto'?(djp7ClockNight()?'dark':'light'):'light');"
+        "r.setAttribute('data-look',o==='light'||o==='dark'?o:l==='dark'?'dark':l==='auto'?(djp7ClockNight()?'dark':'light'):'light');"
         "window.djp7Night=function(){return r.getAttribute('data-look')==='dark'}})()</script>")
+LOCK = '<meta name="darkreader-lock">'
 FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
          '<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">')
 
@@ -339,9 +465,11 @@ def topbar(here=''):
 def head(styled, here=''):
     """What goes at the top of <head>: day or night before anything is drawn, the tab's picture, and the styles."""
     css = _read(os.path.join(SHELL, 'dock.css'))
+    # the site has a Night of its own (All apps, Day or Night): Dark Reader's own dark colours on top of it are
+    # what turn words white on white, so it's asked to leave these pages alone
     if styled:
-        return LOOK + favicon(here) + FONTS + '<style>' + _read(os.path.join(SHELL, 'site.css')) + '\n' + css + '</style>'
-    return LOOK + favicon(here) + '<style>' + css + '</style>'
+        return LOOK + LOCK + favicon(here) + FONTS + '<style>' + _read(os.path.join(SHELL, 'site.css')) + '\n' + css + '</style>'
+    return LOOK + LOCK + favicon(here) + '<style>' + css + '</style>'
 
 
 def tail(here, kind):
@@ -356,6 +484,10 @@ def inject(page, here, kind='page', styled=True, dock=True):
     styled: whether the page is built on the site's shared styles (pages/shell/site.css)."""
     page = re.sub(r'<link rel="icon"[^>]*href="data:,"[^>]*>', '', page)  # an empty "no picture" placeholder (pigeon's)
     top, bottom = head(styled and kind == 'page', here), (tail(here, kind) if dock else '')
+    if re.search(r'<link rel="manifest"', page, re.I):
+        top = re.sub(r'<link rel="manifest"[^>]*>', '', top)
+    if re.search(r'<link rel="(?:shortcut )?icon"[^>]*href="(?!data:,)', page, re.I):  # a page with a tab picture of its own keeps it
+        top = re.sub(r'<link rel="icon"[^>]*>', '', top)
     if kind == 'fit':
         bottom = bottom.replace('<nav class="dk"', '<nav class="dk dk-onapp"', 1)
     # the shared styles go first in <head>, so a page's own styles can change them

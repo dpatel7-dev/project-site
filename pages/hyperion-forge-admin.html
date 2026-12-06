@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-look="light">
+<html lang="en" data-look="light" data-look-only="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -65,6 +65,13 @@
       <div class="shown" id="w-shown" hidden></div>
       <p style="margin-top:10px">On the workstation: <code>python3 tools/forge_worker.py --token-file ~/.forge-token</code> (the steps are at the top of that file).</p>
     </section>
+    <section class="glass">
+      <h2>email</h2>
+      <p id="m-state">…</p>
+      <button class="b" id="m-go" type="button" hidden>Send me a test email</button>
+      <div class="shown" id="m-shown" hidden></div>
+      <p style="margin-top:10px">Set it up, or change it, in a PythonAnywhere Bash console: <code>python3 site_forge.py mail</code></p>
+    </section>
     <section class="glass"><h2>room</h2><p id="room">…</p></section>
   </aside>
 </main>
@@ -84,7 +91,7 @@
   function card(q) {
     const c = el('div', 'req'); c.style.setProperty('--sc', COL[q.state] || '#8b8b93');
     const h = el('h3'); h.append(el('span', '', q.title), el('span', 'chip', q.state)); c.appendChild(h);
-    c.appendChild(el('div', 'who', (q.nick || 'no nickname') + ' · invite: ' + (q.invite_label || '?') + ' · ' + new Date(q.made * 1000).toLocaleString()));
+    c.appendChild(el('div', 'who', (q.nick || 'no nickname') + ' · invite: ' + (q.invite_label || '?') + (q.email ? ' · emails ' + q.email : '') + ' · ' + new Date(q.made * 1000).toLocaleString()));
     c.appendChild(el('div', 'about', q.about));
     const f = el('div', 'facts');
     const code = el('a', '', '⬇ ' + (q.file_name || 'the code') + (q.bytes ? ' (' + Math.ceil(q.bytes / 1024) + ' KB)' : '')); code.href = API + 'file/' + q.id; f.appendChild(code);
@@ -114,18 +121,26 @@
     const r = await call('list');
     if (!r.ok) { $('#msg').textContent = r.j.error || 'Couldn\'t load.'; return; }
     const box = $('#reqs'); box.innerHTML = '';
-    const reqs = r.j.requests.filter((q) => q.state !== 'uploading');
+    const reqs = r.j.requests.filter((q) => q.state !== 'uploading' && q.state !== 'verifying');
     $('#req-h').textContent = 'requests · ' + reqs.filter((q) => q.state === 'waiting').length + ' waiting for you';
     if (!reqs.length) box.appendChild(el('div', 'empty', 'Nothing yet. Make an invite and give it to someone.'));
     reqs.forEach((q) => box.appendChild(card(q)));
     const inv = $('#invs'); inv.innerHTML = '';
     r.j.invites.forEach((i) => { const d = el('div', 'inv'); d.append(el('span', '', i.label), el('span', '', i.uses_left + ' left')); inv.appendChild(d); });
     $('#w-state').textContent = r.j.worker ? 'A worker token is set. Making a new one stops the old one working.' : 'No worker token yet: make one, and give it to the worker on your workstation.';
+    const ml = r.j.mail || {};
+    $('#m-state').textContent = ml.on ? 'On: the Forge sends from ' + ml.from + (ml.owner ? ', and tells ' + ml.owner + ' when a request is waiting.' : '. (No address of yours for "waiting" emails.)') + ' People type a code from their email before they can send.'
+      : 'Off: requests don\'t ask for an email. Turn it on with the command below.';
+    $('#m-go').hidden = !(ml.on && ml.owner);
     $('#room').textContent = r.j.used_mb + ' MB used of ' + r.j.most_mb + ' MB. Results are deleted 14 days after they\'re done.';
   }
   $('#inv-go').onclick = async () => {
     const r = await call('invite', { label: $('#inv-label').value, uses: +$('#inv-uses').value });
     if (r.ok) { $('#inv-shown').hidden = false; $('#inv-shown').textContent = r.j.code + '  (shown once: copy it now)'; $('#inv-label').value = ''; load(); }
+  };
+  $('#m-go').onclick = async () => {
+    const r = await call('mail-test', {});
+    $('#m-shown').hidden = false; $('#m-shown').textContent = r.j.ok ? 'Sent to ' + r.j.to + '. Check that inbox (and spam).' : (r.j.error || 'It didn\'t send.');
   };
   $('#w-go').onclick = async () => {
     if (!confirm('Make a new worker token? The old one stops working.')) return;

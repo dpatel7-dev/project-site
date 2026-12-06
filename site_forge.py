@@ -23,7 +23,16 @@ Where things are kept: ~/site-data/forge/ (outside this folder):
   requests/<id>/log.txt     what the training printed
   requests/<id>/result.zip  what it made (gone 14 days after it's done)
 
-States: uploading → waiting (for you) → approved → training → done or failed; or declined.
+States: (verifying →) uploading → waiting (for you) → approved → training → done or failed; or declined.
+
+Email (once you've set it up with `python3 site_forge.py mail`, in a PythonAnywhere Bash console):
+  - a request needs an email address, and a 6-digit code sent to it before the file can go up
+    (the claim code is only shown after that, and is never put in an email);
+  - the person gets an email when their request arrives, is approved or declined, starts training,
+    is done, or stops; and you get one when a request is waiting for you;
+  - the address is kept with the request only, and goes when the request does (or when they press
+    "stop emails"). Without email set up, the Forge works as before, with no address asked for.
+  mail.json                 the Gmail account the Forge sends from (its app password), and yours
 """
 import hashlib
 import hmac
@@ -32,7 +41,12 @@ import os
 import re
 import secrets
 import shutil
+import smtplib
+import ssl
+import sys
 import time
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate, make_msgid
 
 import site_hyperion
 
@@ -52,6 +66,12 @@ BASES_READY = {'own'}                    # Kepler, Hermes and Orion: once they'r
 DATA_HOSTS = ('huggingface.co', 'github.com', 'raw.githubusercontent.com', 'kaggle.com', 'www.kaggle.com', 'zenodo.org',
               'drive.google.com', 'storage.googleapis.com')
 ID = re.compile(r'[A-Za-z0-9_-]{16}')
+VERIFY_MINUTES = 15                      # how long a 6-digit email code works
+VERIFY_TRIES = 5                         # wrong codes before the request is dropped
+RESENDS = 3                              # new codes per request
+RESEND_WAIT = 60                         # seconds between them
+MAILS_PER_ADDRESS = 6                    # codes sent to one email address per hour
+EMAIL = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+")
 
 
 # ── where things are kept ──────────────────────────────────────────────────────────────────────────
@@ -127,21 +147,164 @@ def _used_bytes():
     return total
 
 
+def _refund(m):
+    """Give the invite its go back (the request never got as far as a file)."""
+    cfg = config()
+    for code, invite in cfg.get('invites', {}).items():
+        if code.startswith(m.get('invite') or '-'):
+            invite['uses_left'] = invite.get('uses_left', 0) + 1
+            _save_config(cfg)
+            break
+
+
+def _drop(m):
+    shutil.rmtree(_dir(m['id']), ignore_errors=True)
+    _refund(m)
+
+
 def tidy(now=None):
-    """Drop requests that never got their file, and results past their days."""
+    """Drop requests that never got their email code or their file, and results past their days."""
     now = now or time.time()
     for m in all_requests():
-        old_upload = m['state'] == 'uploading' and now - m['made'] > UPLOAD_HOURS * 3600
+        old_upload = m['state'] in ('verifying', 'uploading') and now - m['made'] > UPLOAD_HOURS * 3600
         old_result = m['state'] in ('done', 'failed', 'declined') and now - (m.get('finished') or m['made']) > KEEP_DAYS * 86400
-        if old_upload or old_result:
+        if old_upload:
+            _drop(m)
+        elif old_result:
             shutil.rmtree(_dir(m['id']), ignore_errors=True)
-        if old_upload:                   # the file never came: give the invite its go back
-            cfg = config()
-            for code, invite in cfg.get('invites', {}).items():
-                if code.startswith(m.get('invite') or '-'):
-                    invite['uses_left'] = invite.get('uses_left', 0) + 1
-                    _save_config(cfg)
-                    break
+
+
+# ── email ──────────────────────────────────────────────────────────────────────────────────────────
+
+def mail_config():
+    return _read(os.path.join(_home(), 'mail.json'), {})
+
+
+def mail_on():
+    c = mail_config()
+    return bool(c.get('user') and c.get('password'))
+
+
+def _save_mail(cfg):
+    _write(os.path.join(_home(), 'mail.json'), cfg)
+    os.chmod(os.path.join(_home(), 'mail.json'), 0o600)
+
+
+def _mask(addr):
+    """d•••@gmail.com: enough for someone to see which address it is, not enough to read it off a screen."""
+    name, _, host = (addr or '').partition('@')
+    return (name[:1] + '•••@' + host) if host else ''
+
+
+def _smtp_send(cfg, msg):
+    """Hand one email to Gmail (the only mail server a free PythonAnywhere account can reach). The tests swap this out."""
+    with smtplib.SMTP(cfg.get('host') or 'smtp.gmail.com', int(cfg.get('port') or 587), timeout=20) as box:
+        box.starttls(context=ssl.create_default_context())
+        box.login(cfg['user'], cfg['password'])
+        box.send_message(msg)
+
+
+def _mail_log(line):
+    path = os.path.join(_home(), 'mail-errors')
+    try:
+        with open(path, encoding='utf-8') as f:
+            old = f.read().splitlines()[-19:]
+    except OSError:
+        old = []
+    os.makedirs(_home(), mode=0o700, exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(old + [time.strftime('%Y-%m-%d %H:%M ') + line[:300]]) + '\n')
+
+
+def send_mail(to, subject, text):
+    """Send one plain email. True if Gmail took it; never raises (a request never fails because of an email)."""
+    cfg = mail_config()
+    if not mail_on() or not to or not EMAIL.fullmatch(to):
+        return False
+    msg = EmailMessage()
+    msg['From'] = formataddr((cfg.get('name') or 'Hyperion Forge', cfg['user']))
+    msg['To'] = to
+    msg['Subject'] = re.sub(r'\s+', ' ', subject).strip()[:150]
+    msg['Date'] = formatdate(localtime=False)
+    msg['Message-ID'] = make_msgid(domain='forge.djp7')
+    msg.set_content(text)
+    try:
+        _smtp_send(cfg, msg)
+        return True
+    except Exception as e:   # noqa: BLE001 (a full inbox, a wrong password, no internet: none of them stop the Forge)
+        _mail_log('%s to %s: %s' % (type(e).__name__, _mask(to), e))
+        return False
+
+
+def _site(m=None):
+    return (mail_config().get('site') or (m or {}).get('site') or 'https://djp7.pythonanywhere.com').rstrip('/')
+
+
+def _quiet_ticket(rid):
+    cfg = config()
+    if not cfg.get('ticket_key'):
+        cfg['ticket_key'] = secrets.token_hex(32)
+        _save_config(cfg)
+    return hmac.new(cfg['ticket_key'].encode('utf-8'), ('quiet|' + rid).encode('utf-8'), hashlib.sha256).hexdigest()[:32]
+
+
+UPDATES = {
+    # state: (subject, what happened)
+    'waiting': ('Got it: {title}', 'Your request "{title}" is in the Forge. Dhruv reads every request before anything runs, so the next email is when he has.'),
+    'approved': ('Approved: {title}', 'Dhruv read "{title}" and approved it. It trains when the workstation gets to it (you\'re number {place} in line).'),
+    'declined': ('Not this time: {title}', 'Dhruv read "{title}" and isn\'t going to run it.'),
+    'training': ('Training now: {title}', '"{title}" has started training on Hyperion\'s workstation (for {hours} h at most). The status page shows its log as it goes.'),
+    'done': ('Ready to claim: {title}', '"{title}" is done. Claim it on the Forge with your request id and the claim code you were shown when you sent it (it isn\'t in any email). It\'s kept for {days} days.'),
+    'failed': ('Stopped: {title}', '"{title}" stopped before it finished.'),
+}
+
+
+def _tell(m, state):
+    """An update to the person who sent the request, if they gave an address (never with a code in it)."""
+    if not m.get('email') or state not in UPDATES:
+        return False
+    try:
+        title = re.sub(r'\s+', ' ', m.get('title') or 'your model')
+        place = (public(m).get('place') or 1) if state == 'approved' else ''
+        subject, line = UPDATES[state]
+        words = line.format(title=title, place=place, hours=m.get('hours', 2), days=KEEP_DAYS)
+        if m.get('note') and state in ('approved', 'declined', 'failed'):
+            words += '\n\n' + ('Dhruv\'s note: ' if state != 'failed' else 'What happened: ') + m['note']
+        site = _site(m)
+        body = ('Hi%s,\n\n%s\n\nIts page: %s/hyperion/forge?id=%s\n\n'
+                '-- \nHyperion Forge, %s\nYou\'re getting this because you sent a request to the Forge with this address. '
+                'No more emails about it: %s/hyperion/forge?id=%s&quiet=%s\n') % (
+                    (' ' + m['nick']) if m.get('nick') else '', words, site, m['id'], site, site, m['id'], _quiet_ticket(m['id']))
+        return send_mail(m['email'], subject.format(title=title), body)
+    except Exception as e:   # noqa: BLE001
+        _mail_log('update %s: %s' % (state, e))
+        return False
+
+
+def _tell_owner(m):
+    owner = mail_config().get('owner')
+    if not owner:
+        return False
+    return send_mail(owner, 'Waiting for you: %s' % re.sub(r'\s+', ' ', m.get('title') or '?'),
+                     'A Forge request is waiting for you to read it: "%s" from %s (invite: %s).\n\n%s\n\nRead the code and approve or decline it: %s/hyperion/forge/admin\n'
+                     % (m.get('title'), m.get('nick') or 'no nickname', m.get('invite_label') or '?', (m.get('about') or '')[:600], _site(m)))
+
+
+def _send_code(m, code):
+    return send_mail(m['email'], 'Your Forge code: %s' % code,
+                     'Your code for the Hyperion Forge is:\n\n    %s\n\nType it on the Forge page to send "%s". It works for %d minutes.\n\n'
+                     'If you didn\'t ask for this, ignore this email: nothing happens without the code.\n'
+                     % (code, re.sub(r'\s+', ' ', m.get('title') or ''), VERIFY_MINUTES))
+
+
+def _new_code(m, now):
+    code = '%06d' % secrets.randbelow(10 ** 6)
+    m.update(verify_hash=_hash(m['id'] + '|' + code), verify_until=int(now + VERIFY_MINUTES * 60), sent_at=int(now))
+    return code
+
+
+def _mail_key(addr):
+    return _hash('mail|' + addr.lower())[:24]   # counted per address, without keeping the address
 
 
 # ── counting wrong codes and requests, per address ─────────────────────────────────────────────────
@@ -292,10 +455,16 @@ def new_request(environ, start_response, now):
             problems.append('The data link has to start with https:// and be on %s.' % ', '.join(DATA_HOSTS[:5]))
     if not ask.get('agree'):
         problems.append('Tick that you read the rules.')
+    email = _text(ask.get('email'), 254)
+    use_mail = mail_on()
+    if use_mail and not EMAIL.fullmatch(email):
+        problems.append('Type your email address: the Forge sends a code to it, then tells you how your model is doing.')
     if problems:
         return _send(start_response, '400 Bad Request', {'error': ' '.join(problems)})
     tidy(now)
-    if sum(1 for r in all_requests() if r['state'] in ('uploading', 'waiting')) >= WAITING_MAX:
+    if use_mail and _count('mail', _mail_key(email), now) >= MAILS_PER_ADDRESS:
+        return _send(start_response, '429 Too Many Requests', {'error': 'That address has had a lot of codes this hour. Try again later.'})
+    if sum(1 for r in all_requests() if r['state'] in ('verifying', 'uploading', 'waiting')) >= WAITING_MAX:
         return _send(start_response, '503 Service Unavailable', {'error': 'The queue is full right now. Try again in a few days.'})
     if _used_bytes() > _store_max():
         return _send(start_response, '503 Service Unavailable', {'error': 'The Forge is out of room right now. Try again in a few days.'})
@@ -305,12 +474,81 @@ def new_request(environ, start_response, now):
     m = {'id': rid, 'title': title, 'about': about, 'nick': _text(ask.get('nick'), 40), 'base': base, 'kind': KINDS[ext], 'ext': ext,
          'file_name': name, 'entry': entry if ext == '.zip' else ('upload' + ext), 'data_url': data, 'hours': hours,
          'state': 'uploading', 'made': int(now), 'invite': code[:12], 'invite_label': invite.get('label', ''),
-         'upload_hash': _hash(upload), 'claim_hash': _hash(claim)}
+         'site': '%s://%s' % (environ.get('wsgi.url_scheme', 'https'), environ.get('HTTP_HOST', 'djp7.pythonanywhere.com'))}
+    if use_mail:
+        # first the email: a 6-digit code to it, and nothing else until it's typed back
+        m.update(state='verifying', email=email, verify_tries=0, resends=0)
+        code_sent = _new_code(m, now)
+        if not _send_code(m, code_sent):
+            return _send(start_response, '502 Bad Gateway', {'error': 'The Forge couldn\'t send an email to that address. Check it, or try again later.'})
+        _count('mail', _mail_key(email), now, add=True)
+    else:
+        m.update(upload_hash=_hash(upload), claim_hash=_hash(claim))
     invite['uses_left'] = invite.get('uses_left', 1) - 1
     _save_config(cfg)
     _save(m)
     _count('submit', ip, now, add=True)
+    if use_mail:
+        return _send(start_response, '200 OK', {'id': rid, 'verify': True, 'sent_to': _mask(email), 'minutes': VERIFY_MINUTES})
     return _send(start_response, '200 OK', {'id': rid, 'upload': upload, 'claim': claim, 'most_bytes': UPLOAD_MAX})
+
+
+def verify(environ, start_response, rid, now):
+    """The 6-digit code from the email: right, and they get their upload token and their claim code."""
+    ip = _ip(environ)
+    if _count('bad', ip, now) >= BAD_CODES:
+        return _send(start_response, '429 Too Many Requests', {'error': 'Too many wrong codes. Try again in an hour.'})
+    m, ask = meta(rid), _json(environ) or {}
+    if not m or m['state'] != 'verifying':
+        return _send(start_response, '404 Not Found', {'error': 'There\'s no request waiting for a code there. Start again.', 'gone': True})
+    if now > m.get('verify_until', 0):
+        return _send(start_response, '410 Gone', {'error': 'That code ran out. Send yourself a new one.', 'expired': True})
+    got = re.sub(r'\D', '', _text(ask.get('code'), 20))
+    if not hmac.compare_digest(m['verify_hash'], _hash(rid + '|' + got)):
+        _count('bad', ip, now, add=True)
+        m['verify_tries'] = m.get('verify_tries', 0) + 1
+        if m['verify_tries'] >= VERIFY_TRIES:
+            _drop(m)
+            return _send(start_response, '403 Forbidden', {'error': 'That was the last try: the request is gone. Start again.', 'gone': True})
+        _save(m)
+        return _send(start_response, '403 Forbidden', {'error': 'That code doesn\'t match.', 'left': VERIFY_TRIES - m['verify_tries']})
+    upload, claim_code = secrets.token_urlsafe(18), '-'.join(secrets.token_hex(3) for _ in range(4))
+    for k in ('verify_hash', 'verify_until', 'verify_tries', 'resends', 'sent_at'):
+        m.pop(k, None)
+    m.update(state='uploading', verified=int(now), upload_hash=_hash(upload), claim_hash=_hash(claim_code))
+    _save(m)
+    return _send(start_response, '200 OK', {'id': rid, 'upload': upload, 'claim': claim_code, 'most_bytes': UPLOAD_MAX})
+
+
+def resend(environ, start_response, rid, now):
+    m = meta(rid)
+    if not m or m['state'] != 'verifying':
+        return _send(start_response, '404 Not Found', {'error': 'There\'s no request waiting for a code there. Start again.', 'gone': True})
+    if m.get('resends', 0) >= RESENDS:
+        return _send(start_response, '429 Too Many Requests', {'error': 'That\'s all the codes for one request. Check your spam folder, or start again later.'})
+    wait = int(m.get('sent_at', 0) + RESEND_WAIT - now)
+    if wait > 0:
+        return _send(start_response, '429 Too Many Requests', {'error': 'Wait %d seconds, then ask again (and check your spam folder).' % wait, 'wait': wait})
+    if _count('mail', _mail_key(m['email']), now) >= MAILS_PER_ADDRESS:
+        return _send(start_response, '429 Too Many Requests', {'error': 'That address has had a lot of codes this hour. Try again later.'})
+    code_sent = _new_code(m, now)
+    if not _send_code(m, code_sent):
+        return _send(start_response, '502 Bad Gateway', {'error': 'The Forge couldn\'t send the email. Try again in a bit.'})
+    _count('mail', _mail_key(m['email']), now, add=True)
+    m['resends'] = m.get('resends', 0) + 1
+    m['verify_tries'] = 0
+    _save(m)
+    return _send(start_response, '200 OK', {'ok': True, 'sent_to': _mask(m['email']), 'minutes': VERIFY_MINUTES})
+
+
+def quiet(environ, start_response, rid, now):
+    """"No more emails about it": the address is forgotten, the request carries on."""
+    m, ask = meta(rid), _json(environ) or {}
+    if not m or not hmac.compare_digest(_quiet_ticket(rid), _text(ask.get('t'), 64)):
+        return _send(start_response, '403 Forbidden', {'error': 'That link isn\'t right (or the request is gone).'})
+    m.pop('email', None)
+    _save(m)
+    return _send(start_response, '200 OK', {'ok': True})
 
 
 def take_upload(environ, start_response, rid, now):
@@ -330,6 +568,8 @@ def take_upload(environ, start_response, rid, now):
             return _send(start_response, '400 Bad Request', {'error': 'That isn\'t a Jupyter notebook (.ipynb).'})
     m.update(state='waiting', bytes=size, uploaded=int(now))
     _save(m)
+    _tell(m, 'waiting')
+    _tell_owner(m)
     return _send(start_response, '200 OK', {'id': rid, 'state': 'waiting'})
 
 
@@ -383,6 +623,7 @@ def worker(environ, start_response, rest, method, now):
         m = line[0]
         m.update(state='training', started=int(now))
         _save(m)
+        _tell(m, 'training')
         return _send(start_response, '200 OK', {k: m.get(k) for k in ('id', 'title', 'about', 'base', 'kind', 'ext', 'entry', 'data_url', 'hours')})
     if len(rest) != 2 or not meta(rest[1]):
         return _send(start_response, '404 Not Found', {'error': 'No such request.'})
@@ -415,11 +656,13 @@ def worker(environ, start_response, rest, method, now):
             return _send(start_response, '413 Payload Too Large', {'error': 'The result has to be %d MB or less.' % (RESULT_MAX >> 20)})
         m.update(state='done', finished=int(now), progress=100)
         _save(m)
+        _tell(m, 'done')
         return _send(start_response, '200 OK', {'ok': True})
     if rest[0] == 'fail' and method == 'POST':
         ask = _json(environ) or {}
         m.update(state='failed', finished=int(now), note=_text(ask.get('why'), 500) or 'It stopped with an error.')
         _save(m)
+        _tell(m, 'failed')
         return _send(start_response, '200 OK', {'ok': True})
     return _send(start_response, '404 Not Found', {'error': 'Not a worker call.'})
 
@@ -436,10 +679,20 @@ def admin(environ, start_response, rest, method, now):
         for m in all_requests():
             p = public(m, now)
             p.update({k: m.get(k) for k in ('about', 'nick', 'file_name', 'entry', 'data_url', 'bytes', 'invite_label')})
+            p['email'] = _mask(m.get('email'))
             reqs.append(p)
         invites = [{'label': v.get('label', ''), 'uses_left': v.get('uses_left', 0), 'made': v.get('made')} for v in cfg.get('invites', {}).values()]
+        mc = mail_config()
         return _send(start_response, '200 OK', {'requests': reqs[::-1], 'invites': invites, 'worker': bool(cfg.get('worker_hash')),
-                                                 'used_mb': round(_used_bytes() / 1048576, 1), 'most_mb': _store_max() >> 20})
+                                                 'used_mb': round(_used_bytes() / 1048576, 1), 'most_mb': _store_max() >> 20,
+                                                 'mail': {'on': mail_on(), 'from': _mask(mc.get('user')), 'owner': _mask(mc.get('owner'))}})
+    if rest == ['mail-test'] and method == 'POST':
+        mc = mail_config()
+        if not mail_on() or not mc.get('owner'):
+            return _send(start_response, '409 Conflict', {'error': 'Set email up first: python3 site_forge.py mail (in a Bash console).'})
+        ok = send_mail(mc['owner'], 'The Forge can send email', 'This is a test from your Forge\'s desk. It works.\n')
+        return _send(start_response, '200 OK' if ok else '502 Bad Gateway', {'ok': ok, 'to': _mask(mc['owner']),
+                                                                             'error': None if ok else 'Gmail didn\'t take it. Look in ~/site-data/forge/mail-errors.'})
     if rest == ['invite'] and method == 'POST':
         ask = _json(environ) or {}
         code = 'forge-' + '-'.join(secrets.token_hex(2) for _ in range(3))
@@ -468,11 +721,13 @@ def admin(environ, start_response, rest, method, now):
             if not ask.get('approve'):
                 m['finished'] = int(now)
             _save(m)
+            _tell(m, m['state'])
             return _send(start_response, '200 OK', {'ok': True, 'state': m['state']})
         if rest[0] == 'stop' and method == 'POST':
             if m['state'] == 'training':
                 m.update(state='failed', finished=int(now), note='Stopped by Dhruv.')
                 _save(m)
+                _tell(m, 'failed')
             return _send(start_response, '200 OK', {'ok': True, 'state': m['state']})
         if rest[0] == 'delete' and method == 'POST':
             shutil.rmtree(_dir(m['id']), ignore_errors=True)
@@ -490,11 +745,19 @@ def route(environ, start_response, path, method):
         return _send(start_response, '404 Not Found', {'error': 'Not here.'})
     if rest == ['request'] and method == 'POST':
         return new_request(environ, start_response, now)
+    if rest == ['info'] and method == 'GET':   # what the page needs to know first: whether to ask for an email
+        return _send(start_response, '200 OK', {'mail': mail_on(), 'code_minutes': VERIFY_MINUTES})
+    if rest[0] == 'verify' and len(rest) == 2 and method == 'POST':
+        return verify(environ, start_response, rest[1], now)
+    if rest[0] == 'resend' and len(rest) == 2 and method == 'POST':
+        return resend(environ, start_response, rest[1], now)
+    if rest[0] == 'quiet' and len(rest) == 2 and method == 'POST':
+        return quiet(environ, start_response, rest[1], now)
     if rest[0] == 'upload' and len(rest) == 2 and method == 'PUT':
         return take_upload(environ, start_response, rest[1], now)
     if rest[0] == 'status' and len(rest) == 2 and method == 'GET':
         m = meta(rest[1])
-        if not m or m['state'] == 'uploading':
+        if not m or m['state'] in ('verifying', 'uploading'):
             return _send(start_response, '404 Not Found', {'error': 'There\'s no request with that id.'})
         return _send(start_response, '200 OK', public(m, now))
     if rest[0] == 'claim' and len(rest) == 2 and method == 'POST':
@@ -506,3 +769,63 @@ def route(environ, start_response, path, method):
     if rest[0] == 'admin':
         return admin(environ, start_response, rest[1:], method, now)
     return _send(start_response, '404 Not Found', {'error': 'Not a Forge call.'})
+
+
+# ── setting up email, in a PythonAnywhere Bash console ─────────────────────────────────────────────
+
+def _console(argv):
+    """python3 site_forge.py mail          set up (or change) the Gmail account the Forge sends from
+       python3 site_forge.py mail test     send a test email to you
+       python3 site_forge.py mail off      stop sending email (the Forge goes back to no email)"""
+    import getpass
+    if argv[:1] != ['mail']:
+        print(_console.__doc__)
+        return 1
+    cfg = mail_config()
+    if argv[1:] == ['off']:
+        try:
+            os.remove(os.path.join(_home(), 'mail.json'))
+        except OSError:
+            pass
+        print('Email is off. Requests no longer ask for an address.')
+        return 0
+    if argv[1:] == ['test']:
+        if not mail_on() or not cfg.get('owner'):
+            print('Email isn\'t set up yet: python3 site_forge.py mail')
+            return 1
+        ok = send_mail(cfg['owner'], 'The Forge can send email', 'This is a test from python3 site_forge.py mail test. It works.\n')
+        print(('Sent to %s. Check your inbox (and spam).' % cfg['owner']) if ok else 'It didn\'t send. What Gmail said is in ~/site-data/forge/mail-errors')
+        return 0 if ok else 1
+    print('The Forge sends email from a Gmail account, with an app password (not its real password).')
+    print('Steps: https://myaccount.google.com/apppasswords (2-Step Verification has to be on first).\n')
+    user = input('The Gmail address it sends from%s: ' % (' [%s]' % cfg['user'] if cfg.get('user') else '')).strip() or cfg.get('user', '')
+    if not EMAIL.fullmatch(user or ''):
+        print('That isn\'t an email address.')
+        return 1
+    pw = getpass.getpass('Its app password (16 letters; nothing shows as you type): ').replace(' ', '').strip()
+    if not pw and cfg.get('password') and user == cfg.get('user'):
+        pw = cfg['password']
+    owner = input('Your own address, for "a request is waiting" emails%s: ' % (' [%s]' % cfg['owner'] if cfg.get('owner') else '')).strip() or cfg.get('owner', '')
+    site = input('Your website%s: ' % (' [%s]' % (cfg.get('site') or 'https://djp7.pythonanywhere.com'))).strip() or cfg.get('site') or 'https://djp7.pythonanywhere.com'
+    new = {'user': user, 'password': pw, 'owner': owner if EMAIL.fullmatch(owner or '') else '', 'site': site.rstrip('/'), 'name': cfg.get('name') or 'Hyperion Forge'}
+    old_cfg = dict(cfg)
+    _save_mail(new)
+    to = new['owner'] or user
+    print('Sending a test email to %s ...' % to)
+    if send_mail(to, 'The Forge can send email', 'This is a test from python3 site_forge.py mail. It works: the Forge now asks for an email address, sends a code to it, and sends updates.\n'):
+        print('It worked. Check that inbox (and its spam folder). People now type a code from their email before they can send.')
+        return 0
+    if old_cfg:
+        _save_mail(old_cfg)
+    else:
+        os.remove(os.path.join(_home(), 'mail.json'))
+    print('Gmail said no, so nothing was changed. Is it the app password (not the real one)? What Gmail said:')
+    try:
+        print(open(os.path.join(_home(), 'mail-errors'), encoding='utf-8').read().splitlines()[-1])
+    except (OSError, IndexError):
+        pass
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(_console(sys.argv[1:]))

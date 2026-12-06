@@ -338,7 +338,7 @@ html.lite *, html.lite *::before, html.lite *::after { -webkit-backdrop-filter: 
 #boot .bar { width: 180px; height: 6px; display: flex; gap: 3px; }
 #boot .bar i { flex: 1; background: var(--soft-2); }
 #boot .bar i.on { background: var(--ink); }
-#boot .skip { position: absolute; bottom: 28px; color: var(--faint); font-size: .9rem; }
+#boot .skip { position: absolute; bottom: 28px; color: var(--muted); font-size: .9rem; }
 #sleep { position: fixed; inset: 0; z-index: 99; background: #000; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .8s; color: #6c6c76; }
 #sleep.on { opacity: 1; pointer-events: auto; }
 #sleep canvas { width: 96px; height: 96px; animation: float 4s ease-in-out infinite; }
