@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dhruv · djp7</title>
+<meta name="description" content="Dhruv's website: Hyperion, an AI chip that learns; DiceOS, an operating system; and little apps you open with one word in Terminal.">
+<style>
+  /* The front page, and Dhruv's own: DiceOS's paper and grid, and a D in the middle of it, in 3D, made of
+     the same square pixels as Pixelify Sans, with one of DiceOS's live landscapes inside it (a new one
+     every visit). Scrolling moves the D aside, and a few words fade in next to it, quietly, as part of the
+     page. Then three doors: AI, OS and CLI apps. */
+  .fp-hero { position: relative; height: 270vh; }
+  .fp-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+  #d3 { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #dflat { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: min(58vh, 78vw); image-rendering: pixelated; display: none; }
+  .nogl #d3 { display: none; } .nogl #dflat { display: block; }
+  /* a soft shadow on the paper, under the D */
+  .fp-shadow { position: absolute; left: var(--sx, 50%); top: calc(50% + min(31vh, 42vw)); width: min(30vh, 40vw); height: 3.2vh; transform: translateX(-50%);
+    background: radial-gradient(closest-side, rgba(17, 17, 19, .16), transparent); pointer-events: none; }
+  :root[data-look=dark] .fp-shadow { background: radial-gradient(closest-side, rgba(0, 0, 0, .5), transparent); }
+
+  /* the words beside the D: they come and go with the scroll, softly, in the page's own ink */
+  .fp-side { position: absolute; right: clamp(20px, 7vw, 120px); top: 50%; transform: translateY(-50%); width: min(40vw, 520px); }
+  .fp-side p { margin: 0 0 .5em; font: 400 clamp(1.15rem, 1.7vw, 1.5rem)/1.45 var(--read); color: var(--muted); letter-spacing: .005em;
+    opacity: 0; will-change: opacity, transform, filter; }
+  .fp-side p b { color: var(--ink); font-weight: 700; }
+  .fp-side .hi { font: 700 clamp(2rem, 4vw, 3.4rem)/1.05 var(--pixel); color: var(--ink); margin-bottom: .45em; letter-spacing: .01em; }
+  .fp-side .on { font-size: .92em; color: var(--faint); margin-top: 1.1em; }
+  .fp-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font: 700 .78rem/1 var(--pixel); letter-spacing: .14em; text-transform: uppercase;
+    color: var(--faint); transition: opacity .6s; }
+  .fp-hint::after { content: ""; display: block; width: 1px; height: 26px; margin: 10px auto 0; background: linear-gradient(var(--faint), transparent); }
+  @media (max-width: 760px) {
+    .fp-side { left: 22px; right: 22px; width: auto; top: auto; bottom: 9vh; transform: none; }
+    .fp-side p { font-size: 1.08rem; } .fp-side .hi { font-size: 2rem; }
+  }
+
+  /* the three doors */
+  .fp-doors { max-width: 1160px; margin: 0 auto; padding: 8vh clamp(18px, 4vw, 40px) 12vh; }
+  .fp-doors h2.ways { font: 700 clamp(1.6rem, 3vw, 2.4rem)/1.1 var(--pixel); margin: 0 0 6px; }
+  .fp-doors .fp-sub { color: var(--muted); margin: 0 0 34px; }
+  .fp-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+  @media (max-width: 900px) { .fp-trio { grid-template-columns: 1fr; } }
+  .fp-door { --c: #7b8cff; position: relative; display: flex; flex-direction: column; gap: 12px; padding: 26px 24px 22px; border-radius: 22px; text-decoration: none; color: inherit;
+    background: color-mix(in oklab, var(--card) 88%, var(--c)); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--line) 60%, var(--c));
+    opacity: 0; transform: translateY(26px); transition: opacity 1s ease, transform 1s cubic-bezier(.2, .7, .2, 1), box-shadow .3s; }
+  @supports not (color: color-mix(in oklab, red, blue)) { .fp-door { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); } }
+  .fp-door.in { opacity: 1; transform: none; }
+  .fp-door:nth-child(2) { transition-delay: .12s; } .fp-door:nth-child(3) { transition-delay: .24s; }
+  .fp-door:hover, .fp-door:focus-visible { box-shadow: inset 0 0 0 2px var(--c); }
+  .fp-door .fp-logo { width: 96px; height: 96px; image-rendering: pixelated; transition: transform .4s cubic-bezier(.2, .9, .3, 1.4); }
+  .fp-door:hover .fp-logo { transform: translateY(-4px) rotate(-3deg); }
+  .fp-door .fp-tag { font: 700 .74rem/1 var(--pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--c-ink, var(--muted)); }
+  .fp-door h3 { margin: 0; font: 700 1.7rem/1.1 var(--pixel); }
+  .fp-door p { margin: 0; color: var(--muted); }
+  .fp-door .fp-go { margin-top: auto; padding-top: 8px; font-weight: 700; color: var(--ink); }
+  .fp-door .fp-go::after { content: " →"; }
+  .k-ai { --c: #7b8cff; } .k-os { --c: #2bc4b2; } .k-cli { --c: #ef6a1f; }
+  .fp-foot { max-width: 1160px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 40px) 60px; display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--faint); font-size: .95rem; }
+  .fp-foot a { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .fp-door { transition: none; opacity: 1; transform: none; } .fp-side p { filter: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="fp-hero" id="hero" aria-label="Dhruv">
+    <div class="fp-stage">
+      <canvas id="d3" role="img" aria-label="A big D, in 3D, with a DiceOS landscape inside it"></canvas>
+      <canvas id="dflat" aria-hidden="true"></canvas>
+      <div class="fp-shadow" aria-hidden="true"></div>
+      <div class="fp-side" id="side">
+        <p class="hi">Hi, I'm Dhruv.</p>
+        <p>I build things from the very bottom up.</p>
+        <p>A chip that learns: <b>Hyperion</b>.</p>
+        <p>An operating system: <b>DiceOS</b>.</p>
+        <p>And little apps you open with <b>one word</b> in Terminal.</p>
+        <p class="on">Keep going, and pick a door.</p>
+      </div>
+      <div class="fp-hint" id="hint" aria-hidden="true">Scroll</div>
+    </div>
+  </section>
+
+  <section class="fp-doors" aria-labelledby="ways">
+    <h2 class="fp-ways" id="ways">Three ways in</h2>
+    <p class="fp-sub">Everything here is made by me, from the chip up.</p>
+    <div class="fp-trio">
+      <a class="fp-door k-ai" id="ai" href="/hyperion">
+        <img class="fp-logo" src="/icons/hyperion.svg" alt="" width="96" height="96">
+        <span class="fp-tag">AI</span>
+        <h3>Hyperion</h3>
+        <p>An AI chip, designed from scratch, and the models that learn on it: Kepler for numbers, Hermes for fast decisions, Orion for plans, Phaethon to think.</p>
+        <span class="fp-go">The chip</span>
+      </a>
+      <a class="fp-door k-os" id="os" href="/dice">
+        <img class="fp-logo" src="/icons/dice.svg" alt="" width="96" height="96">
+        <span class="fp-tag">OS</span>
+        <h3>DiceOS</h3>
+        <p>An operating system for a Raspberry Pi or a PC, and Dice wherever you are: an app on a Mac, a desktop in a tab, a school planner.</p>
+        <span class="fp-go">DiceOS</span>
+      </a>
+      <a class="fp-door k-cli" id="cli" href="/apps">
+        <img class="fp-logo" src="/icons/cli.svg" alt="" width="96" height="96">
+        <span class="fp-tag">CLI apps</span>
+        <h3>The apps</h3>
+        <p>Chat, files, music, passwords and more. Each one opens with one word in Terminal, and one command installs them all.</p>
+        <span class="fp-go">The apps</span>
+      </a>
+    </div>
+  </section>
+  <footer class="fp-foot">
+    <a href="/me">Made by Dhruv</a><a href="/door">Everything, by what you're on</a><a href="/new">What's new</a><a href="/start">Never used Terminal?</a><a href="https://github.com/dpatel7-dev">GitHub</a>
+  </footer>
+</main>
+<script src="/diceweb/js/gfx.js"></script>
+<script src="/diceweb/js/scape.js"></script>
+<script>
+(function () {
+  'use strict';
+  // ---- the D: the same squares as the letter in Pixelify Sans (11 across, 15 down) ----
+  const GRID = ['#######....', '#######....', '#########..', '###...###..', '###...#####', '###......##', '###......##', '###......##',
+    '###......##', '###......##', '###...#####', '###...###..', '#########..', '#######....', '#######....'];
+  const GW = 11, GH = 15, DEPTH = 2.6, PX = 12;          // PX: the landscape's pixels in each square of the D
+  const full = (x, r) => r >= 0 && r < GH && x >= 0 && x < GW && GRID[r][x] === '#';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const night = () => document.documentElement.getAttribute('data-look') === 'dark' || (window.djp7ClockNight && djp7ClockNight());
+
+  // ---- the landscape inside it: one of DiceOS's worlds, a different one every visit ----
+  const G = window.DiceGfx;
+  const land = document.createElement('canvas');
+  land.width = GW * PX; land.height = GH * PX;
+  const lg = land.getContext('2d');
+  let scape = null;
+  try {
+    const worlds = (G && G.Scape && G.Scape.NAMES) || [];
+    const world = worlds[Math.floor(Math.random() * worlds.length)];
+    if (world) scape = new G.Scape({ world, night: night(), W: land.width, H: land.height, seed: String(Math.random()), traced: false });
+  } catch (e) { scape = null; }
+  // the D's own edge, in ink, round the landscape
+  const ink = () => (document.documentElement.getAttribute('data-look') === 'dark' ? [232, 232, 240] : [17, 17, 19]);   // the page's ink, day or night
+  function paintLand(t) {
+    if (scape) scape.draw(lg, t, still);
+    else { const g = lg.createLinearGradient(0, 0, 0, land.height); g.addColorStop(0, '#5d9fe6'); g.addColorStop(0.6, '#e6f2f9'); g.addColorStop(0.61, '#82b56c'); g.addColorStop(1, '#4f8c42'); lg.fillStyle = g; lg.fillRect(0, 0, land.width, land.height); }
+    const c = ink();
+    lg.fillStyle = 'rgb(' + c.join(',') + ')';
+    for (let r = 0; r < GH; r++) for (let x = 0; x < GW; x++) {
+      if (!full(x, r)) continue;
+      const X = x * PX, Y = r * PX;
+      if (!full(x - 1, r)) lg.fillRect(X, Y, 1, PX);
+      if (!full(x + 1, r)) lg.fillRect(X + PX - 1, Y, 1, PX);
+      if (!full(x, r - 1)) lg.fillRect(X, Y, PX, 1);
+      if (!full(x, r + 1)) lg.fillRect(X, Y + PX - 1, PX, 1);
+    }
+  }
+  // the D, flat: for the tab's picture, and for a browser without WebGL
+  function flatD(ctx, size, pad) {
+    const u = Math.max(1, Math.floor((size - 2 * pad) / GH)), ox = Math.floor((size - u * GW) / 2), oy = Math.floor((size - u * GH) / 2);
+    ctx.clearRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = false;
+    for (let r = 0; r < GH; r++) for (let x = 0; x < GW; x++) {
+      if (!full(x, r)) continue;
+      ctx.drawImage(land, x * PX, r * PX, PX, PX, ox + x * u, oy + r * u, u, u);
+    }
+  }
+
+  // ---- 3D ----
+  const cv = document.getElementById('d3');
+  const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
+  const flat = document.getElementById('dflat');
+  if (!gl) { document.documentElement.classList.add('nogl'); }
+
+  function mesh() {
+    const v = [];   // x y z, nx ny nz, u v, front?
+    const quad = (a, b, c, d, n, uv, f) => { for (const i of [0, 1, 2, 0, 2, 3]) { const p = [a, b, c, d][i]; v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv ? uv[i][0] : 0, uv ? uv[i][1] : 0, f); } };
+    const z1 = DEPTH / 2, z0 = -DEPTH / 2;
+    for (let r = 0; r < GH; r++) for (let x = 0; x < GW; x++) {
+      if (!full(x, r)) continue;
+      const X0 = x - GW / 2, X1 = X0 + 1, Y1 = GH / 2 - r, Y0 = Y1 - 1;
+      const u0 = x / GW, u1 = (x + 1) / GW, v0 = r / GH, v1 = (r + 1) / GH;
+      quad([X0, Y0, z1], [X1, Y0, z1], [X1, Y1, z1], [X0, Y1, z1], [0, 0, 1], [[u0, v1], [u1, v1], [u1, v0], [u0, v0]], 1);
+      quad([X1, Y0, z0], [X0, Y0, z0], [X0, Y1, z0], [X1, Y1, z0], [0, 0, -1], null, 0);
+      if (!full(x - 1, r)) quad([X0, Y0, z0], [X0, Y0, z1], [X0, Y1, z1], [X0, Y1, z0], [-1, 0, 0], null, 0);
+      if (!full(x + 1, r)) quad([X1, Y0, z1], [X1, Y0, z0], [X1, Y1, z0], [X1, Y1, z1], [1, 0, 0], null, 0);
+      if (!full(x, r - 1)) quad([X0, Y1, z1], [X1, Y1, z1], [X1, Y1, z0], [X0, Y1, z0], [0, 1, 0], null, 0);
+      if (!full(x, r + 1)) quad([X0, Y0, z0], [X1, Y0, z0], [X1, Y0, z1], [X0, Y0, z1], [0, -1, 0], null, 0);
+    }
+    return new Float32Array(v);
+  }
+  let prog, tex, count, U = {};
+  if (gl) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute float aF;' +
+      'uniform mat4 uM; uniform mat4 uV; varying vec3 vN; varying vec2 vU; varying float vF;' +
+      'void main() { vN = mat3(uM) * aN; vU = aU; vF = aF; gl_Position = uV * uM * vec4(aP, 1.0); }'));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'precision mediump float; uniform sampler2D uT; uniform vec3 uInk; uniform vec3 uL; uniform float uNight;' +
+      'varying vec3 vN; varying vec2 vU; varying float vF;' +
+      'void main() { vec3 n = normalize(vN); float l = max(dot(n, normalize(uL)), 0.0);' +
+      '  if (vF > 0.5) { gl_FragColor = vec4(texture2D(uT, vU).rgb, 1.0); return; }' +
+      '  float k = 0.55 + 0.75 * l + 0.18 * n.y; vec3 c = uInk * k; gl_FragColor = vec4(mix(c, uInk * 1.6, uNight * 0.15), 1.0); }'));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const data = mesh();
+    count = data.length / 9;
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    [['aP', 3, 0], ['aN', 3, 3], ['aU', 2, 6], ['aF', 1, 8]].forEach(([name, n, off]) => {
+      const loc = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, off * 4);
+    });
+    for (const n of ['uM', 'uV', 'uT', 'uInk', 'uL', 'uNight']) U[n] = gl.getUniformLocation(prog, n);
+    tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  // ---- matrices (column-major, as WebGL wants them) ----
+  const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
+  const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); };
+  const trans = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  const rotY = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
+  const rotX = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
+  const scale = (k) => new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1]);
+
+  // ---- scrolling: the D moves aside, the words come in ----
+  const hero = document.getElementById('hero'), lines = [...document.querySelectorAll('#side p')], hint = document.getElementById('hint');
+  const shadow = document.querySelector('.fp-shadow');
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let prog01 = 0, eased = 0, px = 0, py = 0, tx = 0, ty = 0;
+  function onScroll() {
+    const r = hero.getBoundingClientRect();
+    prog01 = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
+  }
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+  onScroll();
+  function words(p) {
+    lines.forEach((el, i) => {
+      const a = 0.1 + i * 0.085, k = smooth(a, a + 0.11, p);
+      el.style.opacity = (k * (i === lines.length - 1 ? 0.9 : 1)).toFixed(3);
+      el.style.transform = 'translateY(' + ((1 - k) * 16).toFixed(1) + 'px)';
+      el.style.filter = still || k > 0.99 ? 'none' : 'blur(' + ((1 - k) * 5).toFixed(2) + 'px)';
+    });
+    hint.style.opacity = (1 - smooth(0.0, 0.08, p)).toFixed(2);
+  }
+
+  // ---- the tab's picture: the D, with what's in it right now ----
+  const fav = document.createElement('canvas');
+  fav.width = fav.height = 64;
+  function liveIcon() {
+    flatD(fav.getContext('2d'), 64, 2);
+    const url = fav.toDataURL('image/png');
+    document.querySelectorAll('link[rel~="icon"]').forEach((l) => { l.href = url; l.type = 'image/png'; });
+  }
+
+  // ---- every frame ----
+  let last = 0, iconAt = 0, t0 = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    const t = (now - t0) / 1000;
+    if (now - last > 33) { last = now; paintLand(t); if (gl) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, land); } }
+    if (now - iconAt > 2000) { iconAt = now; try { liveIcon(); } catch (e) { /* a picture it can't make: the file's stays */ } }
+    eased += (prog01 - eased) * (still ? 1 : 0.12);
+    px += (tx - px) * 0.05; py += (ty - py) * 0.05;
+    words(eased);
+    const narrow = innerWidth < 760;
+    const move = smooth(0.05, 0.45, eased);
+    if (!gl) {
+      flatD(flat.getContext('2d'), flat.width = flat.height = 512, 8);
+      flat.style.transform = narrow ? 'translate(-50%, calc(-50% - ' + (move * 18) + 'vh)) scale(' + (1 - move * 0.35) + ')' : 'translate(calc(-50% - ' + (move * 24) + 'vw), -50%) scale(' + (1 - move * 0.12) + ')';
+      return;
+    }
+    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const asp = W / H, fov = 0.5, dist = 46, viewH = 2 * dist * Math.tan(fov / 2), viewW = viewH * asp;
+    const fit = Math.min(1, (viewW * 0.62) / (GH * 0.74));          // a narrow screen: a smaller D
+    const sway = still ? 0 : Math.sin(t * 0.45) * 0.2, nod = still ? 0 : Math.sin(t * 0.33) * 0.05;
+    const ry = sway + px * 0.3 + move * 0.42, rx = -0.1 + nod + py * 0.16;
+    const x = narrow ? 0 : -move * viewW * 0.24, y = narrow ? move * viewH * 0.2 : 0, k = fit * (1 - move * (narrow ? 0.38 : 0.14));
+    const M = mul(trans(x, y, -dist), mul(rotY(ry), mul(rotX(rx), scale(k))));
+    gl.uniformMatrix4fv(U.uM, false, M);
+    gl.uniformMatrix4fv(U.uV, false, persp(fov, asp, 1, 200));
+    gl.uniform1i(U.uT, 0);
+    const n = document.documentElement.getAttribute('data-look') === 'dark';
+    gl.uniform3fv(U.uInk, n ? [0.2, 0.2, 0.25] : [0.11, 0.11, 0.13]);
+    gl.uniform3fv(U.uL, [-0.5, 0.8, 0.6]);
+    gl.uniform1f(U.uNight, n ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    shadow.style.setProperty('--sx', (50 + (x / viewW) * 100) + '%');
+    shadow.style.opacity = narrow ? (1 - move).toFixed(2) : '1';
+  }
+  requestAnimationFrame(frame);
+
+  // ---- the doors come in as they're reached ----
+  const doors = document.querySelectorAll('.fp-door');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.2 });
+    doors.forEach((d) => io.observe(d));
+  } else doors.forEach((d) => d.classList.add('in'));
+})();
+</script>
+</body>
+</html>

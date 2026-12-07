@@ -1,7 +1,8 @@
 """
 project-site: one website for every project.
 
-    /            the front door: every project, and the one command that installs them all
+    /            Dhruv's own front page: a 3D D with a live landscape in it, and three doors (AI, OS, CLI apps)
+    /door        the old front door: every project, by what you're on, and the one command that installs them all
     /gossip      gossip's page        /api, /install.sh, /install.ps1, /healthz  stay gossip's
     /tot         Tree of Thought      /tot/install.sh, /tot/install.ps1
     /pigeon      pigeon (the whole web app lives under here)
@@ -1257,9 +1258,13 @@ def application(environ, start_response):
         page = _read('pages', name + '.html')
         if page is not None:
             return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here='hyperion'), 'hyperion', 'page', True, dock=False)))
-    if path in ('/', '/index.html', '/dice', '/dice/', '/me', '/me/', '/dice/try', '/dice/try/'):
-        name = 'door' if path in ('/', '/index.html') else 'emulator' if path.startswith('/dice/try') else path.strip('/')
-        page = _read('pages', name + '.html')
+    if path in ('/', '/index.html', '/door', '/door/', '/dice', '/dice/', '/me', '/me/', '/dice/try', '/dice/try/'):
+        # the front page is Dhruv's own (the D); the old front door, every project by what you're on, is /door
+        name = 'door' if path.startswith('/door') else 'emulator' if path.startswith('/dice/try') else path.strip('/') or 'door'
+        if path in ('/', '/index.html'):
+            page, name = _read('pages', 'front.html'), 'door'
+        else:
+            page = _read('pages', name + '.html')
         if page is not None:
             return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here=name), name, 'page', True, dock=False)))
     pages = {'/apps': ('home', 'home'), '/apps/': ('home', 'home'), '/tot': ('tot', 'tot'), '/tot/': ('tot', 'tot'),

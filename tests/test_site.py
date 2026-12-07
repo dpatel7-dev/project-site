@@ -294,8 +294,23 @@ class Site(unittest.TestCase):
             self.assertIn('window.djp7ClockNight=', f.read())  # the "are you a person?" check too
         self.assertNotIn('console', call('/robots.txt')[2].decode())
 
-    def test_two_doors(self):
+    def test_front_page_is_dhruvs(self):
+        # the front page: the D in 3D with a live DiceOS landscape inside, words beside it, three doors with logos
         code, h, body = call('/')
+        front = body.decode()
+        self.assertEqual(code, 200)
+        for bit in ('<canvas id="d3"', '/diceweb/js/scape.js', "'#######....'", 'Hi, I\'m Dhruv.', 'id="ai" href="/hyperion"', 'id="os" href="/dice"',
+                    'id="cli" href="/apps"', '/icons/hyperion.svg', '/icons/dice.svg', '/icons/cli.svg', 'href="/door"', '<header class="stop">',
+                    '/icons/djp7.svg', "localStorage.getItem('djp7-look')"):
+            self.assertIn(bit, front)
+        self.assertLess(front.index('id="ai"'), front.index('id="os"'))
+        self.assertLess(front.index('id="os"'), front.index('id="cli"'))
+        self.assertNotIn('/hyperion/lab', front)
+        self.assertNotIn('<nav class="dk', front)
+        self.assertEqual(call('/index.html')[2], body)
+
+    def test_two_doors(self):
+        code, h, body = call('/door')
         door = body.decode()
         self.assertEqual(code, 200)
         self.assertNotIn('<nav class="dk', door)  # just the two doors, no dock
@@ -367,9 +382,9 @@ class Site(unittest.TestCase):
         self.assertIn('href="/dice/inputs"', call('/dice')[2].decode())
 
     def test_personal_page(self):
-        code, h, body = call('/')
+        self.assertIn('<a href="/me">Made by Dhruv</a>', call('/')[2].decode())
+        code, h, body = call('/door')
         door = body.decode()
-        self.assertIn('<a href="/me">Made by Dhruv</a>', door)
         # the front door: what are you on, a face of the die each, and what works there
         for bit in ('What are you on?', '/diceweb/js/diegl.js', "'/workstation'", "'/planner'", "'/dice'", '<header class="stop">', 'href="/planner"'):
             self.assertIn(bit, door)
