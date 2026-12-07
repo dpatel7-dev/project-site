@@ -56,6 +56,10 @@
   .bases span i { width: 8px; height: 8px; border-radius: 50%; background: var(--bc); }
   .bases input:checked + span { box-shadow: inset 0 0 0 2px var(--bc); background: color-mix(in srgb, var(--bc) 9%, #fff); }
   .bases input:disabled + span { color: var(--faint); cursor: not-allowed; opacity: .7; }
+  .what { margin: 10px 0 0; font: 500 .9rem/1.5 var(--read); color: var(--muted); max-width: 70ch; }
+  .what b { color: var(--ink); }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+  @media (max-width: 680px) { .grid4 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   .bases input:disabled + span::after { content: "soon"; font: 700 .64rem/1 var(--read); text-transform: uppercase; letter-spacing: .1em; color: var(--faint); }
   .drop { display: grid; place-items: center; text-align: center; gap: 4px; min-height: 118px; padding: 16px; border-radius: 14px; cursor: pointer;
     background: repeating-linear-gradient(135deg, rgba(232, 89, 12, .05) 0 10px, transparent 10px 20px), rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1.5px rgba(232, 89, 12, .35); }
@@ -131,7 +135,7 @@
 
   <div class="sheet">
     <div class="steps" role="tablist" aria-label="Steps">
-      <button type="button" role="tab" data-step="send" aria-selected="true" style="--sc: var(--copper)"><i>1 · send</i><b>Send a model</b><small>a notebook, a script or a .zip</small></button>
+      <button type="button" role="tab" data-step="send" aria-selected="true" style="--sc: var(--copper)"><i>1 · send</i><b>Send a model</b><small>your code, or your data for one of Hyperion's models</small></button>
       <button type="button" role="tab" data-step="check" aria-selected="false" style="--sc: var(--amber)"><i>2 · watch</i><b>Check on it</b><small>its place in line, and the log</small></button>
       <button type="button" role="tab" data-step="claim" aria-selected="false" style="--sc: var(--mint)"><i>3 · claim</i><b>Claim it</b><small>with your claim code</small></button>
     </div>
@@ -146,16 +150,26 @@
         <div class="f full"><label class="f" style="margin-bottom:4px">Start from</label>
           <div class="bases" role="radiogroup" aria-label="Start from">
             <label><input type="radio" name="base" value="own" checked><span style="--bc: var(--copper)"><i></i>My own code</span></label>
-            <label><input type="radio" name="base" value="kepler" disabled><span style="--bc: var(--indigo)"><i></i>Kepler · numbers</span></label>
-            <label><input type="radio" name="base" value="hermes" disabled><span style="--bc: var(--sky)"><i></i>Hermes · fast decisions</span></label>
-            <label><input type="radio" name="base" value="orion" disabled><span style="--bc: var(--violet)"><i></i>Orion · logistics</span></label>
+            <label><input type="radio" name="base" value="kepler" disabled><span style="--bc: var(--indigo)"><i></i>Kepler · your table</span></label>
+            <label><input type="radio" name="base" value="hermes" disabled><span style="--bc: var(--sky)"><i></i>Hermes · your settings</span></label>
+            <label><input type="radio" name="base" value="orion" disabled><span style="--bc: var(--violet)"><i></i>Orion · your town</span></label>
+            <label><input type="radio" name="base" value="phaethon" disabled><span style="--bc: var(--rose)"><i></i>Phaethon · your marks</span></label>
           </div>
+          <p class="what" id="base-what"></p>
+        </div>
+        <div class="f full opts" id="opt-hermes" hidden><label class="f">What should Hermes learn?
+          <select class="in" id="o-skill"><option value="home">A home's heating and cooling</option><option value="battery">A home battery with solar panels</option><option value="sorting">A parcel sorting line</option></select></label></div>
+        <div class="full opts grid4" id="opt-orion" hidden>
+          <label class="f">Vans<input class="in" id="o-vans" type="number" min="1" max="20" value="2"></label>
+          <label class="f">Boxes a van holds <small>0: no limit</small><input class="in" id="o-holds" type="number" min="0" max="10000" value="0"></label>
+          <label class="f">They leave at<input class="in mono" id="o-start" value="9:00" maxlength="5"></label>
+          <label class="f">Back by<input class="in mono" id="o-end" value="17:00" maxlength="5"></label>
         </div>
         <div class="full"><div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose the file to train">
-          <b>Drop your notebook, script or .zip here</b><small>or click to choose · .ipynb, .py or .zip · up to 25 MB</small><span class="picked" id="picked"></span>
+          <b id="drop-what">Drop your notebook, script or .zip here</b><small id="drop-how">or click to choose · .ipynb, .py or .zip · up to 25 MB</small><span class="picked" id="picked"></span>
           <input type="file" id="file" accept=".ipynb,.py,.zip" hidden></div></div>
         <label class="f full" id="entry-row" hidden>Which file in the .zip runs? <input class="in mono" id="entry" placeholder="train.py or notebooks/train.ipynb"></label>
-        <label class="f">Data link <small>optional: Hugging Face, GitHub, Kaggle, Zenodo or Google Drive</small><input class="in mono" id="data" placeholder="https://huggingface.co/datasets/…"></label>
+        <label class="f" id="data-row">Data link <small>optional: Hugging Face, GitHub, Kaggle, Zenodo or Google Drive</small><input class="in mono" id="data" placeholder="https://huggingface.co/datasets/…"></label>
         <label class="f">Training time, at most<span class="hours"><input type="range" id="hours" min="1" max="24" value="2"><output id="hours-out">2 h</output></span></label>
         <ol class="rules full">
           <li>Your code runs in a <b>locked box with no internet</b>: upload everything it needs, or give a data link (it's downloaded first, into <code>/work/data</code>).</li>
@@ -203,7 +217,7 @@
       <form id="claim" class="grid" autocomplete="off">
         <label class="f">Request id<input class="in mono" id="k-id" required></label>
         <label class="f">Claim code<input class="in mono" id="k-code" placeholder="xxxxxx-xxxxxx-xxxxxx-xxxxxx" required></label>
-        <div class="row full"><span class="hint">The model comes as a .zip of everything your code saved in /work/out.</span><button class="go" type="submit">Claim and download</button></div>
+        <div class="row full"><span class="hint">The model comes as a .zip: everything your code saved in /work/out, or what the model's job made.</span><button class="go" type="submit">Claim and download</button></div>
         <div class="msg full" id="claim-msg" role="status" aria-live="polite"></div>
       </form>
     </section>
@@ -264,13 +278,38 @@
   // ── sending ──
   let file = null;
   const drop = $('#drop'), pick = $('#file');
+  // what each starting point takes, and what you get back
+  const JOBS = {
+    own: { exts: ['.ipynb', '.py', '.zip'], drop: 'Drop your notebook, script or .zip here', how: '.ipynb, .py or .zip',
+      what: 'Your code runs as it is, in the locked box, with the GPU.' },
+    kepler: { exts: ['.csv'], drop: 'Drop your table here', how: 'a .csv, with a row of column names first',
+      what: '<b>Kepler learns your table.</b> It makes practice questions from your columns and values and trains a small add-on, so it answers questions about your table exactly (it writes the sums; a calculator works them out). You get Kepler and your add-on, ready for Kepler\'s <code>ask.py</code>.' },
+    hermes: { exts: ['.json'], drop: 'Drop your settings here', how: 'a .json like Hermes\'s examples/my-home.json',
+      what: '<b>Hermes learns worlds like yours.</b> Your settings (how fast your home cools, when you\'re out, your prices…) make every practice world like yours; it trains there and says how it does against the ordinary rule. You get your pilot, ready for Hermes\'s <code>live.py</code>.' },
+    orion: { exts: ['.csv'], drop: 'Drop your stops here', how: 'a .csv: name, lat, lon, boxes, from, to, minutes; the first row is where the vans start',
+      what: '<b>Orion learns your town and plans your day.</b> It practises on handfuls of your own stops, then plans the whole list: every stop on time, no van over its load, all checked. You get the dispatcher and the plan (<code>plan.csv</code>).' },
+    phaethon: { exts: ['.jsonl'], drop: 'Drop your marks here', how: 'your feedback.jsonl from Phaethon (at least 10 good and 10 bad)',
+      what: '<b>Phaethon learns what you count as a good answer.</b> Its verifier reads every answer you marked /good or /bad and learns from them. You get your <code>verifier.npz</code>.' }
+  };
+  const base = () => document.querySelector('input[name=base]:checked').value;
+  function setBase() {
+    const b = base(), j = JOBS[b];
+    $('#base-what').innerHTML = j.what;
+    $('#drop-what').textContent = j.drop; $('#drop-how').textContent = 'or click to choose · ' + j.how + ' · up to 25 MB';
+    pick.accept = j.exts.join(',');
+    $('#opt-hermes').hidden = b !== 'hermes'; $('#opt-orion').hidden = b !== 'orion';
+    $('#data-row').hidden = b !== 'own';
+    if (b !== 'own') $('#entry-row').hidden = true;
+    if (file && !j.exts.includes((file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase())) { file = null; $('#picked').textContent = ''; }
+  }
+  document.querySelectorAll('input[name=base]').forEach((r) => r.addEventListener('change', setBase));
   function choose(f) {
     if (!f) return;
-    const ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-    if (!['.ipynb', '.py', '.zip'].includes(ext)) { say('#send-msg', 'Only .ipynb, .py or .zip files.', 'bad'); return; }
+    const ext = (f.name.match(/\.[^.]+$/) || [''])[0].toLowerCase(), j = JOBS[base()];
+    if (!j.exts.includes(ext)) { say('#send-msg', 'For this one: ' + j.how + '.', 'bad'); return; }
     if (f.size > 25 * 1024 * 1024) { say('#send-msg', 'That file is ' + (f.size / 1048576).toFixed(1) + ' MB: 25 MB at most (link big data instead).', 'bad'); return; }
     file = f; $('#picked').textContent = f.name + ' · ' + (f.size < 1048576 ? Math.ceil(f.size / 1024) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB');
-    $('#entry-row').hidden = ext !== '.zip'; say('#send-msg', '');
+    $('#entry-row').hidden = ext !== '.zip' || base() !== 'own'; say('#send-msg', '');
   }
   drop.addEventListener('click', () => pick.click());
   drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); } });
@@ -295,7 +334,14 @@
     });
   }
   let mailOn = false, pending = null;   // pending: the request waiting for its email code (its id and the file)
-  api('info').then((r) => { mailOn = !!(r.ok && r.j.mail); $('#email-row').hidden = !mailOn; $('#email').required = mailOn; if (r.j.code_minutes) $('#v-min').textContent = r.j.code_minutes; });
+  api('info').then((r) => {
+    mailOn = !!(r.ok && r.j.mail); $('#email-row').hidden = !mailOn; $('#email').required = mailOn; if (r.j.code_minutes) $('#v-min').textContent = r.j.code_minutes;
+    const ready = (r.j.ready || {}).bases || ['own'], skills = (r.j.ready || {}).hermes || [];
+    document.querySelectorAll('input[name=base]').forEach((x) => { x.disabled = !ready.includes(x.value); });
+    document.querySelectorAll('#o-skill option').forEach((o) => { o.disabled = !skills.includes(o.value); });
+    const first = [...$('#o-skill').options].find((o) => !o.disabled); if (first) $('#o-skill').value = first.value;
+  });
+  setBase();
   async function sendFile(id, token, claim) {
     say('#send-msg', 'Uploading ' + file.name + '…'); say('#v-msg', 'Uploading ' + file.name + '…');
     const u = await upload(id, token, file);
@@ -313,8 +359,10 @@
     if (!file) { say('#send-msg', 'Choose the file to train first.', 'bad'); return; }
     if (!$('#agree').checked) { say('#send-msg', 'Tick that you read the rules.', 'bad'); return; }
     $('#go').disabled = true; say('#send-msg', mailOn ? 'Sending you a code…' : 'Sending…');
-    const body = { invite: $('#invite').value, nick: $('#nick').value, title: $('#title').value, about: $('#about').value, base: document.querySelector('input[name=base]:checked').value,
-      file_name: file.name, entry: $('#entry').value, data_url: $('#data').value, hours: +$('#hours').value, agree: true, email: $('#email').value.trim() };
+    const b = base(), options = b === 'hermes' ? { skill: $('#o-skill').value }
+      : b === 'orion' ? { vans: +$('#o-vans').value, van_holds: +$('#o-holds').value, start: $('#o-start').value.trim(), end: $('#o-end').value.trim() } : {};
+    const body = { invite: $('#invite').value, nick: $('#nick').value, title: $('#title').value, about: $('#about').value, base: b, options,
+      file_name: file.name, entry: $('#entry').value, data_url: b === 'own' ? $('#data').value : '', hours: +$('#hours').value, agree: true, email: $('#email').value.trim() };
     const r = await api('request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) { $('#go').disabled = false; say('#send-msg', r.j.error || 'That didn\'t work.', 'bad'); return; }
     if (r.j.verify) {   // first the email code
@@ -353,7 +401,7 @@
     const b = e.target.closest('[data-copy]'); if (!b) return;
     navigator.clipboard.writeText($('#' + b.dataset.copy).textContent).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); });
   });
-  $('#another').addEventListener('click', () => { $('#ticket').hidden = true; $('#send').hidden = false; $('#send').reset(); file = null; $('#picked').textContent = ''; $('#hours-out').textContent = '2 h'; });
+  $('#another').addEventListener('click', () => { $('#ticket').hidden = true; $('#send').hidden = false; $('#send').reset(); file = null; $('#picked').textContent = ''; $('#hours-out').textContent = '2 h'; setBase(); });
 
   // ── checking ──
   const ORDER = ['waiting', 'approved', 'training', 'done', 'claimed'];

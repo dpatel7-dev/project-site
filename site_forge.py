@@ -13,6 +13,11 @@ How it goes:
      the log as it goes, and uploads what the code saved in /work/out.
   5. They check the status page, and when it says done, they type the claim code and download the model.
 
+Or, instead of code, they start from one of Hyperion's models and upload only their data: a table for
+Kepler, their settings for Hermes, their stops for Orion, their /good and /bad marks for Phaethon. The
+worker runs that model's own job on it (in the same locked box). Only the models the workstation has trained
+files for can be picked: the worker says which every time it asks for work.
+
 The website never runs anyone's code: it only keeps the files and the queue.
 
 Where things are kept: ~/site-data/forge/ (outside this folder):
@@ -60,9 +65,18 @@ UPLOAD_HOURS = 1                         # a request that never got its file is 
 BAD_CODES = 10                           # wrong invite or claim codes per address per hour
 SUBMITS_PER_HOUR = 5                     # requests per address per hour
 WAITING_MAX = 30                         # requests waiting for you, all together
-KINDS = {'.ipynb': 'notebook', '.py': 'script', '.zip': 'zip'}
-BASES = {'own': 'their own code', 'kepler': 'Kepler', 'hermes': 'Hermes', 'orion': 'Orion'}
-BASES_READY = {'own'}                    # Kepler, Hermes and Orion: once they're trained
+KINDS = {'.ipynb': 'notebook', '.py': 'script', '.zip': 'zip', '.csv': 'table', '.json': 'settings', '.jsonl': 'marks'}
+BASES = {'own': 'their own code', 'kepler': 'Kepler', 'hermes': 'Hermes', 'orion': 'Orion', 'phaethon': 'Phaethon'}
+# Starting from one of Hyperion's models: no code, just your data, and the model's own job runs on it.
+MODEL_JOBS = {
+    'kepler': {'exts': ('.csv',), 'what': 'Kepler learns your table', 'upload': 'a .csv table'},
+    'hermes': {'exts': ('.json',), 'what': 'Hermes learns worlds like yours', 'upload': 'a .json of your settings'},
+    'orion': {'exts': ('.csv',), 'what': 'Orion learns your town, and plans your deliveries', 'upload': 'a .csv of your stops'},
+    'phaethon': {'exts': ('.jsonl',), 'what': 'Phaethon\'s verifier learns your marks', 'upload': 'your feedback.jsonl'},
+}
+HERMES_SKILLS = {'home': 'a home\'s heating', 'battery': 'a home battery', 'sorting': 'a sorting line'}
+WORKER_FRESH = 14 * 86400                # what the worker said it has counts for this long
+CLOCK = re.compile(r'([01]?\d|2[0-3]):([0-5]\d)')
 DATA_HOSTS = ('huggingface.co', 'github.com', 'raw.githubusercontent.com', 'kaggle.com', 'www.kaggle.com', 'zenodo.org',
               'drive.google.com', 'storage.googleapis.com')
 ID = re.compile(r'[A-Za-z0-9_-]{16}')
@@ -106,6 +120,18 @@ def _hash(text):
 
 def config():
     return _read(os.path.join(_home(), 'forge.json'), {})
+
+
+def ready(cfg=None, now=None):
+    """What people can start from: their own code always, and each model the workstation has trained files for
+    (the worker says so every time it asks for work). Returns {'bases': [...], 'hermes': [skills]}."""
+    cfg = cfg if cfg is not None else config()
+    has = cfg.get('worker_has') or []
+    if (now or time.time()) - cfg.get('worker_seen', 0) > WORKER_FRESH:
+        has = []
+    skills = [k for k in HERMES_SKILLS if 'hermes:' + k in has]
+    bases = ['own'] + [b for b in MODEL_JOBS if b in has or (b == 'hermes' and skills)]
+    return {'bases': bases, 'hermes': skills}
 
 
 def _store_max():
@@ -344,7 +370,7 @@ def _text(value, most):
 def public(m, now=None):
     """What anyone with the request id sees."""
     now = now or time.time()
-    out = {k: m.get(k) for k in ('id', 'title', 'state', 'made', 'started', 'finished', 'base', 'kind', 'hours', 'note', 'progress')}
+    out = {k: m.get(k) for k in ('id', 'title', 'state', 'made', 'started', 'finished', 'base', 'kind', 'hours', 'note', 'progress', 'options')}
     out['base_name'] = BASES.get(m.get('base'), '?')
     if m['state'] in ('waiting', 'approved'):
         line = [r for r in all_requests() if r['state'] in ('waiting', 'approved')]
@@ -413,6 +439,90 @@ def _ticket(rid, until):
     return hmac.new(key, ('download|%s|%d' % (rid, until)).encode('utf-8'), hashlib.sha256).hexdigest()
 
 
+# ── starting from one of Hyperion's models ─────────────────────────────────────────────────────────
+
+def model_options(base, given, have):
+    """The choices a model's job takes, checked. Returns (options, [problems])."""
+    given = given if isinstance(given, dict) else {}
+    out, problems = {}, []
+    if base == 'hermes':
+        skill = given.get('skill')
+        if skill not in HERMES_SKILLS:
+            problems.append('Choose what Hermes should learn: %s.' % ', '.join(HERMES_SKILLS.values()))
+        elif skill not in have.get('hermes', []):
+            problems.append('Hermes can\'t learn %s yet.' % HERMES_SKILLS[skill])
+        out['skill'] = skill
+    if base == 'orion':
+        try:
+            out['vans'] = int(given['vans']) if given.get('vans') not in (None, '') else 2
+            out['van_holds'] = int(given['van_holds']) if given.get('van_holds') not in (None, '') else 0
+        except (TypeError, ValueError):
+            out['vans'], out['van_holds'] = 0, -1
+        if not 1 <= out['vans'] <= 20:
+            problems.append('Say how many vans: 1 to 20.')
+        if not 0 <= out['van_holds'] <= 10000:
+            problems.append('Say how many boxes a van holds (0 for no limit).')
+        for k, d in (('start', '9:00'), ('end', '17:00')):
+            v = _text(given.get(k), 5) or d
+            if not CLOCK.fullmatch(v):
+                problems.append('Times are like 9:00 or 17:30.')
+            out[k] = v
+        if not problems and _minutes(out['end']) <= _minutes(out['start']):
+            problems.append('The vans have to be back after they leave.')
+    return out, problems
+
+
+def _minutes(clock):
+    h, m = CLOCK.fullmatch(clock).groups()
+    return int(h) * 60 + int(m)
+
+
+def check_data(m, path):
+    """Is the uploaded file what this model's job needs? None if it is, else what's wrong (in words)."""
+    import csv
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return 'That file isn\'t text (UTF-8).'
+    if m['base'] in ('kepler', 'orion'):
+        rows = [r for r in csv.reader(text.splitlines()) if any(c.strip() for c in r)]
+        if len(rows) < 3 or len(rows[0]) < 2:
+            return 'That doesn\'t look like a table: it needs a row of column names and at least two rows under it.'
+        head = [c.strip().lower() for c in rows[0]]
+        if m['base'] == 'orion':
+            if not {'name', 'lat', 'lon'} <= set(head):
+                return 'The stops need columns called name, lat and lon (and boxes, from, to, minutes if you have them).'
+            try:
+                for r in rows[1:]:
+                    lat, lon = float(r[head.index('lat')]), float(r[head.index('lon')])
+                    assert -90 <= lat <= 90 and -180 <= lon <= 180
+            except (ValueError, IndexError, AssertionError):
+                return 'Every stop needs a latitude and longitude (numbers, like 40.25 and -74.63).'
+            if len(rows) - 1 > 200:
+                return 'That\'s more than 200 stops: split them into smaller days.'
+    elif m['base'] == 'hermes':
+        try:
+            like = json.loads(text)
+            assert isinstance(like, dict) and like
+            for k, v in like.items():
+                assert re.fullmatch(r'[a-z_]{1,40}', k)
+                assert isinstance(v, (int, float, bool)) or (isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) for x in v))
+        except (ValueError, AssertionError):
+            return 'The settings need to be like Hermes\'s examples: {"tau": [12, 15], "peak": 0.36}: names, and a number or [low, high] each.'
+    elif m['base'] == 'phaethon':
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        try:
+            marks = [json.loads(ln) for ln in lines]
+            assert all(isinstance(r, dict) and isinstance(r.get('messages'), list) and isinstance(r.get('good'), bool) for r in marks)
+        except (ValueError, AssertionError):
+            return 'That isn\'t Phaethon\'s feedback.jsonl (the file /good and /bad write, in runs/phaethon/).'
+        good = sum(r['good'] for r in marks)
+        if good < 10 or len(marks) - good < 10:
+            return 'It needs at least 10 good and 10 bad marks (it has %d and %d).' % (good, len(marks) - good)
+    return None
+
+
 # ── what people can do ─────────────────────────────────────────────────────────────────────────────
 
 def new_request(environ, start_response, now):
@@ -443,12 +553,22 @@ def new_request(environ, start_response, now):
         problems.append('Give it a name (3 letters or more).')
     if len(about) < 20:
         problems.append('Say what the model should learn to do (a sentence or two).')
-    if ext not in KINDS:
-        problems.append('Upload a .ipynb notebook, a .py script, or a .zip.')
-    if base not in BASES_READY:
+    have = ready(cfg, now)
+    options = {}
+    if base not in have['bases']:
         problems.append('%s isn\'t ready to start from yet.' % BASES[base])
-    if ext == '.zip' and not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.(py|ipynb)', entry or '') or '..' in entry:
-        problems.append('For a .zip, say which file to run (like train.py or notebooks/train.ipynb).')
+    elif base == 'own':
+        if ext not in ('.ipynb', '.py', '.zip'):
+            problems.append('Upload a .ipynb notebook, a .py script, or a .zip.')
+        if ext == '.zip' and not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}\.(py|ipynb)', entry or '') or '..' in entry:
+            problems.append('For a .zip, say which file to run (like train.py or notebooks/train.ipynb).')
+    else:
+        job = MODEL_JOBS[base]
+        if ext not in job['exts']:
+            problems.append('For %s, upload %s.' % (BASES[base], job['upload']))
+        options, wrong = model_options(base, ask.get('options'), have)
+        problems += wrong
+        data = ''                                # a model's job uses only the file you upload
     if data:
         host = re.match(r'https://([^/:?#]+)', data)
         if not host or host.group(1).lower() not in DATA_HOSTS:
@@ -472,7 +592,7 @@ def new_request(environ, start_response, now):
     while not ID.fullmatch(rid) or os.path.exists(_dir(rid)):
         rid = secrets.token_urlsafe(12)[:16]
     m = {'id': rid, 'title': title, 'about': about, 'nick': _text(ask.get('nick'), 40), 'base': base, 'kind': KINDS[ext], 'ext': ext,
-         'file_name': name, 'entry': entry if ext == '.zip' else ('upload' + ext), 'data_url': data, 'hours': hours,
+         'file_name': name, 'entry': entry if ext == '.zip' else ('upload' + ext), 'data_url': data, 'hours': hours, 'options': options,
          'state': 'uploading', 'made': int(now), 'invite': code[:12], 'invite_label': invite.get('label', ''),
          'site': '%s://%s' % (environ.get('wsgi.url_scheme', 'https'), environ.get('HTTP_HOST', 'djp7.pythonanywhere.com'))}
     if use_mail:
@@ -558,6 +678,11 @@ def take_upload(environ, start_response, rid, now):
     size = _read_upload(environ, UPLOAD_MAX, _upload_path(m))
     if size is None:
         return _send(start_response, '413 Payload Too Large', {'error': 'The file has to be 25 MB or less (put big data on Hugging Face and link it).'})
+    if m.get('base', 'own') != 'own':
+        wrong = check_data(m, _upload_path(m))
+        if wrong:
+            os.remove(_upload_path(m))
+            return _send(start_response, '400 Bad Request', {'error': wrong})
     if m['kind'] == 'notebook':
         try:
             with open(_upload_path(m), encoding='utf-8') as f:
@@ -617,6 +742,13 @@ def worker(environ, start_response, rest, method, now):
     if not _worker_ok(environ):
         return _send(start_response, '401 Unauthorized', {'error': 'Not the Forge worker\'s token.'})
     if rest == ['next'] and method == 'POST':
+        ask = _json(environ) or {}
+        if isinstance(ask.get('has'), list):     # which models the workstation has trained files for
+            has = sorted({_text(h, 40) for h in ask['has'] if isinstance(h, str)})[:20]
+            cfg = config()
+            if cfg.get('worker_has') != has or now - cfg.get('worker_seen', 0) > 3600:
+                cfg.update(worker_has=has, worker_seen=int(now))
+                _save_config(cfg)
         line = [r for r in all_requests() if r['state'] == 'approved']
         if not line:
             return _send(start_response, '200 OK', {'none': True})
@@ -624,7 +756,7 @@ def worker(environ, start_response, rest, method, now):
         m.update(state='training', started=int(now))
         _save(m)
         _tell(m, 'training')
-        return _send(start_response, '200 OK', {k: m.get(k) for k in ('id', 'title', 'about', 'base', 'kind', 'ext', 'entry', 'data_url', 'hours')})
+        return _send(start_response, '200 OK', {k: m.get(k) for k in ('id', 'title', 'about', 'base', 'kind', 'ext', 'entry', 'data_url', 'hours', 'options')})
     if len(rest) != 2 or not meta(rest[1]):
         return _send(start_response, '404 Not Found', {'error': 'No such request.'})
     m = meta(rest[1])
@@ -683,7 +815,7 @@ def admin(environ, start_response, rest, method, now):
             reqs.append(p)
         invites = [{'label': v.get('label', ''), 'uses_left': v.get('uses_left', 0), 'made': v.get('made')} for v in cfg.get('invites', {}).values()]
         mc = mail_config()
-        return _send(start_response, '200 OK', {'requests': reqs[::-1], 'invites': invites, 'worker': bool(cfg.get('worker_hash')),
+        return _send(start_response, '200 OK', {'requests': reqs[::-1], 'invites': invites, 'worker': bool(cfg.get('worker_hash')), 'ready': ready(cfg, now),
                                                  'used_mb': round(_used_bytes() / 1048576, 1), 'most_mb': _store_max() >> 20,
                                                  'mail': {'on': mail_on(), 'from': _mask(mc.get('user')), 'owner': _mask(mc.get('owner'))}})
     if rest == ['mail-test'] and method == 'POST':
@@ -746,7 +878,7 @@ def route(environ, start_response, path, method):
     if rest == ['request'] and method == 'POST':
         return new_request(environ, start_response, now)
     if rest == ['info'] and method == 'GET':   # what the page needs to know first: whether to ask for an email
-        return _send(start_response, '200 OK', {'mail': mail_on(), 'code_minutes': VERIFY_MINUTES})
+        return _send(start_response, '200 OK', {'mail': mail_on(), 'code_minutes': VERIFY_MINUTES, 'ready': ready()})
     if rest[0] == 'verify' and len(rest) == 2 and method == 'POST':
         return verify(environ, start_response, rest[1], now)
     if rest[0] == 'resend' and len(rest) == 2 and method == 'POST':
