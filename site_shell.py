@@ -120,6 +120,10 @@ ICONS = {
                   '..CkIIIkMMMkC..', 'ppCkkkkkkkkkCpp', '..CkAAAkRRRkC..', 'ppCkAAAkRRRkCpp', '..CkAAAkRRRkC..', 'ppCkkkkkkkkkCpp',
                   '..CCCCCCCCCCC..', '...p.p.p.p.p...', '...p.p.p.p.p...'],
                  {'p': '#e2a35c', 'C': '#c9cfee', 'k': '#1a2140', 'I': '#7b8cff', 'M': '#5fe3c0', 'A': '#f5c431', 'R': '#ff7aa8'}),
+    # the CLI apps: a terminal window with a prompt
+    'cli': (['KKKKKKKKKKKKKKKK', 'KrKyKgKTTTTTTTTK', 'KKKKKKKKKKKKKKKK', 'KbbbbbbbbbbbbbbK', 'KbWbbbbbbbbbbbbK', 'KbbWbbbbbbbbbbbK',
+             'KbbbWbbbbbbbbbbK', 'KbbWbbbbbbbbbbbK', 'KbWbbbOOOObbbbbK', 'KbbbbbbbbbbbbbbK', 'KbbbbbbbbbbbbbbK', 'KKKKKKKKKKKKKKKK'],
+            {'K': '#111113', 'r': '#ff6b6b', 'y': '#f2c14e', 'g': '#8fd16a', 'T': '#3a3a44', 'b': '#1d1d24', 'W': '#eef1ff', 'O': '#ef6a1f'}),
     'find': (['..KKKK......', '.KbbbbK.....', 'KbWbbbbK....', 'KbWbbbbK....', 'KbbbbbbK....', 'KbbbbbbK....', '.KbbbbK.....', '..KKKKSS....',
               '......SSS...', '.......SSS..', '........SSS.', '.........SS.'],
              {'K': '#55555f', 'b': '#9fd3ff', 'W': '#ffffff', 'S': '#c08a4a'}),
@@ -278,13 +282,136 @@ def _ico(pngs):
     return head + entries + body
 
 
+# ── the site's own picture: the D (the squares of Pixelify Sans's D, from Dhruv's drawing), with a
+# landscape inside it, like the live one on the front page ─────────────────────────────────────────
+D_GRID = ['#######....', '#######....', '#########..', '###...###..', '###...#####', '###......##', '###......##', '###......##',
+          '###......##', '###......##', '###...#####', '###...###..', '#########..', '#######....', '#######....']
+D_W, D_H = 11, 15
+
+
+def _land(u, v):
+    """The colour at (u, v) in a calm day of DiceOS's "hills": sky, the sun, far hills, near hills, a lake."""
+    def mix(a, b, t):
+        a, b = _rgba(a), _rgba(b)
+        return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+    import math
+    if (u - 0.5) ** 2 + ((v - 0.1) * 1.35) ** 2 < 0.07 ** 2:
+        return (255, 243, 196)
+    far = 0.5 + 0.035 * math.sin(u * 7.0 + 0.6) + 0.02 * math.sin(u * 17.0)
+    mid = 0.62 + 0.05 * math.sin(u * 4.4 + 2.2)
+    lake = 0.77
+    near = 0.86 + 0.03 * math.sin(u * 5.3 + 1.0)
+    if v < far:
+        t = v / far
+        return mix('#5d9fe6', '#a3cdf3', t * 1.6) if t < 0.62 else mix('#a3cdf3', '#e6f2f9', (t - 0.62) / 0.38)
+    if v < mid:
+        return mix('#94bfae', '#86b5a0', (v - far) / max(1e-3, mid - far))
+    if v < lake:
+        return (130, 181, 108) if int(u * 40 + v * 13) % 9 else (111, 163, 92)
+    if v < near:
+        return (91, 150, 196) if int(u * 60) % 7 else (196, 226, 240)
+    return (104, 164, 83) if int(u * 30 + v * 50) % 5 else (79, 140, 66)
+
+
+def _d_full(x, r):
+    return 0 <= r < D_H and 0 <= x < D_W and D_GRID[r][x] == '#'
+
+
+def d_png(size, back=None, full=False):
+    """The D, filled with the landscape, as a size x size PNG. back: a tile behind it (a home screen's)."""
+    canvas = [[b'\0\0\0\0'] * size for _ in range(size)]
+    if back:
+        c = _rgba(back)
+        r_ = 0 if full else max(2, size // 5)
+        for y in range(size):
+            for x in range(size):
+                cx = r_ if x < r_ else size - 1 - r_ if x > size - 1 - r_ else x
+                cy = r_ if y < r_ else size - 1 - r_ if y > size - 1 - r_ else y
+                if (x - cx) ** 2 + (y - cy) ** 2 <= r_ * r_:
+                    canvas[y][x] = c
+    room = size * (0.56 if full else 0.74 if back else 1.0)
+    u = max(1, int(room // D_H))                       # whole pixels for each square of the D
+    ox, oy = (size - u * D_W) // 2, (size - u * D_H) // 2
+    ink = _rgba('#111113')
+    edge = u >= 4                                      # an ink line round it, once there's room for one
+    for r in range(D_H):
+        for x in range(D_W):
+            if not _d_full(x, r):
+                continue
+            for dy in range(u):
+                for dx in range(u):
+                    px, py = ox + x * u + dx, oy + r * u + dy
+                    if edge and ((dx == 0 and not _d_full(x - 1, r)) or (dx == u - 1 and not _d_full(x + 1, r)) or
+                                 (dy == 0 and not _d_full(x, r - 1)) or (dy == u - 1 and not _d_full(x, r + 1))):
+                        canvas[py][px] = ink
+                        continue
+                    # the landscape in pixels a quarter of a square (or one pixel, small)
+                    step = max(1, u // 4)
+                    lx, ly = (x * u + dx) // step * step, (r * u + dy) // step * step
+                    canvas[py][px] = bytes(_land(lx / (u * D_W), ly / (u * D_H))) + b'\xff'
+    return _png_bytes(size, size, [b''.join(row) for row in canvas])
+
+
+def d_svg():
+    """The D as an SVG: the landscape at 3 pixels a square, an ink edge, crisp at any size."""
+    n = 3
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 %d %d" shape-rendering="crispEdges">' % (D_W * n + 4, D_H * n + 4)]
+    for y in range(D_H * n):
+        x = 0
+        while x < D_W * n:
+            if not _d_full(x // n, y // n):
+                x += 1
+                continue
+            col = _land(x / (D_W * n), y / (D_H * n))
+            run = 1
+            while x + run < D_W * n and _d_full((x + run) // n, y // n) and _land((x + run) / (D_W * n), y / (D_H * n)) == col:
+                run += 1
+            out.append('<rect x="%d" y="%d" width="%d" height="1" fill="#%02x%02x%02x"/>' % (x, y, run, *col))
+            x += run
+    # the edge: a line on every side of a square that has nothing next to it
+    for r in range(D_H):
+        for x in range(D_W):
+            if not _d_full(x, r):
+                continue
+            X, Y = x * n, r * n
+            for cond, (a, b, w, h) in ((not _d_full(x - 1, r), (X, Y, 1, n)), (not _d_full(x + 1, r), (X + n - 1, Y, 1, n)),
+                                       (not _d_full(x, r - 1), (X, Y, n, 1)), (not _d_full(x, r + 1), (X, Y + n - 1, n, 1))):
+                if cond:
+                    out.append('<rect x="%d" y="%d" width="%d" height="%d" fill="#111113"/>' % (a, b, w, h))
+    out.append('</svg>')
+    return ''.join(out)
+
+
+def d_mark():
+    """(data address, width, height) of a small D, for the top bar's brand."""
+    hit = _cache.get('dmark')
+    if hit:
+        return hit
+    u = 2
+    rows = []
+    for y in range(D_H * u):
+        row = b''
+        for x in range(D_W * u):
+            if _d_full(x // u, y // u):
+                edge = ((x % u == 0 and not _d_full(x // u - 1, y // u)) or (x % u == u - 1 and not _d_full(x // u + 1, y // u)) or
+                        (y % u == 0 and not _d_full(x // u, y // u - 1)) or (y % u == u - 1 and not _d_full(x // u, y // u + 1)))
+                row += _rgba('#111113') if edge else bytes(_land(x / (D_W * u), y / (D_H * u))) + b'\xff'
+            else:
+                row += b'\0\0\0\0'
+        rows.append(row)
+    out = ('data:image/png;base64,' + base64.b64encode(_png_bytes(D_W * u, D_H * u, rows)).decode('ascii'), D_W * u, D_H * u)
+    _cache['dmark'] = out
+    return out
+
+
 # which picture each page's tab gets: (picture, colour of a pale tile) or (picture, None, the tile's colour exactly)
 MAIN_ICON = 'djp7'
 TAB = {'home': ('all', None), 'start': ('start', '#8fd16a'), 'new': ('new', '#d39cf5'),
        'djp7': ('djp7', None, '#17171c'), 'door': ('djp7', None, '#17171c'), '': ('djp7', None, '#17171c'), 'me': ('djp7', None, '#17171c'),
+       'cli': ('cli', '#ef6a1f'),
        'hyperion': ('hyperion', None, '#0a0d18'), 'emulator': ('dice', None)}
 # what a page is called when it's saved to a home screen, where it opens, and its colour there
-ICON_PAGES = {'djp7': ('djp7', '/', '#17171c'), 'all': ('The apps', '/apps', '#f1f0ec'), 'start': ('Start here', '/start', '#f1f0ec'),
+ICON_PAGES = {'djp7': ('Dhruv', '/', '#f1f0ec'), 'all': ('The apps', '/apps', '#f1f0ec'), 'start': ('Start here', '/start', '#f1f0ec'),
               'new': ("What's new", '/new', '#f1f0ec'), 'hyperion': ('Hyperion', '/hyperion', '#0a0d18'), 'dice': ('DiceOS', '/dice', '#f1f0ec'),
               'workstation': ('Dice Workstation', '/workstation', '#f1f0ec')}
 
@@ -331,6 +458,22 @@ def icon_file(path):
     if not art:
         return None
     grid, ink, colour, back = art
+    if name == MAIN_ICON:
+        # the D, with its landscape: bare in a tab, on a paper tile on a home screen
+        if kind == 'ico':
+            out = (_ico([(n, d_png(n)) for n in (16, 32, 48)]), 'image/x-icon')
+        elif kind == 'svg':
+            out = (d_svg().encode('utf-8'), 'image/svg+xml')
+        elif kind == 'maskable':
+            out = (d_png(512, '#f1f0ec', full=True), 'image/png')
+        elif kind == 'webmanifest':
+            pass
+        else:
+            n = int(kind)
+            out = (d_png(n, '#f1f0ec' if n >= 180 else None), 'image/png')
+        if kind != 'webmanifest':
+            _cache[key] = (stamp, out)
+            return out
     if kind == 'ico':
         out = (_ico([(n, tile(grid, ink, colour, n, back)) for n in (16, 32, 48)]), 'image/x-icon')
     elif kind == 'svg':
@@ -455,7 +598,7 @@ BAR = [('hyperion', 'Hyperion', '/hyperion'), ('dice', 'DiceOS', '/dice'), ('wor
 
 def topbar(here=''):
     """The bar at the top of every page, as on the DiceOS page: the die and the site's name, and the ways around."""
-    uri, w, h = icons()['die']
+    uri, w, h = d_mark()
     links = ''.join('<a href="%s"%s%s>%s</a>' % (href, ' aria-current="page"' if key == here else '', ' class="sx"' if key in ('workstation', 'start', 'new', 'me') else '', html.escape(name))
                     for key, name, href in BAR)
     return ('<header class="stop"><a class="brand" href="/" aria-label="djp7, the front page"><img class="pix" src="%s" alt="" width="%d" height="%d">djp7</a>'
