@@ -1039,6 +1039,72 @@ class Site(unittest.TestCase):
         self.assertTrue(admin('delete/' + rid, {})[1]['ok'])
         self.assertEqual(call('/hyperion/forge/api/status/' + rid)[0], 404)
 
+    def test_hyperion_forge_models(self):
+        # starting from Hyperion's models: only those the workstation has, your data (checked), and the job's choices
+        import site_forge
+        shutil.rmtree(os.path.join(DATA, 'site-data', 'forge'), ignore_errors=True)
+        self.lab_ready()
+        body = call('/hyperion/forge')[2]
+        for bit in (b'value="phaethon" disabled', b'id="opt-orion"', b'id="o-skill"', b'Orion \xc2\xb7 your town'):
+            self.assertIn(bit, body)
+        c, h, _ = call('/hyperion/lab/api/unlock', 'POST', json.dumps({'code': 'copper-otter-nebula-mint-42'}).encode())
+        me = {'HTTP_COOKIE': h['Set-Cookie'].split(';')[0]}
+
+        def admin(path, body=None):
+            c, h, data = call('/hyperion/forge/api/admin/' + path, 'POST' if body is not None else 'GET', json.dumps(body).encode() if body is not None else b'', headers=me)
+            return json.loads(data) if h.get('Content-Type') == 'application/json' else data
+        invite = admin('invite', {'label': 'Sam', 'uses': 20})['code']
+        worker = {'HTTP_AUTHORIZATION': 'Bearer ' + admin('worker-token', {})['token']}
+        info = lambda: json.loads(call('/hyperion/forge/api/info')[2])['ready']   # noqa: E731
+        self.assertEqual(info(), {'bases': ['own'], 'hermes': []})
+        call('/hyperion/forge/api/worker/next', 'POST', json.dumps({'has': ['kepler', 'hermes:home', 'orion']}).encode(), headers=worker)
+        self.assertEqual(info(), {'bases': ['own', 'kepler', 'hermes', 'orion'], 'hermes': ['home']})
+        self.assertEqual(admin('list')['ready']['bases'], ['own', 'kepler', 'hermes', 'orion'])
+
+        def ask(base, file_name, **kw):
+            body = dict({'invite': invite, 'title': 'Mine', 'about': 'Learn my own data, please, thank you.', 'file_name': file_name,
+                         'base': base, 'hours': 2, 'agree': True}, **kw)
+            c, h, data = call('/hyperion/forge/api/request', 'POST', json.dumps(body).encode(), headers={'REMOTE_ADDR': '10.3.3.3'})
+            return c, json.loads(data)
+
+        def up(got, data):
+            return call('/hyperion/forge/api/upload/' + got['id'], 'PUT', data, headers={'HTTP_X_UPLOAD_TOKEN': got['upload']})
+
+        self.assertIn('ready', ask('phaethon', 'feedback.jsonl')[1]['error'])                  # the workstation hasn't got it
+        self.assertIn('.csv table', ask('kepler', 'train.py')[1]['error'])
+        self.assertIn('can\'t learn', ask('hermes', 'my-home.json', options={'skill': 'battery'})[1]['error'])
+        self.assertIn('Choose', ask('hermes', 'my-home.json', options={'skill': 'robot'})[1]['error'])
+        self.assertIn('vans', ask('orion', 'stops.csv', options={'vans': 0})[1]['error'])
+        self.assertIn('after they leave', ask('orion', 'stops.csv', options={'vans': 2, 'start': '17:00', 'end': '9:00'})[1]['error'])
+        # Kepler: a table
+        c, got = ask('kepler', 'sales.csv', data_url='https://huggingface.co/x')
+        self.assertEqual(c, 200, got)
+        self.assertEqual(up(got, b'just one line')[0], 400)
+        self.assertEqual(up(got, b'region,amount\nwest,10\neast,5\n')[0], 200)
+        # Hermes: settings like its examples
+        c, got = ask('hermes', 'my-home.json', options={'skill': 'home'})
+        self.assertEqual(c, 200, got)
+        self.assertIn('like Hermes', json.loads(up(got, b'{"tau": "slow"}')[2])['error'])
+        self.assertEqual(up(got, b'{"tau": [12, 15], "leave_hour": 8, "peak": 0.36}')[0], 200)
+        # Orion: stops with places
+        c, got = ask('orion', 'stops.csv', options={'vans': 3, 'van_holds': 40, 'start': '9:00', 'end': '17:30'})
+        self.assertEqual(c, 200, got)
+        self.assertIn('lat', json.loads(up(got, b'name,boxes\ndepot,0\na,3\n')[2])['error'])
+        self.assertEqual(up(got, b'name,lat,lon,boxes\nDepot,40.25,-74.63,0\nA,40.26,-74.60,3\nB,40.21,-74.66,5\n')[0], 200)
+        orion = got['id']
+        lst = admin('list')['requests']
+        self.assertEqual(sorted(r['base'] for r in lst), ['hermes', 'kepler', 'orion'])
+        self.assertEqual(next(r for r in lst if r['base'] == 'kepler')['data_url'], '')     # a model's job uses only its file
+        admin('decide/' + orion, {'approve': True})
+        job = json.loads(call('/hyperion/forge/api/worker/next', 'POST', b'{}', headers=worker)[2])
+        self.assertEqual((job['base'], job['ext'], job['options']), ('orion', '.csv', {'vans': 3, 'van_holds': 40, 'start': '9:00', 'end': '17:30'}))
+        self.assertEqual(json.loads(call('/hyperion/forge/api/status/' + orion)[2])['base_name'], 'Orion')
+        # a worker that hasn't asked for work in two weeks: its models can't be picked
+        cfg = site_forge.config()
+        site_forge._save_config(dict(cfg, worker_seen=time.time() - 15 * 86400))
+        self.assertEqual(info()['bases'], ['own'])
+        site_forge._save_config(cfg)
+
     def test_hyperion_forge_email(self):
         # with email on: a code to the address first, updates as it goes, and never a code that matters in an email
         import site_forge
