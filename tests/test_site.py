@@ -3,6 +3,7 @@
     python3 -m unittest discover tests
 """
 import io
+import html
 import json
 import time
 import re
@@ -1260,6 +1261,83 @@ class Site(unittest.TestCase):
             self.assertEqual(call('/hyperion/models/api/kepler', 'POST', b'x' * (site_models.MAX_BODY + 1))[0], 413)
             codes = [demo('hermes', {'skill': 'home'}, ip='10.8.8.8')[0] for _ in range(site_models.PER_IP + 1)]
             self.assertEqual(codes[-1], 429)                                       # one visitor can't keep the server busy
+        finally:
+            site_models.DATA, site_models.CODE, site_models.TRAINED = old
+            shutil.rmtree(home, ignore_errors=True)
+
+    def test_hyperion_sim_and_model_pages(self):
+        # the sim (every model in a situation) and a page for each model, from the catalogue
+        import site_models
+        code, h, body = call('/hyperion/sim')
+        page = body.decode()
+        self.assertEqual(code, 200)
+        for bit in ('/hyperion/models/api/sim', '/hyperion/models/api/catalogue', '/hyperion/draw.js', 'textContent'):
+            self.assertIn(bit, page)
+        self.assertNotIn('innerHTML', page)
+        self.assertNotRegex(page, r'\{\{\w+\}\}')
+        draw = call('/hyperion/draw.js')
+        self.assertEqual(draw[0], 200)
+        self.assertNotIn('innerHTML', draw[2].decode())
+        cat = json.loads(call('/hyperion/models/api/catalogue')[2])
+        self.assertEqual([f['slug'] for f in cat['families']], ['kepler', 'hermes', 'orion', 'phaethon', 'phaethon-code'])
+        self.assertEqual([L['id'] for L in cat['lines']], ['primal', 'nyx', 'aegis'])
+        self.assertIn('company', [x['id'] for x in cat['situations']])
+        self.assertEqual(set(cat['sim']), set(site_models.LINES))
+        for f in cat['families']:
+            self.assertEqual(set(f['lines']), {'primal', 'nyx'})
+            self.assertTrue(f['lines']['nyx']['new'])
+            c, _, b = call('/hyperion/models/' + f['slug'])
+            self.assertEqual(c, 200, f['slug'])
+            text = b.decode()
+            self.assertIn('<title>%s · Hyperion' % html.escape(f['name']), text)
+            self.assertIn('data-model="%s"' % f['slug'], text)
+            self.assertNotIn('innerHTML', text)
+            self.assertIn('href="/hyperion/models/%s"' % f['slug'], call('/hyperion')[2].decode())
+        self.assertEqual(call('/hyperion/models')[0], 200)
+        self.assertEqual(call('/hyperion/models/zeus')[0], 404)
+        self.assertEqual(call('/hyperion/models/%3Cscript%3E')[0], 404)
+        self.assertIn('href="/hyperion/sim"', call('/hyperion')[2].decode())
+        # the sim itself, if numpy and the models' code (and hyperion-model-training's) are next to this repo
+        old = (site_models.DATA, site_models.CODE, site_models.TRAINED)
+        home = tempfile.mkdtemp(prefix='site-sim-')
+        site_models.DATA, site_models.CODE, site_models.TRAINED = home, os.path.join(home, 'code'), os.path.join(home, 'trained')
+        try:
+            self.assertNotEqual(site_models.sim_ready()['primal'], True)
+            c, _, b = call('/hyperion/models/api/sim', 'POST', b'{"situation": "storm"}', headers={'REMOTE_ADDR': '10.7.7.7'})
+            self.assertEqual(c, 503)
+            found = {}
+            for folder in list(site_models.REPOS.values()) + [site_models.TRAINING]:
+                for name in (folder, folder.lower()):
+                    p = os.path.join(os.path.dirname(HERE), name)
+                    if os.path.isdir(p):
+                        found.setdefault(folder, p)
+            try:
+                import numpy  # noqa: F401
+            except ImportError:
+                self.skipTest('numpy isn\'t installed: the sim wasn\'t run')
+            if len(found) < 4 or not os.path.isfile(os.path.join(found[site_models.TRAINING], 'simulator', 'run.py')):
+                self.skipTest('Kepler, Hermes, Orion and hyperion-model-training (with the sim) aren\'t next to this repo')
+            os.makedirs(site_models.CODE)
+            for folder, path in found.items():
+                os.symlink(path, os.path.join(site_models.CODE, folder))
+            make = ('import sys\nsys.path.insert(0, %r)\nsys.path.insert(0, %r)\nfrom test_nyx import pretend_models\npretend_models(%r)\n'
+                    % (found[site_models.TRAINING], os.path.join(found[site_models.TRAINING], 'tests'), site_models.TRAINED))
+            import subprocess
+            subprocess.run([sys.executable, '-c', make], check=True)
+            self.assertEqual(site_models.sim_ready(), {'primal': True, 'nyx': 'not on the server yet'})
+
+            def sim(ask, ip='10.6.6.6'):
+                c, _, data = call('/hyperion/models/api/sim', 'POST', json.dumps(ask).encode(), headers={'REMOTE_ADDR': ip})
+                return c, json.loads(data)
+            c, got = sim({'situation': 'storm', 'line': 'primal', 'seed': 2})
+            self.assertEqual(c, 200, got)
+            self.assertEqual((got['id'], got['line'], got['seed']), ('storm', 'primal', 2))
+            self.assertTrue(any(p['family'] == 'orion' for p in got['parts']))
+            self.assertEqual(sim({'situation': 'storm', 'line': 'nyx'})[0], 503)        # not on this server
+            self.assertEqual(sim({'situation': 'zeus'})[0], 400)
+            self.assertEqual(sim({'situation': 'storm', 'line': 'zeus'})[0], 400)
+            c, again = sim({'situation': 'storm', 'line': 'primal', 'seed': 2})
+            self.assertEqual(again['parts'][0]['score'], got['parts'][0]['score'])        # the same day, the same answer
         finally:
             site_models.DATA, site_models.CODE, site_models.TRAINED = old
             shutil.rmtree(home, ignore_errors=True)

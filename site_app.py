@@ -1254,9 +1254,20 @@ def application(environ, start_response):
     if path in ('/hyperion/forge/admin', '/hyperion/forge/admin/') and not site_hyperion.unlocked(environ):
         start_response('302 Found', [('Location', '/hyperion/lab'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
         return [b'']   # the Forge's admin page is yours: the Sigil first
+    # a page for each model (one page, filled in for the model asked for), and the list of them
+    if path.rstrip('/') == '/hyperion/models' or (path.startswith('/hyperion/models/') and '/api/' not in path):
+        slug = path.rstrip('/')[len('/hyperion/models'):].strip('/')
+        fam = next((f for f in site_models.catalogue()['families'] if f['slug'] == slug), None) if slug else None
+        page = _read('pages', 'hyperion-model.html')
+        if page is not None and (fam or not slug):
+            extra = {'model_slug': slug, 'model_title': fam['name'] if fam else 'The models',              # (fill escapes them)
+                     'model_about': fam['long'] if fam else 'Kepler, Hermes, Orion, Phaethon and Phaethon Code: every line, one page each.'}
+            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, extra=extra, here='hyperion'), 'hyperion', 'page', True,
+                                                                              dock=False, go='on')))
     if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/', '/hyperion/forge', '/hyperion/forge/', '/hyperion/forge/admin', '/hyperion/forge/admin/',
-                '/hyperion/try', '/hyperion/try/'):
-        name = {'lab': 'hyperion-lab', 'forge': 'hyperion-forge', 'admin': 'hyperion-forge-admin', 'try': 'hyperion-try'}.get(path.rstrip('/').split('/')[-1], 'hyperion')
+                '/hyperion/try', '/hyperion/try/', '/hyperion/sim', '/hyperion/sim/'):
+        name = {'lab': 'hyperion-lab', 'forge': 'hyperion-forge', 'admin': 'hyperion-forge-admin', 'try': 'hyperion-try',
+                'sim': 'hyperion-sim'}.get(path.rstrip('/').split('/')[-1], 'hyperion')
         if name == 'hyperion-lab' and not site_hyperion.unlocked(environ):
             name = 'hyperion-sigil'   # the Lab is hidden: the Sigil opens it, with the Lab key
         page = _read('pages', name + '.html')

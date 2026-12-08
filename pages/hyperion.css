@@ -76,5 +76,6 @@ body.hyp ::selection { background: rgba(123, 140, 255, .45); }
 .hyp .model a { color: var(--k); font-weight: 700; text-decoration: none; }
 .hyp .model .won { font-size: .95rem; color: var(--muted); padding: 10px 12px; border-radius: 12px; background: color-mix(in oklab, var(--k) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--k) 28%, transparent); }
 .hyp .model .won b { color: var(--ink); }
+.hyp .model .line-tag { margin: -4px 0 0; font: 600 .8rem/1.2 var(--mono); color: var(--faint); }
 .hyp .model .links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .hyp .model a:hover { text-decoration: underline; }

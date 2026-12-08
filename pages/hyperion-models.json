@@ -1,0 +1,248 @@
+{
+ "about": "What the model pages show. Sizes and what's new come from hyperion-model-training's common/lines.py; results are measured.",
+ "lines": [
+  {
+   "id": "primal",
+   "name": "Primal",
+   "when": "December 2026",
+   "gpu": "one A100 SXM (80 GB)",
+   "status": "trained",
+   "hours": "5-6"
+  },
+  {
+   "id": "nyx",
+   "name": "Nyx",
+   "when": "next",
+   "gpu": "one H200 (141 GB)",
+   "status": "next",
+   "hours": "12-15"
+  },
+  {
+   "id": "aegis",
+   "name": "Aegis",
+   "when": "after Nyx",
+   "gpu": null,
+   "status": "later",
+   "hours": null,
+   "note": "Exclusive, and different from every line before it."
+  }
+ ],
+ "families": [
+  {
+   "slug": "kepler",
+   "name": "Kepler",
+   "repo": "https://github.com/dpatel7-dev/Kepler",
+   "try": "/hyperion/try#kepler",
+   "colour": "indigo",
+   "long": "Money questions, your spreadsheets, a company's books: it writes a short program, and an exact calculator runs it, so it can't slip on a digit. Its second half trades: train it on a market's daily prices and it says, every day, how much to hold, and why.",
+   "arty": "your table or your market, on the Arty",
+   "local": "python3 trade.py today your-prices.csv",
+   "id": "kepler",
+   "for": "numbers you can trust, and a quant",
+   "does": "Writes and runs the exact sums behind money, tables and a company's books, and trades a market as a quant.",
+   "lines": {
+    "primal": {
+     "name": "Kepler-Primal",
+     "id": "kepler-primal",
+     "size": "14.3M (and a 656-weight trader)",
+     "new": [
+      "The calculator half: exact sums on a table or a company's books",
+      "A trader you specialise on your market"
+     ],
+     "results": "100% exactly right on its test questions. Its trading base, on made-up markets: +12.0% a year with a 14% worst drop, against buying and holding's +8.3% and 26%."
+    },
+    "nyx": {
+     "name": "Kepler-Nyx",
+     "id": "kepler-nyx",
+     "size": "59M (and a 2,000-weight trader)",
+     "new": [
+      "About 4x bigger, and it learned twice as long",
+      "Several markets in one account: it shares the money out by how calm each one is and decides in or out inside each share"
+     ],
+     "results": null
+    }
+   }
+  },
+  {
+   "slug": "hermes",
+   "name": "Hermes",
+   "repo": "https://github.com/dpatel7-dev/Hermes",
+   "try": "/hyperion/try#hermes",
+   "colour": "sky",
+   "long": "Small decisions, again and again: heating a home, a home battery and solar, a robot crossing a busy room, a sorting line, landing a spaceship, and with Nyx, charging cars (one, or a fleet) and running an office building. It starts as the ordinary rule and learns to beat it, and safety rules written in code always win.",
+   "arty": "homes (or cars, or buildings) like yours, on the Arty",
+   "local": "python3 fly.py --skill home",
+   "id": "hermes",
+   "for": "quick decisions: homes, cars, buildings, robots",
+   "does": "Makes the small decisions, again and again: heating, a home battery, a robot in a crowd, a sorting line, a landing, and (new in Nyx) charging cars and running a building.",
+   "lines": {
+    "primal": {
+     "name": "Hermes-Primal",
+     "id": "hermes-primal",
+     "size": "5 skills, about 5,000 weights each",
+     "new": [
+      "Five skills: a home's heating, a home battery, a robot in a crowd, a sorting line, a landing"
+     ],
+     "results": "Against the ordinary rule (higher is better): the robot 45.3 vs -89.7, sorting 72.6 vs 40.1, the battery -0.6 vs -0.9, heating -5.6 vs -6.6, landing 95.0 vs 93.4."
+    },
+    "nyx": {
+     "name": "Hermes-Nyx",
+     "id": "hermes-nyx",
+     "size": "7 skills, about 20,000 weights each",
+     "new": [
+      "Charging an electric car, or a whole fleet of them, as cheaply as it can while making sure each is ready",
+      "An office building's heating and cooling, zone by zone, keeping the day's highest draw down",
+      "Learned on wider worlds: colder, hotter, more damaged parcels, a windier landing"
+     ],
+     "results": null
+    }
+   }
+  },
+  {
+   "slug": "orion",
+   "name": "Orion",
+   "repo": "https://github.com/dpatel7-dev/Orion",
+   "try": "/hyperion/try#orion",
+   "colour": "violet",
+   "long": "Deliveries with time windows and several vans, warehouse picking, a food drive, and any crew's day of jobs: who does what, and when, with skills, windows and jobs that wait on others. Every plan is repaired and checked before you see it, a job it leaves out comes with the reason, and with Nyx, when the day changes, it re-plans the rest.",
+   "arty": "your town, on the Arty",
+   "local": "python3 plan.py jobs jobs.csv people.csv",
+   "id": "orion",
+   "for": "plans: deliveries, and crews' jobs",
+   "does": "Plans: delivery routes, and a crew's day of jobs (who does what, and when), and re-plans the rest of the day when it changes (new in Nyx).",
+   "lines": {
+    "primal": {
+     "name": "Orion-Primal",
+     "id": "orion-primal",
+     "size": "routes and crews, about 1,000 weights each",
+     "new": [
+      "Delivery routes",
+      "A crew's day of jobs: who does what, and when"
+     ],
+     "results": "For a crew's day it comes out even with the plain rule (+0.2%): what it adds is that every plan keeps every rule, and says why."
+    },
+    "nyx": {
+     "name": "Orion-Nyx",
+     "id": "orion-nyx",
+     "size": "routes and crews, about 3,000 weights each",
+     "new": [
+      "Re-plans the rest of the day when a job runs late or an urgent one comes in",
+      "Learned on company-sized days too: up to 30 people and 200 jobs"
+     ],
+     "results": null
+    }
+   }
+  },
+  {
+   "slug": "phaethon",
+   "name": "Phaethon",
+   "repo": "https://github.com/dpatel7-dev/Phaethon",
+   "try": null,
+   "colour": "rose",
+   "long": "A language model that thinks things through, hands numbers to Kepler, plans with Orion, asks Hermes, and checks its own answers with a verifier that learns what you count as good.",
+   "arty": "your /good and /bad marks, on the Arty",
+   "local": "python3 ask.py",
+   "id": "phaethon",
+   "for": "the one you talk to",
+   "does": "The one you talk to: it thinks, and uses the others (and a calculator) as its tools.",
+   "lines": {
+    "primal": {
+     "name": "Phaethon-Primal",
+     "id": "phaethon-primal",
+     "size": "1.7B (Qwen3, LoRA)",
+     "new": [
+      "Talks, thinks, and uses the others as tools"
+     ],
+     "results": "92% right on its test questions, with one answer and with the best of four."
+    },
+    "nyx": {
+     "name": "Phaethon-Nyx",
+     "id": "phaethon-nyx",
+     "size": "8B (Qwen3, LoRA rank 64)",
+     "new": [
+      "8B instead of 1.7B, taught by a 27B model",
+      "Calls the new skills as its tools"
+     ],
+     "results": null
+    }
+   }
+  },
+  {
+   "slug": "phaethon-code",
+   "name": "Phaethon Code",
+   "repo": "https://github.com/dpatel7-dev/Phaetheon-Code",
+   "try": null,
+   "colour": "leaf",
+   "long": "A big open coding model with hands: it reads, edits and runs your project in a safe box, makes several attempts at once, and keeps one that passes your own tests. You see the change before it touches anything.",
+   "arty": null,
+   "local": "python3 coder.py --project . --test \"your tests\"",
+   "id": "code",
+   "for": "the coder",
+   "does": "A coding model with hands: it reads your project, edits it and runs your tests until they pass.",
+   "lines": {
+    "primal": {
+     "name": "Phaethon-Code-Primal",
+     "id": "phaethon-code-primal",
+     "size": "27B (Qwen3.8, not trained)",
+     "new": [
+      "Reads your project, edits it and runs the tests"
+     ],
+     "results": "Not trained in Primal: Qwen3.8-27B, ready-made."
+    },
+    "nyx": {
+     "name": "Phaethon-Code-Nyx",
+     "id": "phaethon-code-nyx",
+     "size": "27B (Qwen3.8, LoRA on its own fixes)",
+     "new": [
+      "Learned from its own fixes that passed the tests (974 practice tasks)"
+     ],
+     "results": null
+    }
+   }
+  }
+ ],
+ "situations": [
+  {
+   "id": "storm",
+   "name": "A winter storm",
+   "icon": "storm",
+   "story": "A storm comes through overnight: it's -11 °C, the sky stays grey, power prices jump, the repair crew's phone won't stop ringing, and the market lurches when the news hits."
+  },
+  {
+   "id": "heat",
+   "name": "A heat wave",
+   "icon": "sun",
+   "story": "Day four of a heat wave: 36 °C, the panels in full sun, everyone's air conditioning on at once, and volunteers keeping people cool and watered. The market is jumpy."
+  },
+  {
+   "id": "crash",
+   "name": "A market crash",
+   "icon": "chart",
+   "story": "The market falls by a third in five weeks. Kepler trades it twice: once only able to step aside, once able to bet on falls. Meanwhile, an ordinary day at home and on the job."
+  },
+  {
+   "id": "company",
+   "name": "A company's day",
+   "icon": "building",
+   "story": "The same models, for a company: a field-service firm with 24 people and 150 jobs across a county, four emergencies phoned in before lunch, 40 electric vans to charge overnight, its office building to keep comfortable, and its cash reserve spread over three funds."
+  },
+  {
+   "id": "rush",
+   "name": "A rush day at the warehouse",
+   "icon": "box",
+   "story": "The busiest day of the year: a container to unload, a courier to catch, parcels arriving damaged and unlabelled, and the robot crossing a packed floor."
+  },
+  {
+   "id": "landing",
+   "name": "A windy landing",
+   "icon": "rocket",
+   "story": "Sixty-four landers come down in gusty wind, while a robot crosses a busy room and the trader minds the market."
+  },
+  {
+   "id": "ordinary",
+   "name": "An ordinary day",
+   "icon": "day",
+   "story": "Nothing special: a spring day at home, a normal day for a small repair firm, and a normal market. The baseline."
+  }
+ ]
+}
