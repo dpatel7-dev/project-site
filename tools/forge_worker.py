@@ -21,12 +21,17 @@ Set it up once (on the workstation):
      The first time, it builds the training box (tools/forge/Dockerfile): about 10 minutes.
 
 Starting from Hyperion's models (Kepler, Hermes, Orion, Phaethon): people upload their data, not code, and the
-model's own job runs on it, in the same locked box. Put the four repos and their trained files in ~/forge-models:
+model's own job runs on it, in the same locked box. The quick way to get them: let the worker fetch the four repos
+from GitHub and the trained files from your private Hugging Face repo (dpateldev7/hyperion-models, where the RunPod
+run saved them). It asks for a Hugging Face "Read" token (huggingface.co/settings/tokens), uses it once, keeps nothing:
+         python3 tools/forge_worker.py --fetch
+Run it again after another training run to get the new files. Or by hand, in ~/forge-models:
          mkdir -p ~/forge-models && cd ~/forge-models
          git clone https://github.com/dpatel7-dev/Kepler && git clone https://github.com/dpatel7-dev/Hermes
          git clone https://github.com/dpatel7-dev/Orion && git clone https://github.com/dpatel7-dev/Phaethon
      then each trained file where that repo's own README puts it:
          Kepler/runs/kepler/best.npz                       (kepler.hyp.npz from hyperion-model-training, renamed)
+         Kepler/runs/kepler/trader-base.npz  (and trader-base-short.npz: the trading bot)
          Hermes/runs/hermes/hermes-home.npz  (and -battery, -sorting; with their .es.npz)
          Orion/runs/orion/orion.npz          (with its .es.npz)
          Phaethon/runs/phaethon/phaethon.hyp.npz, tokenizer.json, verifier.npz
@@ -38,6 +43,9 @@ Options:
   --models DIR      where Hyperion's models are (default ~/forge-models)
   --once            train the next approved request (if there is one), then stop
   --memory 48g      the most memory one training may use
+  --no-gpu          a computer without an NVIDIA card: everything runs on the processor (Hyperion's model jobs
+                    don't need a GPU; people's own code will be slow)
+  --fetch           get Hyperion's models into --models (see above), then stop
   --dry-run         download and unpack the next request, print the docker command, don't run it
 """
 import argparse
@@ -130,7 +138,14 @@ def unzip(path, dest):
 
 # ── Hyperion's own models ──────────────────────────────────────────────────────────────────────────
 
-REPOS = {'kepler': 'Kepler', 'hermes': 'Hermes', 'orion': 'Orion', 'phaethon': 'Phaethon'}
+REPOS = {'kepler': 'Kepler', 'trader': 'Kepler', 'hermes': 'Hermes', 'orion': 'Orion', 'phaethon': 'Phaethon'}
+HF_REPO = 'dpateldev7/hyperion-models'           # where hyperion-model-training saved the trained files (private)
+FETCH = [('kepler/kepler.hyp.npz', 'Kepler/runs/kepler/best.npz'),
+         ('kepler/trader-base.npz', 'Kepler/runs/kepler/trader-base.npz'),
+         ('kepler/trader-base-short.npz', 'Kepler/runs/kepler/trader-base-short.npz')] + \
+        [('hermes/hermes-%s.npz' % k, 'Hermes/runs/hermes/hermes-%s.npz' % k) for k in ('home', 'battery', 'robot', 'sorting', 'lander')] + \
+        [('orion/orion.npz', 'Orion/runs/orion/orion.npz'), ('orion/crew.npz', 'Orion/runs/orion/crew.npz')] + \
+        [('phaethon/%s' % f, 'Phaethon/runs/phaethon/%s' % f) for f in ('phaethon.hyp.npz', 'tokenizer.json', 'verifier.npz')]
 SKILLS = ('home', 'battery', 'sorting')
 MORE = 150                                       # generations Hermes and Orion learn on top of the base
 
@@ -149,6 +164,8 @@ def base_file(models, base, skill=None):
     """The trained file a model's job starts from, or None if this workstation doesn't have it."""
     if base == 'kepler':
         return _first(os.path.join(models, 'Kepler', 'runs', 'kepler', 'best.npz'))
+    if base == 'trader':              # skill: 'short' for the base that can bet on falls too
+        return _first(os.path.join(models, 'Kepler', 'runs', 'kepler', 'trader-base%s.npz' % ('-short' if skill == 'short' else '')))
     if base == 'hermes':
         d = os.path.join(models, 'Hermes', 'runs', 'hermes')
         return _first(os.path.join(d, 'hermes-%s.npz' % skill), os.path.join(d, '%s.npz' % skill))
@@ -164,9 +181,11 @@ def base_file(models, base, skill=None):
 def available(models):
     """What this workstation can start from: ['kepler', 'hermes:home', 'orion', ...]."""
     has = []
-    for base in ('kepler', 'orion', 'phaethon'):
+    for base in ('kepler', 'trader', 'orion', 'phaethon'):
         if os.path.isdir(os.path.join(models, REPOS[base])) and base_file(models, base):
             has.append(base)
+    if 'trader' in has and base_file(models, 'trader', 'short'):
+        has.append('trader:short')
     if os.path.isdir(os.path.join(models, 'Hermes')):
         has += ['hermes:' + k for k in SKILLS if base_file(models, 'hermes', k)]
     return has
@@ -183,10 +202,11 @@ def model_job(job, work, models):
     (the repo to run in, the shell command). Raises if the workstation doesn't have what it needs."""
     base, opt = job['base'], job.get('options') or {}
     data, out = os.path.join(work, 'data'), os.path.join(work, 'out')
-    src = base_file(models, base, opt.get('skill'))
+    skill = 'short' if base == 'trader' and opt.get('short') else opt.get('skill')
+    src = base_file(models, base, skill)
     if not src:
-        raise RuntimeError('this workstation doesn\'t have a trained %s%s yet' % (REPOS[base], ' (%s)' % opt.get('skill') if opt.get('skill') else ''))
-    name = {'kepler': 'table.csv', 'hermes': 'settings.json', 'orion': 'stops.csv', 'phaethon': 'feedback.jsonl'}[base]
+        raise RuntimeError('this workstation doesn\'t have a trained %s%s yet' % (REPOS[base], ' (%s)' % skill if skill else ''))
+    name = {'kepler': 'table.csv', 'trader': 'prices.csv', 'hermes': 'settings.json', 'orion': 'stops.csv', 'phaethon': 'feedback.jsonl'}[base]
     _put(os.path.join(work, 'upload' + job['ext']), os.path.join(data, name))
     q = shlex.quote
     if base == 'kepler':
@@ -196,6 +216,26 @@ def model_job(job, work, models):
         how = ('Kepler, taught your table.\n\n  kepler.hyp.npz     Kepler (put it in Kepler/runs/kepler/ as best.npz)\n'
                '  table-addon.npz    what it learned about your table\n\nAsk it things (in the Kepler folder):\n'
                '  python3 ask.py --csv YOUR-TABLE.csv --name table --adapter table-addon.npz "Total amount by month?"\n')
+    elif base == 'trader':
+        # Kepler's trade.py keeps its traders in runs/kepler under the folder it runs in: here, /work/out
+        _put(src, os.path.join(out, 'trader-base.npz'))
+        k = '/models/Kepler/trade.py'
+        cmd = ('python -u %s learn /work/data/prices.csv --base /work/out/trader-base.npz --name market'
+               ' && python -u %s test /work/data/prices.csv --name market'
+               ' && python -u %s today /work/data/prices.csv --name market'
+               ' && mv runs/kepler/trader-market.npz trader-market.npz'
+               ' && { mv runs/kepler/prices-test.csv test-days.csv 2>/dev/null || true; }'
+               ' && rm -rf runs trader-base.npz' % (k, k, k))
+        how = ('Kepler, as a trading bot for your market%s.\n\n'
+               '  trader-market.npz    your trader (put it in Kepler/runs/kepler/)\n'
+               '  test-days.csv        its test, day by day: what $100 became, its and buying and holding\'s\n\n'
+               'The log shows its test: the last 20%% of your days, which it never learned from, against buying and holding.\n'
+               'In the Kepler folder, with your prices up to date:\n'
+               '  python3 trade.py today YOUR-PRICES.csv --name market          what it would do tomorrow, and why\n'
+               '  python3 trade.py paper YOUR-PRICES.csv --name market          trade on paper (pretend money) every day\n'
+               '  python3 trade.py learn YOUR-PRICES.csv --name market --base runs/kepler/trader-market.npz   learn again later\n\n'
+               'It is not financial advice: past days don\'t promise future ones. Paper-trade it for a good while first.\n'
+               % (', able to bet on falls' if skill == 'short' else ''))
     elif base == 'hermes':
         skill = opt['skill']
         _put(src, os.path.join(out, 'hermes-%s.npz' % skill))
@@ -227,10 +267,10 @@ def model_job(job, work, models):
         how = ('Phaethon\'s verifier, taught your marks.\n\n  verifier.npz    put it in Phaethon/runs/phaethon/ (verifier-base.npz is the one it started from)\n')
     with open(os.path.join(work, 'README.txt'), 'w', encoding='utf-8') as f:
         f.write(how)
-    return '/models/' + REPOS[base], cmd
+    return ('/work/out' if base == 'trader' else '/models/' + REPOS[base]), cmd
 
 
-def docker_command(job, work, memory, cpus, models=None):
+def docker_command(job, work, memory, cpus, models=None, gpu=True):
     entry, where, extra = job['entry'], '/work/code', []
     if job.get('base', 'own') != 'own':
         where, sh = model_job(job, work, models)
@@ -241,8 +281,9 @@ def docker_command(job, work, memory, cpus, models=None):
                '--output-dir', '/work/out', '--output', 'executed', entry]
     else:
         run = ['python', '-u', entry]
-    return ['docker', 'run', '--rm', '--name', 'forge-' + job['id'].lower().replace('_', '-'),
-            '--gpus', 'all', '--network', 'none', '--memory', memory, '--cpus', str(cpus), '--pids-limit', '1024',
+    gpus = ['--gpus', 'all'] if gpu else []          # Hyperion's model jobs run on the processor; people's own code wants the GPU
+    return ['docker', 'run', '--rm', '--name', 'forge-' + job['id'].lower().replace('_', '-')] + gpus + [
+            '--network', 'none', '--memory', memory, '--cpus', str(cpus), '--pids-limit', '1024',
             '--read-only', '--tmpfs', '/tmp:size=16g,exec', '--tmpfs', '/home/trainer:size=4g,exec',   # exec: torch.compile loads kernels from there
             '--security-opt', 'no-new-privileges', '--cap-drop', 'ALL', '--shm-size', '8g',
             '-e', 'HF_HUB_OFFLINE=1', '-e', 'TRANSFORMERS_OFFLINE=1', '-e', 'FORGE_OUT=/work/out', '-e', 'FORGE_DATA=/work/data',
@@ -273,7 +314,7 @@ def train(site, job, args):
             site.log(rid, ['[forge] downloading the data: ' + job['data_url']])
             got = fetch_data(job['data_url'], os.path.join(work, 'data'))
             site.log(rid, ['[forge] data ready: %.1f MB' % (got / 1048576)])
-        cmd = docker_command(job, work, args.memory, args.cpus, args.models)
+        cmd = docker_command(job, work, args.memory, args.cpus, args.models, gpu=not args.no_gpu)
         if args.dry_run:
             say('would run: ' + shlex.join(cmd))
             say('the files are in ' + work)
@@ -349,6 +390,64 @@ def build_box():
         subprocess.run(['docker', 'build', '-t', IMAGE, os.path.join(HERE, 'forge')], check=True)
 
 
+class _AuthOnlyOnHF(urllib.request.HTTPRedirectHandler):
+    """Hugging Face sends the big files from another address (a signed link): the token goes to huggingface.co only."""
+
+    def __init__(self, token):
+        self.token = token
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and self.token and urllib.parse.urlparse(newurl).hostname == 'huggingface.co':
+            new.add_unredirected_header('Authorization', 'Bearer ' + self.token)
+        return new
+
+
+def hf_get(repo, rel, dst, token):
+    """One file from a Hugging Face model repo, to dst (via dst.part, so a half-download never looks finished)."""
+    req = urllib.request.Request('https://huggingface.co/%s/resolve/main/%s' % (repo, rel))
+    if token:
+        req.add_unredirected_header('Authorization', 'Bearer ' + token)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        with urllib.request.build_opener(_AuthOnlyOnHF(token)).open(req, timeout=120) as r, open(dst + '.part', 'wb') as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        os.replace(dst + '.part', dst)
+    finally:
+        if os.path.exists(dst + '.part'):
+            os.remove(dst + '.part')
+
+
+def fetch_models(models, repo=HF_REPO, token=None):
+    """The four repos from GitHub (or brought up to date) and their trained files from Hugging Face, into models.
+    Returns the trained files it couldn't get."""
+    os.makedirs(models, exist_ok=True)
+    for name in sorted(set(REPOS.values())):
+        where = os.path.join(models, name)
+        if os.path.isdir(os.path.join(where, '.git')):
+            ok = subprocess.run(['git', '-C', where, 'pull', '--ff-only', '-q']).returncode == 0
+        else:
+            ok = subprocess.run(['git', 'clone', '-q', '--depth', '1', 'https://github.com/dpatel7-dev/%s' % name, where]).returncode == 0
+        say('%s %s' % (name, 'is up to date' if ok else 'couldn\'t be fetched from GitHub'))
+    if token is None:
+        token = os.environ.get('HF_TOKEN') or ''
+    if not token:
+        import getpass
+        token = getpass.getpass('Your Hugging Face "Read" token (it isn\'t shown or kept): ').strip()
+    missing = []
+    for rel, local in FETCH:
+        try:
+            hf_get(repo, rel, os.path.join(models, local), token)
+            say('got %-32s -> %s' % (rel, local))
+        except (urllib.error.URLError, OSError) as e:
+            code = getattr(e, 'code', None)
+            why = {401: 'the token was refused', 403: 'not allowed with this token',
+                   404: 'it isn\'t in %s (or the token can\'t see it)' % repo}.get(code, str(getattr(e, 'reason', e))[:100])
+            say('couldn\'t get %s: %s' % (rel, why))
+            missing.append(rel)
+    return missing
+
+
 def main():
     ap = argparse.ArgumentParser(description='Train the Forge requests you approved, on this computer.')
     ap.add_argument('--site', default='https://djp7.pythonanywhere.com')
@@ -358,8 +457,18 @@ def main():
     ap.add_argument('--memory', default='48g')
     ap.add_argument('--cpus', type=int, default=max(1, (os.cpu_count() or 4) - 2))
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--no-gpu', action='store_true', help='no NVIDIA card here: run everything on the processor')
+    ap.add_argument('--fetch', action='store_true', help='get Hyperion\'s models (code and trained files), then stop')
+    ap.add_argument('--hf-repo', default=HF_REPO)
     args = ap.parse_args()
     args.models = os.path.abspath(os.path.expanduser(args.models))
+    if args.fetch:
+        missing = fetch_models(args.models, args.hf_repo)
+        has = available(args.models)
+        say('Hyperion\'s models here now: %s' % (', '.join(has) or 'none'))
+        if missing:
+            say('%d file(s) missing: the jobs that need them just won\'t be offered.' % len(missing))
+        return
     try:
         token = open(args.token_file, encoding='utf-8').read().strip()
     except OSError:
@@ -370,7 +479,9 @@ def main():
         build_box()
     site = Site(args.site, token)
     has = available(args.models)
-    say('Hyperion\'s models here: %s' % (', '.join(has) or 'none yet (see --models in this file\'s notes)'))
+    say('Hyperion\'s models here: %s' % (', '.join(has) or 'none yet (python3 tools/forge_worker.py --fetch gets them)'))
+    if args.no_gpu:
+        say('no GPU: everything runs on the processor')
     say('waiting for approved requests on %s (Ctrl+C stops)' % args.site)
     while True:
         try:

@@ -115,7 +115,7 @@ class Site(unittest.TestCase):
 
     def test_tab_pictures(self):
         # every page names a whole set of tab pictures, and every one of them is there
-        pages = {'/': 'djp7', '/apps': 'all', '/hyperion': 'hyperion', '/hyperion/forge': 'hyperion', '/dice': 'dice', '/workstation': 'workstation',
+        pages = {'/': 'djp7', '/apps': 'all', '/hyperion': 'hyperion', '/hyperion/forge': 'hyperion', '/hyperion/try': 'hyperion', '/dice': 'dice', '/workstation': 'workstation',
                  '/gossip': 'gossip', '/scout': 'scout', '/start': 'start', '/nope': 'djp7'}
         for path, name in pages.items():
             text = call(path)[2].decode()
@@ -1056,9 +1056,9 @@ class Site(unittest.TestCase):
         invite = admin('invite', {'label': 'Sam', 'uses': 20})['code']
         worker = {'HTTP_AUTHORIZATION': 'Bearer ' + admin('worker-token', {})['token']}
         info = lambda: json.loads(call('/hyperion/forge/api/info')[2])['ready']   # noqa: E731
-        self.assertEqual(info(), {'bases': ['own'], 'hermes': []})
+        self.assertEqual(info(), {'bases': ['own'], 'hermes': [], 'short': False})
         call('/hyperion/forge/api/worker/next', 'POST', json.dumps({'has': ['kepler', 'hermes:home', 'orion']}).encode(), headers=worker)
-        self.assertEqual(info(), {'bases': ['own', 'kepler', 'hermes', 'orion'], 'hermes': ['home']})
+        self.assertEqual(info(), {'bases': ['own', 'kepler', 'hermes', 'orion'], 'hermes': ['home'], 'short': False})
         self.assertEqual(admin('list')['ready']['bases'], ['own', 'kepler', 'hermes', 'orion'])
 
         def ask(base, file_name, **kw):
@@ -1104,6 +1104,165 @@ class Site(unittest.TestCase):
         site_forge._save_config(dict(cfg, worker_seen=time.time() - 15 * 86400))
         self.assertEqual(info()['bases'], ['own'])
         site_forge._save_config(cfg)
+
+    def test_hyperion_forge_trader(self):
+        # Kepler as a trading bot: daily prices (enough of them), and shorting only if the workstation has that base
+        import site_forge
+        shutil.rmtree(os.path.join(DATA, 'site-data', 'forge'), ignore_errors=True)
+        self.lab_ready()
+        body = call('/hyperion/forge')[2]
+        for bit in (b'value="trader" disabled', b'Kepler \xc2\xb7 your market', b'id="o-short"', b'Drop your prices here'):
+            self.assertIn(bit, body)
+        c, h, _ = call('/hyperion/lab/api/unlock', 'POST', json.dumps({'code': 'copper-otter-nebula-mint-42'}).encode())
+        me = {'HTTP_COOKIE': h['Set-Cookie'].split(';')[0]}
+
+        def admin(path, body=None):
+            c, h, data = call('/hyperion/forge/api/admin/' + path, 'POST' if body is not None else 'GET', json.dumps(body).encode() if body is not None else b'', headers=me)
+            return json.loads(data)
+        invite = admin('invite', {'label': 'Quant', 'uses': 20})['code']
+        worker = {'HTTP_AUTHORIZATION': 'Bearer ' + admin('worker-token', {})['token']}
+        info = lambda: json.loads(call('/hyperion/forge/api/info')[2])['ready']   # noqa: E731
+        call('/hyperion/forge/api/worker/next', 'POST', json.dumps({'has': ['trader']}).encode(), headers=worker)
+        self.assertEqual(info(), {'bases': ['own', 'trader'], 'hermes': [], 'short': False})
+
+        def ask(file_name, **kw):
+            body = dict({'invite': invite, 'title': 'My market', 'about': 'A trading bot for my own market, please.', 'file_name': file_name,
+                         'base': 'trader', 'hours': 2, 'agree': True}, **kw)
+            c, h, data = call('/hyperion/forge/api/request', 'POST', json.dumps(body).encode(), headers={'REMOTE_ADDR': '10.4.4.4'})
+            return c, json.loads(data)
+
+        def up(got, data):
+            return call('/hyperion/forge/api/upload/' + got['id'], 'PUT', data, headers={'HTTP_X_UPLOAD_TOKEN': got['upload']})
+
+        def prices(days, head='Date,Close'):
+            day0 = time.mktime((2015, 1, 1, 12, 0, 0, 0, 0, -1))
+            rows = ['%s,%.2f' % (time.strftime('%Y-%m-%d', time.localtime(day0 + i * 86400)), 100 + i * 0.1) for i in range(days)]
+            return ('\n'.join([head] + rows) + '\n').encode()
+
+        self.assertIn('daily prices', ask('prices.json')[1]['error'])
+        self.assertIn('bet on falls', ask('prices.csv', options={'short': True})[1]['error'])       # this workstation can't yet
+        c, got = ask('prices.csv', options={'short': False})
+        self.assertEqual(c, 200, got)
+        self.assertIn('date column', json.loads(up(got, b'when,amount\n1,2\n3,4\n')[2])['error'])
+        self.assertIn('at least 450', json.loads(up(got, prices(300))[2])['error'])
+        self.assertEqual(up(got, prices(800))[0], 200)
+        admin('decide/' + got['id'], {'approve': True})
+        job = json.loads(call('/hyperion/forge/api/worker/next', 'POST', json.dumps({'has': ['trader', 'trader:short']}).encode(), headers=worker)[2])
+        self.assertEqual((job['base'], job['ext'], job['options']), ('trader', '.csv', {'short': False}))
+        self.assertTrue(info()['short'])
+        self.assertEqual(json.loads(call('/hyperion/forge/api/status/' + job['id'])[2])['base_name'], 'Kepler the trader')
+        c, got = ask('spy.csv', options={'short': True})
+        self.assertEqual(c, 200, got)
+        self.assertEqual(site_forge.model_options('trader', {'short': 'yes'}, {'short': True})[0], {'short': False})   # only a real tick counts
+
+    def test_forge_worker_models(self):
+        # the worker: --fetch puts every file where the jobs look for it; the trader's job; no GPU
+        sys.path.insert(0, os.path.join(HERE, 'tools'))
+        import forge_worker as W
+        models = tempfile.mkdtemp(prefix='forge-models-')
+        try:
+            self.assertEqual(W.available(models), [])
+            for _, local in W.FETCH:
+                os.makedirs(os.path.dirname(os.path.join(models, local)), exist_ok=True)
+                open(os.path.join(models, local), 'wb').close()
+            self.assertEqual(W.available(models), ['kepler', 'trader', 'orion', 'phaethon', 'trader:short', 'hermes:home', 'hermes:battery', 'hermes:sorting'])
+            work = tempfile.mkdtemp(prefix='forge-work-', dir=models)
+            for d in ('code', 'data', 'out'):
+                os.makedirs(os.path.join(work, d))
+            with open(os.path.join(work, 'upload.csv'), 'w') as f:
+                f.write('date,close\n')
+            job = {'id': 'Ab_12', 'base': 'trader', 'ext': '.csv', 'entry': 'upload.csv', 'options': {'short': True}}
+            cmd = W.docker_command(job, work, '8g', 4, models, gpu=False)
+            self.assertNotIn('--gpus', cmd)
+            self.assertEqual(cmd[cmd.index('-w') + 1], '/work/out')                  # trade.py keeps its traders under the folder it runs in
+            self.assertIn('%s:/models:ro' % models, cmd)
+            for bit in ('--network', 'none', '--read-only', '--cap-drop', 'ALL'):
+                self.assertIn(bit, cmd)
+            sh = cmd[-1]
+            for bit in ('trade.py learn /work/data/prices.csv --base /work/out/trader-base.npz', 'trade.py test', 'trade.py today', 'trader-market.npz'):
+                self.assertIn(bit, sh)
+            self.assertTrue(os.path.exists(os.path.join(work, 'out', 'trader-base.npz')))
+            self.assertTrue(os.path.exists(os.path.join(work, 'data', 'prices.csv')))
+            with open(os.path.join(work, 'README.txt')) as f:
+                self.assertIn('able to bet on falls', f.read())
+            self.assertIn('--gpus', W.docker_command(dict(job, base='own', entry='train.py'), work, '8g', 4, models))
+        finally:
+            shutil.rmtree(models, ignore_errors=True)
+
+    def test_hyperion_try(self):
+        # the live demos: the page always; the models themselves if numpy and their code are here
+        import site_models
+        code, h, body = call('/hyperion/try')
+        page = body.decode()
+        self.assertEqual(code, 200)
+        for bit in ('/hyperion/models/api/', 'id="t-hermes"', 'id="t-orion"', 'id="t-kepler"', 'textContent'):
+            self.assertIn(bit, page)
+        self.assertNotIn('innerHTML', page)                       # what the models send back is only ever text
+        self.assertNotRegex(page, r'\{\{\w+\}\}')
+        self.assertIn('href="/hyperion/try"', call('/hyperion')[2].decode())
+        self.assertEqual(call('/hyperion/models/api/nope', 'POST', b'{}')[0], 404)
+        old = (site_models.DATA, site_models.CODE, site_models.TRAINED)
+        home = tempfile.mkdtemp(prefix='site-models-')
+        site_models.DATA, site_models.CODE, site_models.TRAINED = home, os.path.join(home, 'code'), os.path.join(home, 'trained')
+        try:
+            got = json.loads(call('/hyperion/models/api/ready')[2])
+            self.assertEqual(set(got['ready']), {'hermes', 'orion', 'kepler'})
+            self.assertNotEqual(got['ready']['kepler'], True)                     # nothing on the server yet
+            self.assertEqual(call('/hyperion/models/api/kepler', 'POST', b'{}')[0], 503)
+            repos = {}
+            for folder in site_models.REPOS.values():
+                for where in (os.environ.get('HYPERION_REPOS', ''), os.path.dirname(HERE)):
+                    for name in (folder, folder.lower()):
+                        if where and os.path.isfile(os.path.join(where, name, 'hyperion_engine.py')):
+                            repos.setdefault(folder, os.path.join(where, name))
+            try:
+                import numpy  # noqa: F401
+            except ImportError:
+                self.skipTest('numpy isn\'t installed: the demos themselves weren\'t tried')
+            if len(repos) < 3:
+                self.skipTest('Kepler, Hermes and Orion aren\'t next to this repo (or in $HYPERION_REPOS): the demos weren\'t tried')
+            os.makedirs(site_models.CODE)
+            for folder, path in repos.items():
+                os.symlink(path, os.path.join(site_models.CODE, folder))
+            make = ('import sys, os\nsys.path[:0] = %r\nfrom hermes.policy import Pilot\nfrom hermes.skills import sizes\n'
+                    'from orion.crew import Crew\nfrom kepler.trader import Trader, LONG, SHORT\nT = %r\n'
+                    'for d in ("hermes", "orion", "kepler"): os.makedirs(os.path.join(T, d), exist_ok=True)\n'
+                    'for s in ("home", "battery", "robot", "sorting", "lander"): Pilot(sizes(s)).save(os.path.join(T, "hermes", "hermes-%%s.npz" %% s), {"skill": s})\n'
+                    'Crew().save(os.path.join(T, "orion", "crew.npz"), {"kind": "crew"})\n'
+                    'Trader(LONG).save(os.path.join(T, "kepler", "trader-base.npz"))\n'
+                    'Trader(SHORT).save(os.path.join(T, "kepler", "trader-base-short.npz"))\n') % (sorted(repos.values()), site_models.TRAINED)
+            import subprocess
+            subprocess.run([sys.executable, '-c', make], check=True)
+            self.assertEqual(json.loads(call('/hyperion/models/api/ready')[2])['ready'], {'hermes': True, 'orion': True, 'kepler': True})
+
+            def demo(kind, ask, ip='10.9.9.9'):
+                c, h, data = call('/hyperion/models/api/' + kind, 'POST', json.dumps(ask).encode(), headers={'REMOTE_ADDR': ip})
+                return c, json.loads(data)
+            for skill in site_models.SKILLS:
+                c, got = demo('hermes', {'skill': skill, 'day': 2, 'season': 'winter'})
+                self.assertEqual(c, 200, (skill, got))
+            c, got = demo('orion', {'example': 'repairs'})
+            self.assertEqual(c, 200, got)
+            self.assertTrue(got['people'] and got['jobs'])
+            c, got = demo('orion', {'jobs': 'job,minutes\nfix the sink,40\n', 'people': 'name\nSam\n'})
+            self.assertEqual(c, 200, got)
+            c, got = demo('orion', {'jobs': '', 'people': 'name\nSam\n'})
+            self.assertEqual(c, 400, got)
+            self.assertNotIn('/tmp', got['error'])                                 # which table, not where the server kept it
+            c, got = demo('kepler', {'market': 3, 'short': True})
+            self.assertEqual(c, 200, got)
+            self.assertEqual(len(got['dates']), len(got['kepler']))
+            self.assertTrue(-1 <= got['today']['hold'] <= 1)
+            c, got = demo('kepler', {'prices': 'when,amount\n2020-01-01,5\n'})
+            self.assertEqual(c, 400, got)
+            self.assertNotIn('/tmp', got['error'])
+            self.assertEqual(demo('kepler', {'prices': 'date,close\n2020-01-01,5\n'})[0], 400)
+            self.assertEqual(call('/hyperion/models/api/kepler', 'POST', b'x' * (site_models.MAX_BODY + 1))[0], 413)
+            codes = [demo('hermes', {'skill': 'home'}, ip='10.8.8.8')[0] for _ in range(site_models.PER_IP + 1)]
+            self.assertEqual(codes[-1], 429)                                       # one visitor can't keep the server busy
+        finally:
+            site_models.DATA, site_models.CODE, site_models.TRAINED = old
+            shutil.rmtree(home, ignore_errors=True)
 
     def test_hyperion_forge_email(self):
         # with email on: a code to the address first, updates as it goes, and never a code that matters in an email

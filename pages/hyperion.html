@@ -242,7 +242,7 @@
         <li class="done" style="--wc: var(--sky)"><b>Tested from anywhere</b><span>done</span><p>The Lab runs Hyperion's tests on GitHub from this website: a report that says exactly what broke, waveforms of what every signal did, and Save to GitHub for a change that passes.</p></li>
         <li class="now" style="--wc: var(--indigo)"><b>On a real board</b><span>now</span><p>Every change is checked for an Arty A7-100T, an FPGA: a chip you can rewire with a file. A 16×16 tile at 100 MHz fits, and GitHub tests it on a virtual board. Next: load it onto a real one, plugged into a Jetson.</p></li>
         <li style="--wc: var(--violet)"><b>Hyperion 2, built like a TPU</b><span>then</span><p>Today every layer gets hardware of its own, which is why the whole GPT-2 needs about 2 million gates. A TPU has one big matrix unit and sends every layer through it in turn, following instructions, with the model kept in memory. That's how Hyperion fits on a small board, and how it could run a model of any size.</p></li>
-        <li style="--wc: var(--rose)"><b>Its first real models</b><span>next</span><p>Kepler, Hermes, Orion and Phaethon (below): written and tested, base-trained on a GPU or a computer, then specialised on the Arty with your own data.</p></li>
+        <li class="done" style="--wc: var(--rose)"><b>Its first real models</b><span>done</span><p>Kepler, Hermes, Orion and Phaethon (below), trained on a rented GPU in December 2026, and three of them live on this website. Next: specialising them on the Arty with your own data.</p></li>
         <li style="--wc: var(--copper)"><b>Its own silicon</b><span>someday</span><p>A real, physical chip, made with TinyTapeout.</p></li>
       </ol>
       <aside class="pane scale" aria-labelledby="scale-h">
@@ -262,36 +262,49 @@
 
   <section class="wrap" id="models" aria-labelledby="models-h">
     <p class="eyebrow" style="--k: var(--rose)">The models</p>
-    <h2 id="models-h">Four models, for real life.</h2>
-    <p class="sub">Each one is trained first somewhere faster (a rented GPU, or any computer), then specialised on Hyperion with your own data, which never leaves your desk. Every weight is int8, the way the chip keeps it.</p>
+    <h2 id="models-h">Five models, for real life.</h2>
+    <p class="sub">Four of them were trained on one rented GPU in December 2026, every weight int8, the way the chip keeps it. Next, each one is specialised on Hyperion with your own data, which never leaves your desk. The fifth, Phaethon Code, is a big open model given hands. Three of them run live on this website, and with an invite, <a href="/hyperion/forge">the Forge</a> teaches one your own data: your table, your market, your home, your town or your marks.</p>
+    <div class="go"><a class="btn" href="/hyperion/try" style="--k: var(--mint)">Try them, live</a></div>
     <div class="models">
       <article class="pane model" style="--k: var(--indigo)">
         <h3>Kepler</h3>
-        <p class="for">Numbers you can trust</p>
-        <p>Money questions, your spreadsheets, a company's books. It writes a short program and an exact calculator runs it, so it can't slip on a digit, works on millions of rows, and says so when it can't.</p>
-        <p class="spec"><b>14.3M</b> weights<i>·</i>a GPU, 2-3&nbsp;h<i>·</i>your table on the Arty</p>
-        <a href="https://github.com/dpatel7-dev/Kepler">Kepler on GitHub</a>
+        <p class="for">Numbers you can trust, and a quant</p>
+        <p>Money questions, your spreadsheets, a company's books: it writes a short program, and an exact calculator runs it, so it can't slip on a digit. Its second half trades: train it on a market's daily prices and it says, every day, how much to hold, and why.</p>
+        <p class="won"><b>100%</b> exactly right on its test questions. Its trading base, on made-up markets: <b>+12.0%</b> a year with a 14% worst drop, against buying and holding's +8.3% and 26%.</p>
+        <p class="spec"><b>14.3M</b> + <b>656</b> weights<i>·</i>a GPU, 2-3&nbsp;h<i>·</i>your table or your market on the Arty</p>
+        <p class="links"><a href="/hyperion/try#kepler">Try its trader</a><a href="https://github.com/dpatel7-dev/Kepler">On GitHub</a></p>
       </article>
       <article class="pane model" style="--k: var(--sky)">
         <h3>Hermes</h3>
         <p class="for">Quick decisions, all day</p>
-        <p>Heating a home, a home battery and solar, a robot crossing a busy room, a sorting line. It starts as the ordinary rule and learns to beat it, and safety rules written in code always win.</p>
-        <p class="spec"><b>~5K</b> weights a skill<i>·</i>any computer<i>·</i>homes like yours on the Arty</p>
-        <a href="https://github.com/dpatel7-dev/Hermes">Hermes on GitHub</a>
+        <p>Heating a home, a home battery and solar, a robot crossing a busy room, a sorting line, landing a spaceship. It starts as the ordinary rule and learns to beat it, and safety rules written in code always win.</p>
+        <p class="won">Against the ordinary rule (higher is better): the robot <b>45.3</b> vs −89.7, sorting <b>72.6</b> vs 40.1, the battery <b>−0.6</b> vs −0.9, heating <b>−5.6</b> vs −6.6, landing <b>95.0</b> vs 93.4.</p>
+        <p class="spec"><b>~5K</b> weights a skill<i>·</i>CPU cores, an hour<i>·</i>homes like yours on the Arty</p>
+        <p class="links"><a href="/hyperion/try#hermes">Try it</a><a href="https://github.com/dpatel7-dev/Hermes">On GitHub</a></p>
       </article>
       <article class="pane model" style="--k: var(--violet)">
         <h3>Orion</h3>
         <p class="for">Plans that are always allowed</p>
-        <p>Deliveries with time windows and several vans, warehouse picking, and running a food drive: fair shares, a volunteer rota, and routes for the drivers. Every plan is repaired and checked before you see it.</p>
-        <p class="spec"><b>560</b> weights<i>·</i>any computer<i>·</i>your town on the Arty</p>
-        <a href="https://github.com/dpatel7-dev/Orion">Orion on GitHub</a>
+        <p>Deliveries with time windows and several vans, warehouse picking, a food drive, and any crew's day of jobs: who does what, and when, with skills, windows and jobs that wait on others. Every plan is repaired and checked before you see it, and a job it leaves out comes with the reason.</p>
+        <p class="won">For a crew's day it comes out even with the plain rule (<b>+0.2%</b>): what it adds is that every plan keeps every rule, and says why.</p>
+        <p class="spec"><b>560</b> weights<i>·</i>CPU cores, an hour<i>·</i>your town on the Arty</p>
+        <p class="links"><a href="/hyperion/try#orion">Try it</a><a href="https://github.com/dpatel7-dev/Orion">On GitHub</a></p>
       </article>
       <article class="pane model" style="--k: var(--rose)">
         <h3>Phaethon</h3>
         <p class="for">The one you talk to</p>
         <p>A language model (Qwen3, 1.7 billion weights) that thinks things through, hands numbers to Kepler, plans with Orion, asks Hermes, and checks its own answers with a verifier that learns what you count as good.</p>
+        <p class="won"><b>92%</b> right on its test questions, with one answer and with the best of four. The verifier starts to matter once it has learned your marks.</p>
         <p class="spec"><b>1.7B</b> weights<i>·</i>a GPU, 4-5&nbsp;h<i>·</i>your marks on the Arty</p>
-        <a href="https://github.com/dpatel7-dev/Phaethon">Phaethon on GitHub</a>
+        <p class="links"><a href="https://github.com/dpatel7-dev/Phaethon">On GitHub</a></p>
+      </article>
+      <article class="pane model" style="--k: var(--leaf)">
+        <h3>Phaethon Code</h3>
+        <p class="for">The coder</p>
+        <p>A big open coding model (Qwen3.8-27B) with hands: it reads, edits and runs your project in a safe box, makes several attempts at once, and keeps one that passes your own tests. You see the change before it touches anything.</p>
+        <p class="won">Not trained here: it's downloaded ready-made, and runs on an 80 GB GPU, not the Arty.</p>
+        <p class="spec"><b>27B</b> weights<i>·</i>an A100 or H100<i>·</i>your tests decide</p>
+        <p class="links"><a href="https://github.com/dpatel7-dev/Phaetheon-Code">On GitHub</a></p>
       </article>
     </div>
   </section>
