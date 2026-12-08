@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0
+- Fixed: **Delete everything** didn't delete anything. When you typed `delete everything` and pressed Enter, pca lost what you'd typed, so it stopped with "Nothing was deleted" (and in the picker that message vanished at once). Now it goes ahead. Capitals, extra spaces or quotes around the words are fine too. If you stop it from the picker, pca says so instead of just coming back.
+- In the picker, **X** waits for any update running in the background to finish first, so an update can't put an app back halfway through.
+- New: `pca uninstall --perm` is the same as delete everything (it shows you the list and asks).
+- New: `pca uninstall --perm --0trace` deletes everything at once, with no trace: no list, no question, nothing printed. It clears the Terminal window and closes its shell without saving, and even takes the command you just typed out of your history. It only speaks up if something couldn't be removed.
+
 ## 1.16.0
 - New: **helios** (Sol, a little sun): every Hyperion model in one place. Talk to it and Phaethon-Nyx answers, calling Kepler, Hermes and Orion as it needs them (you see each call), or call any one model yourself: plan and re-plan a crew's day, charge a car or a whole fleet, run a building, trade a market or several from one account, or run the sim. The same models and the same power for a person or a company. Type `helios`.
 

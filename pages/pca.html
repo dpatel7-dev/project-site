@@ -128,7 +128,9 @@
     <tr><td>pca look light</td><td>Light for every app. Also pca look dark, and pca look auto.</td></tr>
     <tr><td>pca remove gossip</td><td>Uninstall one app.</td></tr>
     <tr><td>pca uninstall</td><td>Remove pca itself. Your apps stay.</td></tr>
-    <tr><td>pca delete-everything</td><td>Every app, everything they saved, and every trace they left, then pca itself (or <b>Shift + X</b> in the picker). It shows you the whole list first and only goes ahead when you type <b>delete everything</b>.</td></tr>
+    <tr><td>pca delete-everything</td><td>Every app, everything they saved, and every trace they left, then pca itself (or <b>Shift + X</b> in the picker). It shows you the whole list first and only goes ahead when you type <b>delete everything</b> and press Enter.</td></tr>
+    <tr><td>pca uninstall --perm</td><td>The same as <b>pca delete-everything</b>: the whole list, then it asks.</td></tr>
+    <tr><td>pca uninstall --perm --0trace</td><td>All of it at once, with no trace. No list, no question, nothing printed: it clears the window, closes its shell without saving, and even takes this command out of your history. It can't be undone, so copy out any locket passwords you need first.</td></tr>
   </table>
   <p class="note">pca installs everything from this website, so if the site moves, the projects move with it.</p>
 </section>
