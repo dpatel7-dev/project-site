@@ -87,7 +87,7 @@ class Site(unittest.TestCase):
         self.assertIn(b'<nav class="dk"', body)
 
     def test_new_apps_and_guides(self):
-        for app, mascot in (('scout', 'Pip'), ('roomy', 'Shelly'), ('hey', 'Biscuit'), ('morph', 'Luma'), ('shoo', 'Bramble'), ('magpie', 'Pica'), ('medic', 'Lotl'), ('flash', 'Blink'), ('hum', 'Bumble'), ('usual', 'Rocco'), ('locket', 'Bastion'), ('dicelink', 'Ping'), ('tinted', 'Rosé')):
+        for app, mascot in (('scout', 'Pip'), ('roomy', 'Shelly'), ('hey', 'Biscuit'), ('morph', 'Luma'), ('shoo', 'Bramble'), ('magpie', 'Pica'), ('medic', 'Lotl'), ('flash', 'Blink'), ('hum', 'Bumble'), ('usual', 'Rocco'), ('locket', 'Bastion'), ('dicelink', 'Ping'), ('tinted', 'Rosé'), ('helios', 'Sol')):
             text = self.page('/' + app, app)
             self.assertIn('https://djp7.pythonanywhere.com/%s/install.sh' % app, text)
             self.assertIn('"%s":{"name":%s' % (app, json.dumps(mascot)), text)  # (as the art writes it: é is \u00e9)
@@ -111,7 +111,7 @@ class Site(unittest.TestCase):
         self.assertIn('href="/new"', home)  # what's new is one click away, in the dock
         self.assertIn('rel="icon"', home)  # every page has its own picture in the tab
         v = json.loads(call('/versions.json')[2])
-        for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'tidy', 'pigeon'):
+        for app in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'helios', 'tidy', 'pigeon'):
             self.assertIn(app, v)
 
     def test_tab_pictures(self):
@@ -260,7 +260,7 @@ class Site(unittest.TestCase):
         self.assertEqual(code, 200)
         v = json.loads(body)
         # pca only looks at the apps it knows, so Dice and DiceWeb being here too is fine
-        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'dice', 'diceweb', 'workstation'})
+        self.assertEqual(set(v), {'gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'helios', 'dice', 'diceweb', 'workstation'})
         self.assertTrue(all(isinstance(x, str) and x.count('.') == 2 for x in v.values()))
 
     def test_the_dock(self):
@@ -1340,6 +1340,13 @@ class Site(unittest.TestCase):
             self.assertEqual(again['parts'][0]['score'], got['parts'][0]['score'])        # the same day, the same answer
         finally:
             site_models.DATA, site_models.CODE, site_models.TRAINED = old
+            # forget the models' code loaded from this test's folder, so the next test loads it from its own
+            sys.path[:] = [p for p in sys.path if not p.startswith(home)]
+            for name in list(sys.modules):
+                f = getattr(sys.modules[name], '__file__', None) or ''
+                if f.startswith(home):
+                    del sys.modules[name]
+            site_models._cache.clear()
             shutil.rmtree(home, ignore_errors=True)
 
     def test_goto(self):
