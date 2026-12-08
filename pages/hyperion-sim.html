@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/hyperion/style.css">
+<title>The sim: every Hyperion model in a situation</title>
+<meta name="description" content="A winter storm, a heat wave, a market crash, a company's day: every Hyperion model at work at once, each next to the ordinary way of doing its job.">
+<style>
+  .top h1 { margin: 0; font-size: clamp(2.6rem, 6vw, 4.4rem); line-height: 1; }
+  .top .lede { margin: 16px 0 0; font-size: 1.1rem; color: var(--muted); max-width: 42em; }
+  .top .lede b { color: var(--ink); }
+  .back { display: block; width: fit-content; margin-bottom: 18px; color: var(--muted); text-decoration: none; font-weight: 700; }
+  .back:hover { color: var(--ink); }
+
+  .sits { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 28px 0 14px; }
+  .sit { text-align: left; padding: 14px 16px; border-radius: 16px; border: 0; cursor: pointer; color: var(--muted); font: 600 .92rem/1.35 var(--read);
+    background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--line); transition: background .2s, color .2s, box-shadow .2s; }
+  .sit b { display: block; color: var(--ink); font-size: 1.05rem; margin-bottom: 4px; }
+  .sit:hover { color: var(--ink); }
+  .sit[aria-pressed=true] { background: rgba(95, 227, 192, .12); box-shadow: inset 0 0 0 2px var(--mint); color: var(--ink); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 12px 0; }
+  .row label { color: var(--muted); font-weight: 700; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opt { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 12px; border: 0; cursor: pointer; color: var(--muted);
+    font: 700 .95rem/1 var(--read); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--line); }
+  .opt:hover { color: var(--ink); }
+  .opt[aria-pressed=true] { color: #0a0d18; background: var(--mint); }
+  .opt:disabled { opacity: .45; cursor: not-allowed; }
+  .busy { color: var(--muted); }
+  .err { color: var(--bad); font-weight: 700; }
+  .note { color: var(--faint); font-size: .92rem; margin: 10px 0 0; }
+
+  .story { margin-top: 22px; padding: 22px 24px; }
+  .story h2 { margin: 0 0 8px; font-size: clamp(1.6rem, 3vw, 2.2rem); }
+  .story p { margin: 0; color: var(--muted); max-width: 50em; }
+  .tally { margin-top: 14px; font: 700 1.25rem/1.3 var(--read); color: var(--ink); }
+  .tally b { font-family: var(--pixel); color: var(--mint); font-size: 1.6rem; }
+  .missing { margin-top: 10px; color: var(--faint); font-size: .92rem; }
+
+  .part { margin-top: 18px; padding: 22px 24px; }
+  .part h3 { margin: 0; font-size: 1.35rem; color: var(--k); }
+  .part .who { margin: 6px 0 0; color: var(--muted); font-weight: 700; font-size: .92rem; }
+  .part .who i { font-style: normal; color: var(--ink); }
+
+  .chart { position: relative; margin-top: 14px; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart .tt { position: absolute; pointer-events: none; padding: 8px 10px; border-radius: 10px; background: #0d1222f2; box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px -10px #000;
+    font: 600 .82rem/1.45 var(--mono); color: var(--ink); white-space: nowrap; opacity: 0; transition: opacity .1s; z-index: 2; }
+  .chart .tt.on { opacity: 1; }
+  .chart .tt i { display: inline-block; width: 9px; height: 3px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: .9rem; color: var(--muted); }
+  .key span { display: inline-flex; align-items: center; gap: 7px; }
+  .key i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+  .key i.dash { background: repeating-linear-gradient(90deg, var(--faint) 0 4px, transparent 4px 7px) !important; }
+  .key i.band { height: 10px; border-radius: 3px; }
+
+  table.vs { border-collapse: collapse; margin-top: 14px; font: 600 .95rem/1.4 var(--mono); }
+  table.vs th, table.vs td { padding: 7px 16px 7px 0; text-align: right; }
+  table.vs th:first-child, table.vs td:first-child { text-align: left; color: var(--muted); font-family: var(--read); }
+  table.vs thead th { color: var(--muted); font-family: var(--read); border-bottom: 1px solid var(--line); }
+  table.vs td { color: var(--muted); }
+  table.vs td.win { color: var(--ink); }
+  table.vs td.win::after { content: " ✓"; color: var(--ok); }
+
+  .gantt { margin-top: 14px; }
+  .gantt .who { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; margin: 8px 0; }
+  .gantt .name { font-weight: 700; }
+  .gantt .name small { display: block; color: var(--faint); font-weight: 600; font-size: .78rem; }
+  .gantt .lane { position: relative; height: 30px; border-radius: 9px; background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px var(--line); }
+  .gantt .shift { position: absolute; top: 0; bottom: 0; border-radius: 9px; background: rgba(255, 255, 255, .04); }
+  .gantt .job { position: absolute; top: 4px; bottom: 4px; border-radius: 6px; background: var(--k); color: #0a0d18; font: 700 .72rem/22px var(--read);
+    padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: default; box-shadow: 0 0 0 2px #10152a; }
+  .gantt .axis { position: relative; height: 18px; margin-left: 162px; color: var(--faint); font: 600 .75rem/1 var(--mono); }
+  .gantt .axis span { position: absolute; transform: translateX(-50%); }
+  .gantt.big .who { margin: 4px 0; }
+  .gantt.big .lane { height: 20px; }
+  .gantt.big .job { font-size: 0; }
+  .list { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }
+  .list li { margin: 3px 0; }
+  .list b { color: var(--ink); }
+  .shares { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .shares span { padding: 8px 12px; border-radius: 12px; background: rgba(106, 124, 240, .12); box-shadow: inset 0 0 0 1px rgba(106, 124, 240, .35); font-weight: 700; }
+  .shares small { color: var(--muted); font-weight: 600; }
+  .terminal { margin-top: 30px; padding: 20px 24px; }
+  .terminal pre { margin: 10px 0 0; padding: 14px 16px; border-radius: 12px; background: #0b1020; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 500 .85rem/1.5 var(--mono); overflow-x: auto; }
+  @media (max-width: 640px) { .gantt .who { grid-template-columns: 1fr; } .gantt .axis { margin-left: 0; } .part, .story { padding: 18px; } }
+</style>
+</head>
+<body class="hyp sim">
+<main>
+  <section class="wrap top" aria-labelledby="hi" style="padding-top: clamp(28px, 6vh, 64px)">
+    <a class="back" href="/hyperion#models">← Hyperion</a>
+    <p class="eyebrow" style="--k: var(--mint)">Every model at once</p>
+    <h1 id="hi">The sim.</h1>
+    <p class="lede">Pick a situation, and <b>every model goes to work in it at the same time</b>: Hermes runs the heating, the battery, the car or the building, Orion plans the crew's day (and re-plans it when things change), and Kepler minds the money. Each one is shown next to <b>the ordinary way</b> of doing its job, on exactly the same day.</p>
+
+    <div class="sits" id="sits" role="group" aria-label="The situation"></div>
+    <div class="row">
+      <label>Models</label>
+      <div class="opts" id="line" role="group" aria-label="Which line of models">
+        <button class="opt" data-v="primal" aria-pressed="true">Primal</button>
+        <button class="opt" data-v="nyx" aria-pressed="false">Nyx</button>
+      </div>
+      <button class="btn glass" id="again">Another day</button>
+      <span id="said" class="busy" aria-live="polite"></span>
+    </div>
+    <p class="note" id="lines-note"></p>
+
+    <div id="out"></div>
+
+    <div class="pane terminal">
+      <h3 style="margin:0">In a terminal, too</h3>
+      <p class="note" style="margin-top:6px">The same sim runs in hyperion-model-training, with your own downloaded models or on RunPod's API:</p>
+      <pre>python3 sim.py storm --models hyperion-nyx --line nyx
+python3 sim.py all --api YOUR_ENDPOINT_ID</pre>
+    </div>
+  </section>
+  <footer class="wrap foot"><a href="/hyperion">Hyperion</a><a href="/hyperion/try">Try the models</a><a href="/hyperion/models/kepler">The models, one by one</a><a href="/">The front page</a></footer>
+</main>
+
+<script src="/hyperion/draw.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.HDRAW, h = D.h, fmt = D.fmt, clock = D.clock, MODEL = D.MODEL, USUAL = D.USUAL, FAINT = D.FAINT;
+  var COLOUR = { hermes: 'var(--sky)', orion: 'var(--violet)', kepler: 'var(--indigo)' };
+  var PAGE = { hermes: '/hyperion/models/hermes', orion: '/hyperion/models/orion', kepler: '/hyperion/models/kepler' };
+  function $(id) { return document.getElementById(id); }
+  var state = { situation: 'storm', line: 'primal', seed: 1 }, cat = null, can = {};
+
+  function pressed(group, v) { group.querySelectorAll('[data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'); }); }
+
+  function run() {
+    var said = $('said');
+    said.className = 'busy'; said.textContent = 'running every model…';
+    history.replaceState(null, '', '#' + state.situation + '/' + state.line + '/' + state.seed);
+    fetch('/hyperion/models/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'it didn\'t work'); return d; }); })
+      .then(function (d) { said.textContent = 'day ' + d.seed + ' · done in ' + d.seconds_taken + ' s, on the website\'s server'; show(d); })
+      .catch(function (e) { said.className = 'err'; said.textContent = e.message; });
+  }
+
+  function show(d) {
+    var out = $('out'); out.textContent = '';
+    var top = h('div', { class: 'pane story' }, h('h2', { text: d.name }), h('p', { text: d.story }));
+    var t = d.tally;
+    top.appendChild(t.of ? h('p', { class: 'tally' }, 'The ' + (d.line === 'nyx' ? 'Nyx' : 'Primal') + ' models did better than the ordinary rules on ', h('b', { text: t.won + ' of ' + t.of }), ' counts.')
+                         : h('p', { class: 'tally', text: 'No trained models here for this one: the ordinary rules ran on their own.' }));
+    if (d.missing.length) top.appendChild(h('p', { class: 'missing', text: 'Not here (the ordinary rule ran instead): ' + d.missing.join(', ') + '.' }));
+    out.appendChild(top);
+    d.parts.forEach(function (p) { out.appendChild(part(p)); });
+  }
+
+  function rows(score) {
+    return score.map(function (sc) {
+      if (sc.model == null && !sc.text) return { what: sc.what, model: '–', rule: sc.rule_text || String(sc.rule), won: null };
+      var bits = (sc.text || '').split(' vs ');
+      return { what: sc.what, model: bits[0] || '', rule: bits.length > 1 ? bits[1] : (sc.text || ''), won: sc.won };
+    });
+  }
+
+  function part(p) {
+    var box = h('div', { class: 'pane part', style: '--k: ' + COLOUR[p.family] }), data = p.data;
+    box.appendChild(h('h3', { text: p.title }));
+    box.appendChild(h('p', { class: 'who' }, data.model ? h('a', { href: PAGE[p.family], style: 'color:inherit' }, h('i', { text: data.model })) : 'No trained model here: the ordinary rule',
+                      data.model ? ' against the ordinary rule' : ''));
+    try { drawing(p, box); } catch (e) { /* a drawing that can't be made doesn't stop the scores */ }
+    box.appendChild(D.scoreboard(rows(p.score), [p.family.charAt(0).toUpperCase() + p.family.slice(1), 'the ordinary rule']));
+    return box;
+  }
+
+  function hoursFrom(n, minutes, start) { var a = []; for (var i = 0; i < n; i++) a.push((start || 0) + i * minutes / 60); return a; }
+
+  function drawing(p, box) {
+    var d = p.data;
+    if (p.family === 'hermes') {
+      var H_ = d.hermes && d.hermes.trace, U = d.rule.trace;
+      if (!U) {                                               // totals only (a shift, many landings, a fleet)
+        if (d.fleet) box.appendChild(h('p', { class: 'note', text: d.fleet + (p.skill === 'ev' ? ' vans, each with its own battery and its own evening: the totals for the whole fleet.' : ' buildings: the totals.') }));
+        else if (d.copies) box.appendChild(h('p', { class: 'note', text: p.skill === 'sorting' ? 'A whole shift on ' + d.copies + ' sorting lines at once.' : d.copies + ' at once.' }));
+        return;
+      }
+      if (p.skill === 'home' || p.skill === 'building') {
+        var xs = hoursFrom(U.inside.length, d.minutes), comfort = p.skill === 'home' ? [20, 24] : d.comfort;
+        var series = [];
+        if (H_) series.push({ name: d.model.split('-')[0], color: MODEL, values: H_.inside, fmt: function (v) { return fmt(v) + ' °C'; } });
+        series.push({ name: 'the ordinary rule', color: USUAL, values: U.inside, fmt: function (v) { return fmt(v) + ' °C'; } });
+        series.push({ name: 'outside', color: FAINT, values: U.outside, dash: true, fmt: function (v) { return fmt(v) + ' °C'; } });
+        box.appendChild(D.lineChart({ x: xs, xticks: [0, 6, 12, 18, 24], xfmt: function (x) { return clock(x); }, yfmt: function (v) { return fmt(v, 0) + '°'; },
+          label: 'Inside temperature through the day', hbands: [{ lo: comfort[0], hi: comfort[1] }], series: series,
+          extra: function (i) { var o = []; if (H_) o.push('Hermes: ' + d.actions[H_.a[i]] + (H_.shield[i] ? ' (the shield)' : '')); o.push('ordinary: ' + d.actions[U.a[i]]); return o; } }));
+        box.appendChild(D.legend([{ name: 'comfortable (while people are in)', color: 'rgba(95,227,192,.25)', kind: 'band' }, { name: 'outside', color: FAINT, kind: 'dash' }]));
+        return;
+      }
+      if (p.skill === 'battery' || p.skill === 'ev') {
+        var start = p.skill === 'ev' ? d.starts_at : 0, xb = hoursFrom(U.battery.length, d.minutes, start);
+        var sb = [];
+        if (H_) sb.push({ name: d.model.split('-')[0], color: MODEL, values: H_.battery, fmt: function (v) { return fmt(v, 0) + '%'; } });
+        sb.push({ name: 'the ordinary rule', color: USUAL, values: U.battery, fmt: function (v) { return fmt(v, 0) + '%'; } });
+        var dear = U.price.map(function (pr) { return pr > Math.max.apply(null, U.price) * 0.7; });
+        box.appendChild(D.lineChart({ x: xb, xticks: p.skill === 'ev' ? [12, 18, 24, 30, 36] : [0, 6, 12, 18, 24], xfmt: function (x) { return clock(x); },
+          y: [0, 100], yfmt: function (v) { return fmt(v, 0) + '%'; }, label: 'How full the battery is', series: sb,
+          bands: D.stretches(dear, xb, true).map(function (b) { b.fill = 'rgba(226,163,92,.08)'; return b; }),
+          extra: function (i) { return ['$' + fmt(U.price[i], 2) + ' a kWh']; } }));
+        var key = [{ name: 'power is dear', color: 'rgba(226,163,92,.3)', kind: 'band' }];
+        if (p.skill === 'ev') box.appendChild(h('p', { class: 'note', text: 'Home at ' + clock(d.arrive) + ', away at ' + clock(d.leave) + ', wanting ' + d.need + '% of a ' + fmt(d.cap, 0) + ' kWh battery.' }));
+        box.appendChild(D.legend(key));
+      }
+      return;
+    }
+    if (p.family === 'orion') {
+      if (d.replan) {
+        var r = d.replan, ul = h('ul', { class: 'list' });
+        r.late.forEach(function (l) { ul.appendChild(h('li', null, h('b', { text: l.job }), ' is running ' + l.minutes + ' minutes over')); });
+        r['new'].forEach(function (n) { ul.appendChild(h('li', null, h('b', { text: n }), ' came in')); });
+        box.appendChild(h('p', { class: 'note', text: 'At ' + r.at + ': ' + r.started.length + ' job' + (r.started.length === 1 ? ' was' : 's were') + ' under way or done, and carry on. Then:' }));
+        box.appendChild(ul);
+      }
+      var g = D.gantt(d.people);
+      if (d.people.length > 8) g.classList.add('big');
+      box.appendChild(g);
+      box.appendChild(h('p', { class: 'note', text: d.done + ' of ' + d.jobs + ' jobs done, planned by ' + d.by + '; the plain rule did ' + d.rule_done + '. Point at a bar for the job.' }));
+      if (d.left.length) {
+        var lu = h('ul', { class: 'list' });
+        d.left.slice(0, 6).forEach(function (l) { lu.appendChild(h('li', null, h('b', { text: l.job }), ' (priority ' + l.priority + '): ' + l.why)); });
+        if (d.left.length > 6) lu.appendChild(h('li', { text: 'and ' + (d.left.length - 6) + ' more' }));
+        box.appendChild(h('p', { class: 'note', text: 'Left out, and why:' })); box.appendChild(lu);
+      }
+      return;
+    }
+    if (p.family === 'kepler') {
+      var xk = d.dates.map(function (_, i) { return i; }), n = xk.length, marks = [0, Math.round(n / 2), n - 1];
+      var mine = p.portfolio ? d.account : d.kepler, base = p.portfolio ? d.even_hold : d.hold;
+      var sk = [];
+      if (mine) sk.push({ name: (d.model || 'Kepler').split('-')[0], color: MODEL, values: mine });
+      sk.push({ name: p.portfolio ? 'split evenly, held' : 'buy and hold', color: USUAL, values: base });
+      box.appendChild(D.lineChart({ x: xk, xticks: marks, xfmt: function (x) { return d.dates[Math.round(x)] || ''; }, yfmt: function (v) { return '$' + fmt(v, 0); },
+        label: 'What $100 became', series: sk }));
+      if (p.portfolio) {
+        var sh = h('div', { class: 'shares' });
+        d.each.forEach(function (e) { sh.appendChild(h('span', null, e.name + ' ', h('small', { text: fmt(100 * e.share_now, 0) + '% of the account' }))); });
+        box.appendChild(sh);
+        box.appendChild(h('p', { class: 'note', text: 'Calmer funds get more of the money; inside each share, Kepler decides in or out. Made-up funds; not financial advice.' }));
+      } else box.appendChild(h('p', { class: 'note', text: 'A made-up market with what happens in this situation put in. Not financial advice.' }));
+    }
+  }
+
+  // the situations, and which lines this server can run
+  fetch('/hyperion/models/api/catalogue').then(function (r) { return r.json(); }).then(function (c) {
+    cat = c; can = c.sim || {};
+    var sits = $('sits');
+    c.situations.forEach(function (s) {
+      var first = s.story.split(/[.:,]/)[0]; if (first.length > 60) first = first.slice(0, 57).replace(/\s+\S*$/, '') + '…';
+      var b = h('button', { class: 'sit', 'data-v': s.id, 'aria-pressed': 'false' }, h('b', { text: s.name }), first);
+      sits.appendChild(b);
+    });
+    sits.addEventListener('click', function (e) { var b = e.target.closest('.sit'); if (!b) return; state.situation = b.dataset.v; pressed(sits, state.situation); run(); });
+    var lineBox = $('line'), notes = [];
+    lineBox.querySelectorAll('[data-v]').forEach(function (b) {
+      if (can[b.dataset.v] !== true) { b.disabled = true; notes.push(b.textContent + ': ' + (can[b.dataset.v] || 'not on this website yet') + '.'); }
+    });
+    $('lines-note').textContent = notes.join(' ');
+    lineBox.addEventListener('click', function (e) { var b = e.target.closest('.opt'); if (!b || b.disabled) return; state.line = b.dataset.v; pressed(lineBox, state.line); run(); });
+    $('again').addEventListener('click', function () { state.seed = state.seed % 999 + 1; run(); });
+    var want = (location.hash || '').slice(1).split('/');
+    if (want[0] && c.situations.some(function (s) { return s.id === want[0]; })) state.situation = want[0];
+    if (want[1] && can[want[1]] === true) state.line = want[1];
+    else if (can.primal !== true && can.nyx === true) state.line = 'nyx';
+    if (+want[2] > 0) state.seed = Math.min(999, +want[2]);
+    pressed(sits, state.situation); pressed(lineBox, state.line);
+    if (can[state.line] === true) run();
+    else { $('said').className = 'err'; $('said').textContent = 'The sim isn\'t on this website yet: ' + (can[state.line] || 'its models aren\'t here') + '.'; }
+  }).catch(function () { $('said').className = 'err'; $('said').textContent = 'The sim couldn\'t start.'; });
+})();
+</script>
+</body>
+</html>

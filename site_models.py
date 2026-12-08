@@ -1,12 +1,16 @@
-"""Hyperion's models, live on the website (/hyperion/try): the trained Hermes, Orion and Kepler's trader, run on
-the site's own server, the way Hyperion computes (int8, exactly). Phaethon (1.7 billion weights) and Phaethon
-Code (27 billion) are far too big for a website's server, so they stay on GPUs.
+"""Hyperion's models, live on the website (/hyperion/try and /hyperion/sim): the trained Hermes, Orion and Kepler's
+trader, run on the site's own server, the way Hyperion computes (int8, exactly). Phaethon and Phaethon Code are
+far too big for a website's server, so they stay on GPUs (RunPod's API).
+
+The models come in lines: Primal (the first batch, December 2026) and Nyx (the next). The live demos run Primal;
+the sim runs whichever lines are on the server.
 
 Getting it ready on PythonAnywhere, once, in a Bash console:
 
     cd ~/project-site
-    python3 site_models.py setup      # the models' code (from GitHub), and their trained files (from Hugging Face)
-    python3 site_models.py show       # what's here, and what isn't
+    python3 site_models.py setup            # the models' code (from GitHub), and Primal's trained files (from Hugging Face)
+    python3 site_models.py setup nyx        # Nyx's too, once it's trained
+    python3 site_models.py show             # what's here, and what isn't
 
 then Reload the web app on the Web tab. `setup` again later updates them. If Hugging Face can't be reached from
 the server, `setup` lists the files to upload by hand (on PythonAnywhere's Files page) and where they go.
@@ -17,6 +21,8 @@ What the page asks (all JSON):
     POST /hyperion/models/api/hermes    {"skill": "home", "day": 3, "season": "winter"}
     POST /hyperion/models/api/orion     {"example": "repairs"}, {"made_up": 7}, or {"jobs": CSV, "people": CSV}
     POST /hyperion/models/api/kepler    {"market": 7} or {"prices": CSV}, and "short": true to allow bets on falls
+    POST /hyperion/models/api/sim       {"situation": "storm", "line": "primal", "seed": 1}: every model in it
+    GET  /hyperion/models/api/catalogue every model of every line, and the sim's situations (the model pages)
 
 Each address can ask 40 times an hour (and the whole site 600), so the server stays quick for everyone.
 """
@@ -38,11 +44,17 @@ DATA = os.environ.get('SITE_MODELS') or os.path.join(os.path.expanduser('~'), 's
 CODE = os.environ.get('SITE_MODELS_CODE') or os.path.join(DATA, 'code')
 TRAINED = os.environ.get('SITE_MODELS_TRAINED') or os.path.join(DATA, 'trained')
 HF_REPO = 'dpateldev7/hyperion-models'
+HF_REPOS = {'primal': HF_REPO, 'nyx': 'dpateldev7/hyperion-nyx'}
+LINES = ('primal', 'nyx')
 REPOS = {'kepler': 'Kepler', 'hermes': 'Hermes', 'orion': 'Orion'}
+TRAINING = 'hyperion-model-training'                 # the sim, and the lines (its code only: nothing trains here)
+CATALOGUE = os.path.join(HERE, 'pages', 'hyperion-models.json')
 SKILLS = ('home', 'battery', 'robot', 'sorting', 'lander')
 FILES = {'hermes': ['hermes/hermes-%s.npz' % s for s in SKILLS],
          'orion': ['orion/crew.npz'],
          'kepler': ['kepler/trader-base.npz', 'kepler/trader-base-short.npz']}
+LINE_FILES = {'primal': [f for fs in FILES.values() for f in fs],
+              'nyx': [f for fs in FILES.values() for f in fs] + ['hermes/hermes-ev.npz', 'hermes/hermes-building.npz']}
 PER_IP, PER_SITE = 40, 600              # asks an hour
 MAX_BODY = 300 * 1024
 MAX_JOBS, MAX_PEOPLE, MAX_DAYS = 60, 12, 5000
@@ -64,6 +76,41 @@ def repo_dir(name):
 def trained(rel):
     p = os.path.join(TRAINED, rel)
     return p if os.path.exists(p) else None
+
+
+def trained_dir(line):
+    """Where a line's trained files are kept: Primal's where they always were, the others beside them."""
+    return TRAINED if line == 'primal' else os.path.join(os.path.dirname(TRAINED), 'trained-' + line)
+
+
+def training_dir():
+    p = os.path.join(CODE, TRAINING)
+    return p if os.path.isfile(os.path.join(p, 'simulator', 'run.py')) else None
+
+
+def sim_ready():
+    """{line: True, or why the sim can't run it}."""
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        return {k: 'numpy isn\'t installed for the website\'s Python' for k in LINES}
+    out = {}
+    for line in LINES:
+        if not training_dir() or not all(repo_dir(n) for n in REPOS):
+            out[line] = 'the models\' code isn\'t on the server yet'
+        elif not any(os.path.exists(os.path.join(trained_dir(line), f)) for f in LINE_FILES[line]):
+            out[line] = 'its trained files aren\'t on the server yet' if line == 'primal' else 'not on the server yet'
+        else:
+            out[line] = True
+    return out
+
+
+def catalogue():
+    """Every model of every line, in words (pages/hyperion-models.json), and which lines the sim can run here."""
+    with open(CATALOGUE, encoding='utf-8') as f:
+        cat = json.load(f)
+    cat['sim'] = sim_ready()
+    return cat
 
 
 def ready():
@@ -342,6 +389,38 @@ def kepler(ask):
     return out
 
 
+# ── the sim: every model in a situation ──────────────────────────────────────────────────────────────
+def sim(ask):
+    sit = str(ask.get('situation') or 'ordinary')
+    line = str(ask.get('line') or 'primal').lower()
+    if line not in LINES:
+        raise ValueError('The lines are: %s.' % ', '.join(LINES))
+    seed = max(1, min(int(ask.get('seed') or 1), 999))
+    can = sim_ready()[line]
+    if can is not True:
+        raise LookupError('The sim can\'t run %s here: %s.' % (line.capitalize(), can))
+    _engine()                                          # (the models' code, where Python finds it)
+    root = training_dir()
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from simulator.situations import SITUATIONS
+    if sit not in SITUATIONS:
+        raise ValueError('The situations are: %s.' % ', '.join(SITUATIONS))
+    folder = trained_dir(line)
+    stamp = sum(int(os.path.getmtime(os.path.join(folder, f))) for f in LINE_FILES[line] if os.path.exists(os.path.join(folder, f)))
+    key = ('sim', sit, line, seed, stamp)
+    if key not in _cache:
+        from simulator.models import Models
+        from simulator.run import run
+        models = _cache.get(('models', line, stamp))
+        if models is None:
+            models = _cache[('models', line, stamp)] = Models(folder, line)
+        for k in [k for k in _cache if isinstance(k, tuple) and k[0] == 'sim'][:-40]:      # keep the last 40 runs
+            del _cache[k]
+        _cache[key] = run(sit, models, seed=seed)
+    return dict(_cache[key])
+
+
 # ── the web side ──────────────────────────────────────────────────────────────────────────────────────
 def _send(start_response, status, obj):
     body = json.dumps(obj).encode()
@@ -375,11 +454,13 @@ def route(environ, start_response, path, method):
     """/hyperion/models/api/…"""
     rest = path[len('/hyperion/models/api/'):].strip('/')
     if rest == 'ready' and method in ('GET', 'HEAD'):
-        return _send(start_response, '200 OK', {'ready': ready(), 'skills': list(SKILLS)})
-    demos = {'hermes': hermes, 'orion': orion, 'kepler': kepler}
+        return _send(start_response, '200 OK', {'ready': ready(), 'skills': list(SKILLS), 'sim': sim_ready()})
+    if rest == 'catalogue' and method in ('GET', 'HEAD'):
+        return _send(start_response, '200 OK', catalogue())
+    demos = {'hermes': hermes, 'orion': orion, 'kepler': kepler, 'sim': sim}
     if rest not in demos or method != 'POST':
         return _send(start_response, '404 Not Found', {'error': 'Not here.'})
-    can = ready().get(rest)
+    can = ready().get(rest) if rest != 'sim' else True          # (the sim says for itself which lines it can run)
     if can is not True:
         return _send(start_response, '503 Service Unavailable', {'error': '%s isn\'t ready on this website: %s.' % (rest.capitalize(), can)})
     ip = (environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or '?').split(',')[0].strip()
@@ -418,7 +499,7 @@ def _git(args, cwd=None):
 
 def get_code():
     os.makedirs(CODE, exist_ok=True)
-    for name, folder in REPOS.items():
+    for folder in list(REPOS.values()) + [TRAINING]:
         p = os.path.join(CODE, folder)
         if os.path.isdir(os.path.join(p, '.git')):
             r = _git(['pull', '--ff-only', '-q'], cwd=p)
@@ -441,14 +522,15 @@ class _AuthOnlyOnHF(urllib.request.HTTPRedirectHandler):
         return new
 
 
-def fetch(token, repo=HF_REPO, files=None):
+def fetch(token, repo=HF_REPO, files=None, into=None):
     """The trained files from Hugging Face. Returns the ones it couldn't get."""
     missing = []
+    into = into or TRAINED
     for rel in files or [f for fs in FILES.values() for f in fs]:
         req = urllib.request.Request('https://huggingface.co/%s/resolve/main/%s' % (repo, rel))
         if token:
             req.add_unredirected_header('Authorization', 'Bearer ' + token)
-        dst = os.path.join(TRAINED, rel)
+        dst = os.path.join(into, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         try:
             with urllib.request.build_opener(_AuthOnlyOnHF(token)).open(req, timeout=120) as r, open(dst + '.part', 'wb') as f:
@@ -484,12 +566,19 @@ def show():
     print('The demos:')
     for name, ok in ready().items():
         print('  %-7s %s' % (name, 'ready' if ok is True else ok))
+    print('The sim (%s):' % (training_dir() or 'its code is missing'))
+    for line, ok in sim_ready().items():
+        print('  %-7s %s' % (line, 'ready' if ok is True else ok))
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     what = argv[0] if argv else 'show'
     if what == 'setup':
+        line = (argv[1] if len(argv) > 1 else 'primal').lower()
+        if line not in LINES:
+            print('The lines are: %s' % ', '.join(LINES))
+            return 1
         try:
             import numpy  # noqa: F401
         except ImportError:
@@ -497,15 +586,16 @@ def main(argv=None):
             return 1
         print('Getting the models\' code from GitHub...')
         get_code()
-        print('Getting the trained files from Hugging Face (%s, which is private)...' % HF_REPO)
+        repo, into = HF_REPOS[line], trained_dir(line)
+        print('Getting %s\'s trained files from Hugging Face (%s, which is private)...' % (line.capitalize(), repo))
         token = os.environ.get('HF_TOKEN') or getpass.getpass('A Hugging Face token that can read it (it isn\'t kept): ').strip()
-        missing = fetch(token)
+        missing = fetch(token, repo, LINE_FILES[line], into)
         if missing:
             print('\nSome files couldn\'t be fetched from here. Upload them by hand instead:')
-            print('  1. On your computer, open huggingface.co/%s → Files, and download each one below.' % HF_REPO)
+            print('  1. On your computer, open huggingface.co/%s → Files, and download each one below.' % repo)
             print('  2. On PythonAnywhere, open the Files tab, go to the folder shown, and use "Upload a file".')
             for rel in missing:
-                print('     %-32s → %s' % (rel, os.path.dirname(os.path.join(TRAINED, rel))))
+                print('     %-32s → %s' % (rel, os.path.dirname(os.path.join(into, rel))))
         print()
         show()
         print('\nThen Reload the web app (the Web tab).')

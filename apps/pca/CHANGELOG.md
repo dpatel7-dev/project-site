@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.16.0
+- New: **helios** (Sol, a little sun): every Hyperion model in one place. Talk to it and Phaethon-Nyx answers, calling Kepler, Hermes and Orion as it needs them (you see each call), or call any one model yourself: plan and re-plan a crew's day, charge a car or a whole fleet, run a building, trade a market or several from one account, or run the sim. The same models and the same power for a person or a company. Type `helios`.
+
 ## 1.15.1
 - Dice Workstation is "your Dice, on any Mac" now: it opens with its **Gateway** (your Dice PC at home, Dice Cloud, your Cloud PC, Dice Drop, your homework and web apps), and **Leave nothing here** takes everything of yours off a Mac you share when you go.
 

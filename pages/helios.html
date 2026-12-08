@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>helios - every Hyperion model, one place</title>
+<meta name="description" content="Talk to Helios and Phaethon-Nyx answers, calling Kepler, Hermes and Orion as it needs them: plan a crew's day and re-plan it, charge a car or a fleet, run a building, trade a market or several. Or call any one model yourself. The same models and the same power for a person or a company.">
+<style>
+  /* helios: the site's plain white (or black at night), with Sol's warm yellow, and a terminal that shows each
+     model it calls in that model's own colour. */
+  .page { --c: #e8a317; }
+  .term-mock { padding: 18px 20px; font: 500 13px/1.6 var(--mono, ui-monospace, Menlo, monospace); color: #ece7dc; background: #17130d; min-height: 300px; }
+  .term-mock .p { color: #ffc845; }
+  .term-mock .d { color: #8f877a; }
+  .term-mock .k { color: #8c8cff; }
+  .term-mock .h { color: #ffb36b; }
+  .term-mock .o { color: #5fd3c6; }
+  .term-mock .ph { color: #f2709a; }
+  .term-mock b { color: #fff; }
+  .term-mock div { white-space: pre-wrap; }
+  .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+  .lines div { padding: 14px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); background: color-mix(in srgb, var(--c) 7%, transparent); }
+  .lines b { display: block; margin-bottom: 4px; }
+  .note { margin: 18px 20px 0; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, #f2b35b 12%, transparent); border: 1px solid color-mix(in srgb, #f2b35b 35%, transparent); font-size: .95rem; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="ahero wrap">
+    <div>
+      <h1>helios</h1>
+      <p class="tagline">Every Hyperion model, one place.</p>
+      <p class="lede">Talk to Helios and <b>Phaethon-Nyx</b> answers, calling the other models as it needs them: <b>Kepler</b> for exact sums and markets, <b>Orion</b> to plan a day (and re-plan it when things change), <b>Hermes</b> to charge a car or a whole fleet and run a building. You see every call, and what came back. Or call any one model yourself. <b>The same models and the same power for a person or a company.</b> Sol the sun keeps you company.</p>
+      <p class="ahero-go"><a class="btn" href="#get">Get helios</a><span>Free. Version {{helios_version}}.</span></p>
+    </div>
+    <div class="stage" id="stage" role="img" aria-label="Sol the sun" style="--c:#ffc845"><canvas class="stage-bg"></canvas><canvas class="stage-who"></canvas></div>
+  </header>
+
+  <section class="wrap demo" aria-label="What helios looks like">
+    <div class="window"><div class="wbar" aria-hidden="true"><i></i><i></i><i></i><span>helios</span></div><div class="screen"><div class="term-mock" role="img" aria-label="A conversation in helios: a re-planned day and a fleet's charging">
+<div><span class="p">  › </span>It's 11:00. The boiler job is running 40 minutes over and a burst pipe just came in (urgent.csv). Re-plan the day in jobs.csv and people.csv.</div>
+<div><span class="o">  → plan_jobs</span><span class="d"> {"jobs":"jobs.csv","people":"people.csv","at":"11:00","add":"urgent.csv","late":["Fix the boiler=40"]}</span></div>
+<div class="d">    Re-planned at 11:00; 1 new job; 1 running over.</div>
+<div>&nbsp;</div>
+<div>  Ana carries on with the boiler until 12:10, then takes the <b>burst pipe</b> (12:25-13:25).</div>
+<div>  Ben's 13:00 door hanging moves to 14:30; everything else stays put. Nothing was left out.</div>
+<div>&nbsp;</div>
+<div><span class="p">  › </span>And our 40 vans tonight? Back about 6 pm at 30%, out at 6:30 am needing 90%.</div>
+<div><span class="h">  → charge_plan</span><span class="d"> {"battery_now":30,"battery_needed":90,"plug_in":"18:00","leave":"6:30","cars":40}</span></div>
+<div class="d">    40 cars, planned by Hermes: $612.40 to charge them all, 40 ready on time</div>
+<div>&nbsp;</div>
+<div>  All 40 ready by 6:30, for <b>$612.40</b>: Hermes waits for the cheap night hours.</div>
+</div></div></div>
+  </section>
+
+  <section class="wrap" id="get" aria-labelledby="get-title">
+    <div class="gethead"><h2 id="get-title">Get helios</h2><div class="os" role="group" aria-label="Your computer"><button type="button" data-os="sh" aria-pressed="true">Mac or Linux</button><button type="button" data-os="ps1" aria-pressed="false">Windows</button></div></div>
+    <div class="getbox">
+    <ol class="steps3">
+      <li><b>Open <span class="where">Terminal</span></b><p>Not sure how? <a href="/start">The picture guide shows you.</a></p></li>
+      <li><b>Copy the line below, paste it in, press Enter</b><p>Press Copy, then click in <span class="where">Terminal</span> and paste. Already have pca? Pick helios there instead.</p></li>
+      <li><b>Type <code>helios setup</code>, then <code>helios</code></b><p>Setup asks once for your RunPod API key and your endpoints, then you can just talk.</p></li>
+    </ol>
+    <div class="cmd"><code id="cmd">curl -fsSL {{origin}}/helios/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+    <p class="note"><b>Where the models run:</b> on your own endpoints on RunPod, which only run (and only cost) while you're asking something. <a href="https://github.com/dpatel7-dev/hyperion-model-training/blob/main/serve/README.md">The steps to make them</a>. With no setup at all, helios still uses the Primal models on this website's live demos: <code>helios --line primal sim storm</code>.</p>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="use-title">
+    <h2 id="use-title">Using it</h2>
+    <dl class="uses">
+      <dt><code>helios</code></dt><dd>talk: Phaethon-Nyx answers and calls the others as it needs them (<code>/new</code> starts again, <code>/quit</code> leaves)</dd>
+      <dt><code>helios "What's 17% of $2,340?"</code></dt><dd>one answer</dd>
+      <dt><code>helios orion replan jobs.csv people.csv --at 11:00 --add urgent.csv</code></dt><dd>Orion, re-planning the rest of a day that changed</dd>
+      <dt><code>helios hermes ev --fleet 40</code></dt><dd>Hermes, charging a fleet overnight (or <code>home</code>, <code>battery</code>, <code>building</code>, <code>robot</code>, <code>sorting</code>, <code>lander</code>)</dd>
+      <dt><code>helios kepler portfolio fund-a.csv fund-b.csv</code></dt><dd>Kepler, several markets in one account (or <code>ask</code>, <code>calc</code>, <code>trade</code>)</dd>
+      <dt><code>helios sim company</code></dt><dd>every model in a situation, next to the ordinary rules</dd>
+      <dt><code>helios --line primal …</code></dt><dd>the first line of models instead of Nyx</dd>
+    </dl>
+  </section>
+
+  <section class="wrap" aria-labelledby="who-title">
+    <h2 id="who-title">For you, or a company</h2>
+    <div class="lines">
+      <div><b>One car, or a fleet</b>Charge one car before work, or five thousand vans overnight, each ready on time.</div>
+      <div><b>A crew of two, or a field team</b>Plan up to 1,000 jobs and 150 people, and re-plan the rest of the day when it changes.</div>
+      <div><b>A house, or an office block</b>Heating and cooling that keeps people comfortable and the bill (and the day's highest draw) down.</div>
+      <div><b>Your savings, or a reserve</b>One market, or up to twenty from one account. Not financial advice.</div>
+    </div>
+    <ul class="rules">
+      <li>There's no smaller version: a person and a company get the same models with the same power.</li>
+      <li>helios only reads the <code>.csv</code> files a request names, in the folder you started it in, and sends them only to your own endpoint. Your settings stay in <code>~/.helios</code>, readable by you only.</li>
+      <li>Read about each model: <a href="/hyperion/models/kepler">Kepler</a>, <a href="/hyperion/models/hermes">Hermes</a>, <a href="/hyperion/models/orion">Orion</a>, <a href="/hyperion/models/phaethon">Phaethon</a>, <a href="/hyperion/models/phaethon-code">Phaethon Code</a>, or watch them all in <a href="/hyperion/sim">the sim</a>.</li>
+    </ul>
+  </section>
+
+  {{neighbours}}
+  <footer class="wrap foot"><a href="https://github.com/dpatel7-dev/Helios">helios's source code</a><a href="/pca">pca, for all the apps</a><a href="/hyperion">Hyperion</a><a href="/new">What's new in every app</a></footer>
+</main>
+<script>
+{{art}}
+drawStage(document.getElementById('stage'), 'helios');
+setupGet('helios');
+</script>
+</body>
+</html>

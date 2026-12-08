@@ -81,14 +81,15 @@ PROJECTS = [
     ('locket', '/locket', 'locket', '#ef6a1f'),
     ('dicelink', '/dicelink', 'dicelink', '#8fb6ff'),
     ('tinted', '/tinted', 'tinted', '#ec6f97'),
+    ('helios', '/helios', 'helios', '#ffc845'),
     ('pca', '/pca', 'pca', '#d9d4e8'),
 ]
 
-APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted')
+APPS = ('gossip', 'tot', 'pigeon', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'helios')
 # newest news first: the order "what's new" lists the apps in (move an app up when it changes)
-NEWS_ORDER = ('pca', 'tinted', 'dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
+NEWS_ORDER = ('helios', 'pca', 'tinted', 'dicelink', 'locket', 'usual', 'hum', 'flash', 'medic', 'magpie', 'pigeon', 'shoo', 'morph', 'scout', 'den', 'roomy', 'hey', 'tidy', 'tot', 'gossip')
 NAMES = {'gossip': 'gossip', 'tot': 'Tree of Thought', 'pigeon': 'pigeon', 'pca': 'Project CLI Access', 'tidy': 'tidy',
-         'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink', 'tinted': 'tinted'}
+         'den': 'den', 'scout': 'scout', 'roomy': 'roomy', 'hey': 'hey', 'morph': 'morph', 'shoo': 'shoo', 'magpie': 'magpie', 'medic': 'medic', 'flash': 'flash', 'hum': 'hum', 'usual': 'usual', 'locket': 'locket', 'dicelink': 'dicelink', 'tinted': 'tinted', 'helios': 'helios'}
 
 # pages with a look all their own (they still get the dock)
 OWN_LOOK = set()  # (tot, tidy, den and pca had looks of their own; since DiceOS 2.12.3's site, every page is on DiceOS's paper, in its own colours)
@@ -220,6 +221,7 @@ def fill(page, environ, extra=None, here=''):
         'locket_version': version('locket'),
         'dicelink_version': version('dicelink'),
         'tinted_version': version('tinted'),
+        'helios_version': version('helios'),
         'workstation_version': version('workstation'),
         'art': _read('pages', 'art.js') or '',
     })
@@ -345,7 +347,7 @@ MASCOTS = {'gossip': 'Pebble the penguin', 'tot': 'Rowan the tree', 'pigeon': 'C
            'scout': 'Pip the owl', 'roomy': 'Shelly the hermit crab', 'hey': 'Biscuit the dog', 'morph': 'Luma the jellyfish', 'shoo': 'Bramble the hedgehog',
            'magpie': 'Pica the magpie', 'medic': 'Lotl the axolotl', 'flash': 'Blink the firefly',
            'hum': 'Bumble the bumblebee', 'usual': 'Rocco the raccoon', 'locket': 'Bastion the armadillo',
-           'dicelink': 'Ping the little die', 'tinted': 'Rosé the chameleon', 'workstation': 'Cubby the die'}
+           'dicelink': 'Ping the little die', 'tinted': 'Rosé the chameleon', 'helios': 'Sol the sun', 'workstation': 'Cubby the die'}
 
 
 def check_page(environ, start_response, path):
@@ -1244,7 +1246,7 @@ def application(environ, start_response):
     if method not in ('GET', 'HEAD'):
         return _send(start_response, '405 Method Not Allowed', 'not allowed\n', 'text/plain; charset=utf-8')
 
-    for app in ('tot', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted'):
+    for app in ('tot', 'pca', 'tidy', 'den', 'scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'helios'):
         if path in ('/%s/install.sh' % app, '/%s/install.ps1' % app):
             text = installer(app, path.rsplit('.', 1)[1], environ)
             if text is not None:
@@ -1254,9 +1256,20 @@ def application(environ, start_response):
     if path in ('/hyperion/forge/admin', '/hyperion/forge/admin/') and not site_hyperion.unlocked(environ):
         start_response('302 Found', [('Location', '/hyperion/lab'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
         return [b'']   # the Forge's admin page is yours: the Sigil first
+    # a page for each model (one page, filled in for the model asked for), and the list of them
+    if path.rstrip('/') == '/hyperion/models' or (path.startswith('/hyperion/models/') and '/api/' not in path):
+        slug = path.rstrip('/')[len('/hyperion/models'):].strip('/')
+        fam = next((f for f in site_models.catalogue()['families'] if f['slug'] == slug), None) if slug else None
+        page = _read('pages', 'hyperion-model.html')
+        if page is not None and (fam or not slug):
+            extra = {'model_slug': slug, 'model_title': fam['name'] if fam else 'The models',              # (fill escapes them)
+                     'model_about': fam['long'] if fam else 'Kepler, Hermes, Orion, Phaethon and Phaethon Code: every line, one page each.'}
+            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, extra=extra, here='hyperion'), 'hyperion', 'page', True,
+                                                                              dock=False, go='on')))
     if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/', '/hyperion/forge', '/hyperion/forge/', '/hyperion/forge/admin', '/hyperion/forge/admin/',
-                '/hyperion/try', '/hyperion/try/'):
-        name = {'lab': 'hyperion-lab', 'forge': 'hyperion-forge', 'admin': 'hyperion-forge-admin', 'try': 'hyperion-try'}.get(path.rstrip('/').split('/')[-1], 'hyperion')
+                '/hyperion/try', '/hyperion/try/', '/hyperion/sim', '/hyperion/sim/'):
+        name = {'lab': 'hyperion-lab', 'forge': 'hyperion-forge', 'admin': 'hyperion-forge-admin', 'try': 'hyperion-try',
+                'sim': 'hyperion-sim'}.get(path.rstrip('/').split('/')[-1], 'hyperion')
         if name == 'hyperion-lab' and not site_hyperion.unlocked(environ):
             name = 'hyperion-sigil'   # the Lab is hidden: the Sigil opens it, with the Lab key
         page = _read('pages', name + '.html')
@@ -1278,7 +1291,7 @@ def application(environ, start_response):
     pages = {'/apps': ('home', 'home'), '/apps/': ('home', 'home'), '/tot': ('tot', 'tot'), '/tot/': ('tot', 'tot'),
              '/pca': ('pca', 'pca'), '/pca/': ('pca', 'pca'), '/tidy': ('tidy', 'tidy'), '/tidy/': ('tidy', 'tidy'),
              '/den': ('den', 'den'), '/den/': ('den', 'den')}
-    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'workstation'):
+    for name in ('scout', 'roomy', 'hey', 'morph', 'shoo', 'magpie', 'medic', 'flash', 'hum', 'usual', 'locket', 'dicelink', 'tinted', 'helios', 'workstation'):
         pages['/' + name] = pages['/%s/' % name] = (name, name)
     for p, name in (('/start', 'start'), ('/new', 'new')):
         pages[p] = pages[p + '/'] = (name, name)

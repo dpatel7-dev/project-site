@@ -5,6 +5,7 @@ here, this asks GitHub to start the hyperion repo's Lab workflow, the workflow f
 the tests on a fresh Ubuntu machine and sends back a signed report, and the page shows it.
 
     /hyperion/chip.js, /hyperion/style.css       the Hyperion pages' shared picture of the chip, and look
+    /hyperion/draw.js                            the model pages' and the sim's charts
     /hyperion/lab/api/status          GET        is the Lab set up on this website? (and the Lab secret's id, never the secret)
     /hyperion/lab/api/run             POST       {key, files, which, synth, waves, board, tests, note}: start a run (needs the Lab key)
     /hyperion/lab/api/ping            POST       {key}: check the connection: GitHub answers with a signed report, no tests
@@ -91,6 +92,7 @@ GRACE = 75                   # seconds after GitHub finishes, for the report to 
 TREE_KEEP = 120              # seconds a repo's file list is kept
 TRACKING = True              # look at runs on GitHub (the tests turn this off, and check it with a pretend GitHub)
 ASSETS = {'/hyperion/chip.js': ('hyperion-chip.js', 'text/javascript; charset=utf-8'),
+          '/hyperion/draw.js': ('hyperion-draw.js', 'text/javascript; charset=utf-8'),
           '/hyperion/lab.js': ('hyperion-lab.js', 'text/javascript; charset=utf-8'),
           '/hyperion/lab-ide.js': ('hyperion-lab-ide.js', 'text/javascript; charset=utf-8'),
           '/hyperion/wave.js': ('hyperion-wave.js', 'text/javascript; charset=utf-8'),
