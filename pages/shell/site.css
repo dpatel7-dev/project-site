@@ -80,6 +80,8 @@ kbd { font: 700 .82em/1 var(--read); display: inline-block; min-width: 1.9em; te
 .stop nav a:hover { color: var(--ink); background: var(--soft); }
 .stop nav a[aria-current=page] { color: var(--ink); background: color-mix(in oklab, var(--c) 22%, var(--soft)); }
 @media (max-width: 720px) { .stop { gap: 10px; padding-block: 10px; } .stop nav a { padding: 7px 9px; font-size: .86rem; } .stop nav .sx { display: none; } }
+/* a phone: the djp7 die, the part of the site you're in, and Go (which has every page) */
+@media (max-width: 560px) { .stop nav a:not([aria-current]) { display: none; } }
 /* how far down the page you are: a hairline in the page's colour, along the bottom of the bar */
 .stop::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 2px; width: calc(var(--sp, 0) * 100%); background: var(--c); border-radius: 0 2px 2px 0; }
 .stop .brand .sdie { width: 28px; height: 28px; image-rendering: pixelated; }

@@ -1261,7 +1261,9 @@ def application(environ, start_response):
             name = 'hyperion-sigil'   # the Lab is hidden: the Sigil opens it, with the Lab key
         page = _read('pages', name + '.html')
         if page is not None:
-            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here='hyperion'), 'hyperion', 'page', True, dock=False)))
+            hidden = name in ('hyperion-lab', 'hyperion-sigil', 'hyperion-forge-admin')     # the Lab's own: no Go there
+            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here='hyperion'), 'hyperion', 'page', True, dock=False,
+                                                                              go='off' if hidden else 'on')))
     if path in ('/', '/index.html', '/door', '/door/', '/dice', '/dice/', '/me', '/me/', '/dice/try', '/dice/try/'):
         # the front page is Dhruv's own (the D); the old front door, every project by what you're on, is /door
         name = 'door' if path.startswith('/door') else 'emulator' if path.startswith('/dice/try') else path.strip('/') or 'door'
@@ -1270,7 +1272,9 @@ def application(environ, start_response):
         else:
             page = _read('pages', name + '.html')
         if page is not None:
-            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here=name), name, 'page', True, dock=False)))
+            # (the emulator is a pretend computer: its keys are its own, so Go there is only the button)
+            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here=name), name, 'page', True, dock=False,
+                                                                              go='button' if name == 'emulator' else 'on')))
     pages = {'/apps': ('home', 'home'), '/apps/': ('home', 'home'), '/tot': ('tot', 'tot'), '/tot/': ('tot', 'tot'),
              '/pca': ('pca', 'pca'), '/pca/': ('pca', 'pca'), '/tidy': ('tidy', 'tidy'), '/tidy/': ('tidy', 'tidy'),
              '/den': ('den', 'den'), '/den/': ('den', 'den')}

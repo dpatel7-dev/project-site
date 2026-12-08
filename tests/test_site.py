@@ -1264,6 +1264,38 @@ class Site(unittest.TestCase):
             site_models.DATA, site_models.CODE, site_models.TRAINED = old
             shutil.rmtree(home, ignore_errors=True)
 
+    def test_goto(self):
+        # Go (G, or the Go button): on every page, every place it lists is really there, and never the Lab
+        import site_shell
+        go = json.loads(site_shell.go_data())
+        paths = [p['path'] for p in go['places']]
+        self.assertEqual(len(paths), len(set(paths)))
+        self.assertTrue({'/', '/hyperion', '/hyperion/try', '/hyperion/forge', '/dice', '/apps', '/scout', '/gossip'} <= set(paths))
+        for p in paths + go['main']:
+            self.assertEqual(call(p)[0], 200, p)
+        for p in go['places']:
+            self.assertEqual(call(p['icon'])[0], 200, p['icon'])
+            self.assertIn(p['fam'], [f[0] for f in go['families']], p['path'])
+        self.assertFalse([p for p in paths if '/lab' in p or 'admin' in p])                  # the Lab is hidden: Go never shows it
+        for path in ('/', '/hyperion', '/hyperion/try', '/hyperion/forge', '/dice', '/me', '/door', '/apps', '/scout', '/start', '/gossip', '/nope'):
+            page = call(path)[2].decode()
+            self.assertIn('window.GOTO=', page, path)
+            self.assertIn('window.gotoOpen', page, path)
+            self.assertEqual(page.count('window.GOTO='), 1, path)
+        for path in ('/', '/hyperion', '/hyperion/try', '/apps', '/scout'):
+            self.assertIn('class="goto-btn" data-goto', call(path)[2].decode(), path)       # in the bar along the top
+        self.assertIn('class="dk-i dk-side dk-go"', call('/gossip')[2].decode())            # gossip's page has no bar: the dock has it
+        self.assertNotIn('dk-go', call('/scout')[2].decode())
+        self.assertIn('"typing":true', call('/scout')[2].decode())                          # with the dock, typing finds things
+        self.assertIn('"typing":false', call('/hyperion')[2].decode())
+        self.assertIn('"keys":false', call('/dice/try')[2].decode())                        # the emulator's keys are its own
+        for path in ('/hyperion/lab', '/hyperion/forge/admin'):
+            page = call(path, headers={})[2].decode()
+            self.assertNotIn('window.GOTO=', page, path)
+            self.assertNotIn('data-goto', page, path)
+        with open(os.path.join(HERE, 'pages', 'shell', 'go.js')) as f:
+            self.assertNotIn("className = 'go'", f.read())                                   # (pages have .go and #go of their own)
+
     def test_hyperion_forge_email(self):
         # with email on: a code to the address first, updates as it goes, and never a code that matters in an email
         import site_forge
