@@ -166,6 +166,29 @@ keeps the key and the secret unless you type new ones. If you also run the
 backup website, set the Lab up there too, in its own folder, and when it asks
 for a secret paste this site's Lab secret, because GitHub keeps just one.
 
+## Hyperion's models, live (set it up once)
+
+`/hyperion/try` lets anyone try Hermes, Orion and Kepler (Phaethon is too big
+for this server). Until this is done, the page still opens and says the models
+aren't here yet. In a Bash console:
+
+```
+pip3 install --user numpy
+cd ~/project-site && python3 site_models.py setup
+```
+
+It gets the models' code from GitHub (into `~/site-data/models/code`), then asks
+for a Hugging Face **Read** token (huggingface.co/settings/tokens) and
+downloads the trained files from your private `dpateldev7/hyperion-models`
+(into `~/site-data/models/trained`). It uses the token once and doesn't keep
+it. If PythonAnywhere won't let a file download, it says which, and where to
+upload it by hand on the **Files** page. Then reload the site.
+`python3 site_models.py show` says what's there. Run `setup` again after a new
+training run. Each visitor can try 40 times an hour (600 an hour for everyone).
+
+The Forge's worker gets the same models with
+`python3 tools/forge_worker.py --fetch` (on the computer that trains).
+
 ## Update it
 
 When any project changes, its copy here gets refreshed. To put the newest

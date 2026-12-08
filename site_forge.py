@@ -66,15 +66,20 @@ BAD_CODES = 10                           # wrong invite or claim codes per addre
 SUBMITS_PER_HOUR = 5                     # requests per address per hour
 WAITING_MAX = 30                         # requests waiting for you, all together
 KINDS = {'.ipynb': 'notebook', '.py': 'script', '.zip': 'zip', '.csv': 'table', '.json': 'settings', '.jsonl': 'marks'}
-BASES = {'own': 'their own code', 'kepler': 'Kepler', 'hermes': 'Hermes', 'orion': 'Orion', 'phaethon': 'Phaethon'}
+BASES = {'own': 'their own code', 'kepler': 'Kepler', 'trader': 'Kepler the trader', 'hermes': 'Hermes', 'orion': 'Orion',
+         'phaethon': 'Phaethon'}
 # Starting from one of Hyperion's models: no code, just your data, and the model's own job runs on it.
 MODEL_JOBS = {
     'kepler': {'exts': ('.csv',), 'what': 'Kepler learns your table', 'upload': 'a .csv table'},
+    'trader': {'exts': ('.csv',), 'what': 'Kepler learns your market, as a trading bot', 'upload': 'a .csv of daily prices'},
     'hermes': {'exts': ('.json',), 'what': 'Hermes learns worlds like yours', 'upload': 'a .json of your settings'},
     'orion': {'exts': ('.csv',), 'what': 'Orion learns your town, and plans your deliveries', 'upload': 'a .csv of your stops'},
     'phaethon': {'exts': ('.jsonl',), 'what': 'Phaethon\'s verifier learns your marks', 'upload': 'your feedback.jsonl'},
 }
 HERMES_SKILLS = {'home': 'a home\'s heating', 'battery': 'a home battery', 'sorting': 'a sorting line'}
+PRICE_DAYS = (450, 20000)                # days of prices the trader takes: 200 to warm up, then learn, choose and test
+DATE_COLS = ('date', 'day', 'time', 'timestamp', 'datetime')                 # the names Kepler's market.read knows
+CLOSE_COLS = ('adj close', 'adj_close', 'adjclose', 'adjusted close', 'close', 'price', 'last', 'c')
 WORKER_FRESH = 14 * 86400                # what the worker said it has counts for this long
 CLOCK = re.compile(r'([01]?\d|2[0-3]):([0-5]\d)')
 DATA_HOSTS = ('huggingface.co', 'github.com', 'raw.githubusercontent.com', 'kaggle.com', 'www.kaggle.com', 'zenodo.org',
@@ -124,14 +129,15 @@ def config():
 
 def ready(cfg=None, now=None):
     """What people can start from: their own code always, and each model the workstation has trained files for
-    (the worker says so every time it asks for work). Returns {'bases': [...], 'hermes': [skills]}."""
+    (the worker says so every time it asks for work). Returns {'bases': [...], 'hermes': [skills], 'short': bool}
+    (short: the trader can start from the base that bets on falls too)."""
     cfg = cfg if cfg is not None else config()
     has = cfg.get('worker_has') or []
     if (now or time.time()) - cfg.get('worker_seen', 0) > WORKER_FRESH:
         has = []
     skills = [k for k in HERMES_SKILLS if 'hermes:' + k in has]
     bases = ['own'] + [b for b in MODEL_JOBS if b in has or (b == 'hermes' and skills)]
-    return {'bases': bases, 'hermes': skills}
+    return {'bases': bases, 'hermes': skills, 'short': 'trader' in bases and 'trader:short' in has}
 
 
 def _store_max():
@@ -452,6 +458,10 @@ def model_options(base, given, have):
         elif skill not in have.get('hermes', []):
             problems.append('Hermes can\'t learn %s yet.' % HERMES_SKILLS[skill])
         out['skill'] = skill
+    if base == 'trader':
+        out['short'] = given.get('short') is True
+        if out['short'] and not have.get('short'):
+            problems.append('Kepler can\'t bet on falls yet: untick shorting.')
     if base == 'orion':
         try:
             out['vans'] = int(given['vans']) if given.get('vans') not in (None, '') else 2
@@ -477,6 +487,30 @@ def _minutes(clock):
     return int(h) * 60 + int(m)
 
 
+def _check_prices(text):
+    """Daily prices for Kepler's trader: a date column, a close (or price) column, and enough days."""
+    import csv
+    rows = [r for r in csv.reader(text.splitlines()) if any(c.strip() for c in r)]
+    head = [c.strip().lower() for c in rows[0]] if rows else []
+    di = next((head.index(n) for n in DATE_COLS if n in head), None)
+    ci = next((head.index(n) for n in CLOSE_COLS if n in head), None)
+    if di is None or ci is None:
+        return 'The prices need a date column and a close (or price) column, with their names in the first row.'
+    days = set()
+    for r in rows[1:]:
+        try:
+            if len(r) > max(di, ci) and r[di].strip() and float(r[ci].replace(',', '').replace('$', '')) > 0:
+                days.add(r[di].strip())
+        except ValueError:
+            pass
+    if len(days) < PRICE_DAYS[0]:
+        return ('That\'s %d days of prices: Kepler needs at least %d (about two years of trading days; five or more is better). '
+                'It uses the first 200 to warm up, then learns, chooses and tests on the rest.' % (len(days), PRICE_DAYS[0]))
+    if len(days) > PRICE_DAYS[1]:
+        return 'That\'s more than %d days: send the last %d.' % (PRICE_DAYS[1], PRICE_DAYS[1])
+    return None
+
+
 def check_data(m, path):
     """Is the uploaded file what this model's job needs? None if it is, else what's wrong (in words)."""
     import csv
@@ -485,6 +519,8 @@ def check_data(m, path):
             text = f.read()
     except (OSError, UnicodeDecodeError):
         return 'That file isn\'t text (UTF-8).'
+    if m['base'] == 'trader':
+        return _check_prices(text)
     if m['base'] in ('kepler', 'orion'):
         rows = [r for r in csv.reader(text.splitlines()) if any(c.strip() for c in r)]
         if len(rows) < 3 or len(rows[0]) < 2:

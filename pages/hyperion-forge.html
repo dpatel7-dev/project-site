@@ -151,6 +151,7 @@
           <div class="bases" role="radiogroup" aria-label="Start from">
             <label><input type="radio" name="base" value="own" checked><span style="--bc: var(--copper)"><i></i>My own code</span></label>
             <label><input type="radio" name="base" value="kepler" disabled><span style="--bc: var(--indigo)"><i></i>Kepler · your table</span></label>
+            <label><input type="radio" name="base" value="trader" disabled><span style="--bc: var(--indigo)"><i></i>Kepler · your market</span></label>
             <label><input type="radio" name="base" value="hermes" disabled><span style="--bc: var(--sky)"><i></i>Hermes · your settings</span></label>
             <label><input type="radio" name="base" value="orion" disabled><span style="--bc: var(--violet)"><i></i>Orion · your town</span></label>
             <label><input type="radio" name="base" value="phaethon" disabled><span style="--bc: var(--rose)"><i></i>Phaethon · your marks</span></label>
@@ -159,6 +160,8 @@
         </div>
         <div class="f full opts" id="opt-hermes" hidden><label class="f">What should Hermes learn?
           <select class="in" id="o-skill"><option value="home">A home's heating and cooling</option><option value="battery">A home battery with solar panels</option><option value="sorting">A parcel sorting line</option></select></label></div>
+        <div class="f full opts" id="opt-trader" hidden><label class="agree"><input type="checkbox" id="o-short" disabled>
+          It may bet on falls too (shorting)<small id="o-short-why" style="color: var(--faint)">· not ready yet</small></label></div>
         <div class="full opts grid4" id="opt-orion" hidden>
           <label class="f">Vans<input class="in" id="o-vans" type="number" min="1" max="20" value="2"></label>
           <label class="f">Boxes a van holds <small>0: no limit</small><input class="in" id="o-holds" type="number" min="0" max="10000" value="0"></label>
@@ -284,6 +287,8 @@
       what: 'Your code runs as it is, in the locked box, with the GPU.' },
     kepler: { exts: ['.csv'], drop: 'Drop your table here', how: 'a .csv, with a row of column names first',
       what: '<b>Kepler learns your table.</b> It makes practice questions from your columns and values and trains a small add-on, so it answers questions about your table exactly (it writes the sums; a calculator works them out). You get Kepler and your add-on, ready for Kepler\'s <code>ask.py</code>.' },
+    trader: { exts: ['.csv'], drop: 'Drop your prices here', how: 'a .csv of daily prices: a date column and a close (or price) column; two years at least, five or more is better',
+      what: '<b>Kepler becomes a trading bot for your market.</b> It starts from the trader it learned on hundreds of made-up markets, practises on the first 60% of your days, keeps its best on the next 20%, and is tested once on the last 20% (days it never learned from) against simply buying and holding, with trading costs counted. You get your trader, ready for Kepler\'s <code>trade.py today</code> and <code>trade.py paper</code>. It is not financial advice: try it on paper first.' },
     hermes: { exts: ['.json'], drop: 'Drop your settings here', how: 'a .json like Hermes\'s examples/my-home.json',
       what: '<b>Hermes learns worlds like yours.</b> Your settings (how fast your home cools, when you\'re out, your prices…) make every practice world like yours; it trains there and says how it does against the ordinary rule. You get your pilot, ready for Hermes\'s <code>live.py</code>.' },
     orion: { exts: ['.csv'], drop: 'Drop your stops here', how: 'a .csv: name, lat, lon, boxes, from, to, minutes; the first row is where the vans start',
@@ -297,7 +302,7 @@
     $('#base-what').innerHTML = j.what;
     $('#drop-what').textContent = j.drop; $('#drop-how').textContent = 'or click to choose · ' + j.how + ' · up to 25 MB';
     pick.accept = j.exts.join(',');
-    $('#opt-hermes').hidden = b !== 'hermes'; $('#opt-orion').hidden = b !== 'orion';
+    $('#opt-hermes').hidden = b !== 'hermes'; $('#opt-orion').hidden = b !== 'orion'; $('#opt-trader').hidden = b !== 'trader';
     $('#data-row').hidden = b !== 'own';
     if (b !== 'own') $('#entry-row').hidden = true;
     if (file && !j.exts.includes((file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase())) { file = null; $('#picked').textContent = ''; }
@@ -340,6 +345,8 @@
     document.querySelectorAll('input[name=base]').forEach((x) => { x.disabled = !ready.includes(x.value); });
     document.querySelectorAll('#o-skill option').forEach((o) => { o.disabled = !skills.includes(o.value); });
     const first = [...$('#o-skill').options].find((o) => !o.disabled); if (first) $('#o-skill').value = first.value;
+    const short = !!(r.j.ready || {}).short; $('#o-short').disabled = !short; if (!short) $('#o-short').checked = false;
+    $('#o-short-why').hidden = short;
   });
   setBase();
   async function sendFile(id, token, claim) {
@@ -359,7 +366,7 @@
     if (!file) { say('#send-msg', 'Choose the file to train first.', 'bad'); return; }
     if (!$('#agree').checked) { say('#send-msg', 'Tick that you read the rules.', 'bad'); return; }
     $('#go').disabled = true; say('#send-msg', mailOn ? 'Sending you a code…' : 'Sending…');
-    const b = base(), options = b === 'hermes' ? { skill: $('#o-skill').value }
+    const b = base(), options = b === 'hermes' ? { skill: $('#o-skill').value } : b === 'trader' ? { short: $('#o-short').checked }
       : b === 'orion' ? { vans: +$('#o-vans').value, van_holds: +$('#o-holds').value, start: $('#o-start').value.trim(), end: $('#o-end').value.trim() } : {};
     const body = { invite: $('#invite').value, nick: $('#nick').value, title: $('#title').value, about: $('#about').value, base: b, options,
       file_name: file.name, entry: $('#entry').value, data_url: b === 'own' ? $('#data').value : '', hours: +$('#hours').value, agree: true, email: $('#email').value.trim() };
