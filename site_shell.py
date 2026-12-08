@@ -84,6 +84,29 @@ GROUPS = [
 ]
 BY_ID = {a['id']: a for a in APPS}
 
+# Every page of the site's own (the apps come from APPS), for Go (G, or the Go button, on every page):
+# (address, name, what it is, family, picture, colour, more words it can be found by). A family is what
+# "close by" means: the pages Go puts first are the ones in the same family as the page you're on.
+# (The Lab isn't here: it's hidden. Neither are pages that are only a way to one thing, like a shared file.)
+FAMILIES = [('djp7', 'Dhruv'), ('hyperion', 'Hyperion'), ('dice', 'DiceOS'), ('apps', 'The apps')]
+PLACES = [
+    ('/', 'Home', 'The front page: Hyperion, DiceOS and the apps', 'djp7', 'djp7', '#e2574c', 'front page start main djp7'),
+    ('/me', 'Dhruv', 'Who made all of this', 'djp7', 'djp7', '#e2574c', 'about me who made contact'),
+    ('/door', 'Everything', 'Every project, in three parts', 'djp7', 'djp7', '#e2574c', 'projects door everything all'),
+    ('/hyperion', 'Hyperion', 'The AI chip that learns', 'hyperion', 'hyperion', '#7b8cff', 'chip ai fpga verilog arty models'),
+    ('/hyperion/try', 'Try the models', 'Hermes, Orion and Kepler, live', 'hyperion', 'hyperion', '#5fe3c0',
+     'live demo models hermes orion kepler trading trader market robot home battery plan crew'),
+    ('/hyperion/forge', 'The Forge', 'A model trained for you, by invite', 'hyperion', 'hyperion', '#e2a35c', 'train training request invite forge gpu'),
+    ('/dice', 'DiceOS', 'An operating system for a Raspberry Pi or a PC', 'dice', 'dice', '#ff707a', 'os operating system linux raspberry pi pc dice'),
+    ('/dice/try', 'Try DiceOS', 'A pretend Raspberry Pi or PC, in your browser', 'dice', 'dice', '#ff707a', 'emulator try demo settings'),
+    ('/dice/inputs', 'Inputs', 'DiceOS as a KVM switch, step by step', 'dice', 'dice', '#ff707a', 'kvm switch monitor keyboard mouse inputs'),
+    ('/diceweb/', 'DiceWeb', 'The Dice desktop in a browser tab', 'dice', 'dice', '#ff707a', 'desktop web browser windows diceweb'),
+    ('/planner', 'Axiom', 'A school planner that works offline', 'dice', '/planner-192.png', '#7c9cff', 'school planner homework calendar classes axiom'),
+    ('/apps', 'The apps', 'Every little app, by what it does', 'apps', 'all', '#f2c14e', 'apps terminal all list'),
+    ('/start', 'Start here', 'Never used Terminal? A picture guide', 'apps', 'start', '#8fd16a', 'help guide terminal beginner first time how'),
+    ('/new', "What's new", 'The newest changes to every app', 'apps', 'new', '#d39cf5', 'changes updates news versions'),
+]
+
 # pictures for the dock's own buttons, and for pca (which has no mascot)
 ICONS = {
     # DiceOS's die, black and glossy with white spots, as at the top of the DiceOS page
@@ -124,6 +147,11 @@ ICONS = {
     'cli': (['KKKKKKKKKKKKKKKK', 'KrKyKgKTTTTTTTTK', 'KKKKKKKKKKKKKKKK', 'KbbbbbbbbbbbbbbK', 'KbWbbbbbbbbbbbbK', 'KbbWbbbbbbbbbbbK',
              'KbbbWbbbbbbbbbbK', 'KbbWbbbbbbbbbbbK', 'KbWbbbOOOObbbbbK', 'KbbbbbbbbbbbbbbK', 'KbbbbbbbbbbbbbbK', 'KKKKKKKKKKKKKKKK'],
             {'K': '#111113', 'r': '#ff6b6b', 'y': '#f2c14e', 'g': '#8fd16a', 'T': '#3a3a44', 'b': '#1d1d24', 'W': '#eef1ff', 'O': '#ef6a1f'}),
+    # Go: a signpost (press G, or the Go button, and every page on the site is a key or two away)
+    'go': (['.......PP.......', '..YYYYYYYYYY....', '..YyyyyyyyYYY...', '..YYYYYYYYYYYY..', '..YyyyyyyyYYY...', '..YYYYYYYYYY....',
+            '.......PP.......', '....BBBBBBBBBB..', '...BBbbbbbbbBB..', '..BBBBBBBBBBBB..', '...BBbbbbbbbBB..', '....BBBBBBBBBB..',
+            '.......PP.......', 'gGGGGGGGGGGGGGGg'],
+           {'P': '#8a5a3c', 'Y': '#f2c14e', 'y': '#c99a2e', 'B': '#7cc4ff', 'b': '#4f9fe0', 'G': '#74a85a', 'g': '#5a8a45'}),
     'find': (['..KKKK......', '.KbbbbK.....', 'KbWbbbbK....', 'KbWbbbbK....', 'KbbbbbbK....', 'KbbbbbbK....', '.KbbbbK.....', '..KKKKSS....',
               '......SSS...', '.......SSS..', '........SSS.', '.........SS.'],
              {'K': '#55555f', 'b': '#9fd3ff', 'W': '#ffffff', 'S': '#c08a4a'}),
@@ -541,13 +569,17 @@ def _item(href, label, icon, here_is, key, colour='', extra=''):
         extra, href, key, ' style="--c:%s"' % colour if colour else '', ' aria-current="page"' if here_is else '', _img(icon), html.escape(label))
 
 
-def dock(here):
+def dock(here, go_tile=False):
+    """go_tile: a Go button in the dock too (for an app's own page, which has no bar along the top)."""
     ic = icons()
     parts = ['<nav class="dk" id="dk" aria-label="Every page on this site"><div class="dk-bar">',
-             _item('/', 'Home', ic['home'], here == 'home', 'home', '#e2574c', ' dk-side'),
-             '<a class="dk-i dk-side dk-all" href="/apps#apps" data-id="all" role="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="dk-sheet">'
-             '<span class="dk-ic">%s</span><span class="dk-l">All apps</span></a>' % _img(ic['all']),
-             '<span class="dk-sep" aria-hidden="true"></span><span class="dk-apps">']
+             _item('/', 'Home', ic['home'], here == 'home', 'home', '#e2574c', ' dk-side')]
+    if go_tile:
+        parts.append('<a class="dk-i dk-side dk-go" href="/apps" data-id="go" data-goto role="button" aria-haspopup="dialog" aria-controls="goto" style="--c:#f2c14e">'
+                     '<span class="dk-ic">%s</span><span class="dk-l">Go to</span></a>' % _img(ic['go']))
+    parts += ['<a class="dk-i dk-side dk-all" href="/apps#apps" data-id="all" role="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="dk-sheet">'
+              '<span class="dk-ic">%s</span><span class="dk-l">All apps</span></a>' % _img(ic['all']),
+              '<span class="dk-sep" aria-hidden="true"></span><span class="dk-apps">']
     last = None
     for a in APPS:
         if a['id'] not in ic:
@@ -596,13 +628,34 @@ BAR = [('hyperion', 'Hyperion', '/hyperion'), ('dice', 'DiceOS', '/dice'), ('wor
        ('start', 'Start here', '/start'), ('new', "What's new", '/new'), ('me', 'Dhruv', '/me')]
 
 
+GO_BUTTON = ('<button type="button" class="goto-btn" data-goto aria-haspopup="dialog" aria-controls="goto" title="Go anywhere on this site (G)">'
+             '<span>Go to</span><kbd>G</kbd></button>')
+
+
+def go_data(keys=True, typing=False):
+    """What Go needs: every place (the site's pages and the apps), and which keys open it here.
+    keys: G (and / and Ctrl+K) open it; typing: any other letter opens it too, with that letter
+    typed (the pages with the dock, where typing used to search the apps)."""
+    if 'go' not in _cache:
+        names = {k: v.get('name', '') for k, v in mascots().items()}
+        pages = [{'path': p, 'name': n, 'line': line, 'fam': fam, 'icon': pic if pic.startswith('/') else '/icons/%s.svg' % pic, 'c': c, 'words': w}
+                 for p, n, line, fam, pic, c, w in PLACES]
+        apps = [{'path': '/' + a['id'], 'name': a['name'], 'line': a['blurb'], 'fam': 'dice' if a['group'] == 'dice' else 'apps',
+                 'icon': '/icons/%s.svg' % a['id'], 'c': a['c'], 'words': a['words'] + ' ' + names.get(a['id'], '') + ' app', 'app': True}
+                for a in APPS]
+        _cache['go'] = {'places': pages + apps, 'families': FAMILIES, 'main': ['/', '/hyperion', '/dice', '/apps', '/start', '/new', '/me'],
+                        'sign': icons()['go'][0]}
+    body = dict(_cache['go'], keys=keys, typing=typing)
+    return json.dumps(body, separators=(',', ':')).replace('</', '<\\/')
+
+
 def topbar(here=''):
     """The bar at the top of every page, as on the DiceOS page: the die and the site's name, and the ways around."""
     uri, w, h = d_mark()
     links = ''.join('<a href="%s"%s%s>%s</a>' % (href, ' aria-current="page"' if key == here else '', ' class="sx"' if key in ('workstation', 'start', 'new', 'me') else '', html.escape(name))
                     for key, name, href in BAR)
     return ('<header class="stop"><a class="brand" href="/" aria-label="djp7, the front page"><img class="pix" src="%s" alt="" width="%d" height="%d">djp7</a>'
-            '<nav aria-label="The site">%s</nav></header>' % (uri, w, h, links))
+            '<nav aria-label="The site">%s</nav>%s</header>' % (uri, w, h, links, GO_BUTTON))
 
 
 def head(styled, here=''):
@@ -615,18 +668,26 @@ def head(styled, here=''):
     return LOOK + LOCK + favicon(here) + '<style>' + css + '</style>'
 
 
-def tail(here, kind):
-    """What goes at the end of <body>: the dock, and the script that brings it to life."""
-    return dock(here) + '<script>window.DOCK=' + _data(here, kind) + ';\n' + _read(os.path.join(SHELL, 'dock.js')) + '</script>'
+def tail(here, kind, dock_too=True, go='on'):
+    """What goes at the end of <body>: Go (every page on the site, a key or two away), then the dock and
+    the script that brings it to life. go: 'on', 'button' (the button and the menu, but no keys: a page
+    that needs every key for itself), or 'off'."""
+    out = ''
+    if go != 'off':
+        out += '<script>window.GOTO=' + go_data(go == 'on', dock_too and kind == 'page') + ';\n' + _read(os.path.join(SHELL, 'go.js')) + '</script>'
+    if dock_too:
+        out = dock(here, go_tile=kind != 'page' and go != 'off') + out + '<script>window.DOCK=' + _data(here, kind) + ';\n' + _read(os.path.join(SHELL, 'dock.js')) + '</script>'
+    return out
 
 
-def inject(page, here, kind='page', styled=True, dock=True):
+def inject(page, here, kind='page', styled=True, dock=True, go='on'):
     """Add the shell to a whole HTML page. kind: 'page' for this site's own pages;
     'scroll' for a page made by an app that keeps its own look (gossip); 'fit' for an
     app that fills the window and leaves room at the bottom by itself (pigeon).
-    styled: whether the page is built on the site's shared styles (pages/shell/site.css)."""
+    styled: whether the page is built on the site's shared styles (pages/shell/site.css).
+    go: Go on this page, 'on' (with G), 'button' (no keys) or 'off' (the Lab, which is hidden)."""
     page = re.sub(r'<link rel="icon"[^>]*href="data:,"[^>]*>', '', page)  # an empty "no picture" placeholder (pigeon's)
-    top, bottom = head(styled and kind == 'page', here), (tail(here, kind) if dock else '')
+    top, bottom = head(styled and kind == 'page', here), tail(here, kind, dock, go)
     if re.search(r'<link rel="manifest"', page, re.I):
         top = re.sub(r'<link rel="manifest"[^>]*>', '', top)
     if re.search(r'<link rel="(?:shortcut )?icon"[^>]*href="(?!data:,)', page, re.I):  # a page with a tab picture of its own keeps it
@@ -643,7 +704,7 @@ def inject(page, here, kind='page', styled=True, dock=True):
     if styled and kind == 'page' and here not in ('dice', 'me', 'emulator') and 'class="dtop"' not in page:
         b = re.search(r'<body[^>]*>', page, re.I)
         if b:
-            page = page[:b.end()] + topbar(here) + page[b.end():]
+            page = page[:b.end()] + (topbar(here) if go != 'off' else topbar(here).replace(GO_BUTTON, '')) + page[b.end():]
     if re.search(r'</body>', page, re.I):
         idx = [m.start() for m in re.finditer(r'</body>', page, re.I)][-1]
         return page[:idx] + bottom + page[idx:]

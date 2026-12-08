@@ -17,6 +17,7 @@
   const NOTES = {
     home: ['Home', 'Every app, and how to get them all at once.'],
     all: ['All apps', 'See every app, or type what you want to do.'],
+    go: ['Go to', 'Every page on this site, a key or two away. Or press G.'],
     start: ['Start here', 'Never used Terminal? A picture guide, one step at a time.'],
     new: ["What's new", 'The newest changes to every app.'],
   };
@@ -205,11 +206,13 @@
   allBtn.addEventListener('click', (e) => { e.preventDefault(); open(''); });
   allBtn.addEventListener('keydown', (e) => { if (e.key === ' ') { e.preventDefault(); open(''); } });
   window.openAllApps = open;
+  window.closeAllApps = close;
 
-  // On this site's own pages, just start typing: "music", Enter, and you're there.
+  // On this site's own pages, just start typing: "music", Enter, and you're there. (Go, pages/shell/go.js,
+  // does this now, for every page as well as the apps: this is for a page without it.)
   // A page can take the typing for itself first (the home page's Terminal does).
   document.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (window.gotoOpen || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     if (sheet && !sheet.hidden) return;
     const el = document.activeElement;
     const busy = el && el !== document.body && !(el.tagName === 'A' || el.tagName === 'BUTTON');
