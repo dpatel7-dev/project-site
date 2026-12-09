@@ -86,18 +86,18 @@
 
     // its lines, side by side
     body.appendChild(h('h2', { class: 'sec', text: 'Its lines' }));
-    body.appendChild(h('p', { class: 'sub', text: 'Every model comes in lines, trained together as a family: Primal first, then Nyx, bigger and with new skills.' }));
+    body.appendChild(h('p', { class: 'sub', text: 'Every model comes in lines, trained together as a family: Primal first, then Nyx, bigger and with new skills, and next Aether, built off Nyx. Aether-LTS will be Aether 1.0 kept exactly as it is for a year.' }));
     var grid = h('div', { class: 'lines' });
     cat.lines.forEach(function (L) {
       var m = me.lines[L.id], card = h('article', { class: 'pane line' + (L.status === 'later' ? ' later' : '') });
       card.appendChild(h('h3', { text: m ? m.name : me.name + '-' + L.name }));
-      var chip = h('span', { class: 'chip', text: L.status === 'trained' ? 'trained · ' + L.when : L.status === 'next' ? 'next: trains on ' + L.gpu : 'after Nyx' });
+      var chip = h('span', { class: 'chip', text: L.status === 'trained' ? 'trained · ' + L.when : L.status === 'next' ? 'next: trains on ' + L.gpu : L.when });
       chip.style.setProperty('--chip', CHIP[L.status] || 'var(--faint)');
       card.appendChild(chip);
       if (!m) { card.appendChild(h('p', { class: 'res', text: L.note || 'Not planned yet.' })); grid.appendChild(card); return; }
       card.appendChild(h('p', { class: 'size', text: m.size }));
       var ul = h('ul'); m['new'].forEach(function (x) { ul.appendChild(h('li', { text: x })); }); card.appendChild(ul);
-      card.appendChild(h('p', { class: 'res' }, m.results ? h('b', { text: 'Measured: ' }) : null, m.results || 'Not trained yet: its results will be here once it is.'));
+      card.appendChild(h('p', { class: 'res' }, m.results ? h('b', { text: 'Measured: ' }) : null, m.results || (m.trained ? 'Trained: its measured results go here soon.' : 'Not trained yet: its results will be here once it is.')));
       grid.appendChild(card);
     });
     body.appendChild(grid);

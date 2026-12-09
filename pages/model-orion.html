@@ -88,7 +88,7 @@
     rest of the day is re-planned when an urgent job comes in. That's the plain method Orion starts from and learns to beat.</p>
 
   <div class="line">
-    <div class="station"><h2>Its lines</h2><p class="sub">Trained together as a family: Primal first, then Nyx, re-planning the day when it changes, on company-sized days.</p>
+    <div class="station"><h2>Its lines</h2><p class="sub">Trained together as a family: Primal first, then Nyx, re-planning the day when it changes, on company-sized days, and next Aether, which starts from Nyx.</p>
       <div class="runs" id="lines"></div></div>
     <div class="station"><h2>Ride it</h2><p class="sub">Wherever you are, the same Orion.</p><ul class="rides" id="uses"></ul>
       <p class="same"><b>The same for everyone.</b> A person and a company get the same models with the same power: two people's day or a field team of a hundred and fifty, one van or a fleet.</p></div>
@@ -221,7 +221,7 @@
       var m = me.lines[L.id], run = h('div', { class: 'run', style: '--c:' + LINE_COL[k % 3] });
       run.append(h('h3', { text: m ? m.name : me.name + '-' + L.name }), h('div', { class: 'size', text: m ? m.size : '' }));
       if (m) { var ul = h('ul'); m['new'].forEach(function (x) { ul.appendChild(h('li', { text: x })); }); run.appendChild(ul); }
-      run.appendChild(h('p', { class: 'res' }, m && m.results ? h('b', { text: 'Measured: ' }) : null, m && m.results ? m.results : 'Not trained yet: its results go here once it is.'));
+      run.appendChild(h('p', { class: 'res' }, m && m.results ? h('b', { text: 'Measured: ' }) : null, m && m.results ? m.results : m && m.trained ? 'Trained: its measured results go here soon.' : 'Not trained yet: its results go here once it is.'));
       $('lines').appendChild(run);
     });
     function use(plat, text, code, link, label) {

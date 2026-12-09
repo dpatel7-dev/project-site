@@ -104,7 +104,7 @@
 
   <section>
     <h2 class="head"><span>Entry 2</span>Its lines</h2>
-    <p class="sub">Every model comes in lines, trained together as a family: Primal first, then Nyx, bigger and with new skills.</p>
+    <p class="sub">Every model comes in lines, trained together as a family: Primal first, then Nyx, bigger and with new skills, and next Aether, which starts from Nyx.</p>
     <table class="ledger"><thead id="lh"></thead><tbody id="lines"></tbody></table>
   </section>
 
@@ -213,7 +213,7 @@
     row('Name', function (td, m, L) { td.textContent = m ? m.name : me.name + '-' + L.name; });
     row('Size', function (td, m) { td.textContent = m ? m.size : '—'; }, 'num');
     row('New', function (td, m) { if (!m) return; var ul = h('ul'); m['new'].forEach(function (x) { ul.appendChild(h('li', { text: x })); }); td.appendChild(ul); });
-    row('Measured', function (td, m) { if (m && m.results) td.textContent = m.results; else { td.className = 'later'; td.textContent = 'Not trained yet: its results go here once it is.'; } });
+    row('Measured', function (td, m) { if (m && m.results) td.textContent = m.results; else { td.className = 'later'; td.textContent = m && m.trained ? 'Trained: its measured results go here soon.' : 'Not trained yet: its results go here once it is.'; } });
     function use(title, text, code, link, label) {
       $('uses').appendChild(h('li', null, h('h3', { text: title }), link ? h('a', { class: 'go', href: link, text: label + ' →' }) : h('span'), h('p', { text: text }), code ? h('code', { text: code }) : null));
     }

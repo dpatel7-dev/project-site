@@ -1280,11 +1280,13 @@ class Site(unittest.TestCase):
         self.assertNotIn('innerHTML', draw[2].decode())
         cat = json.loads(call('/hyperion/models/api/catalogue')[2])
         self.assertEqual([f['slug'] for f in cat['families']], ['kepler', 'hermes', 'orion', 'phaethon', 'phaethon-code'])
-        self.assertEqual([L['id'] for L in cat['lines']], ['primal', 'nyx'])  # Aegis is hidden: never in public
+        self.assertEqual([L['id'] for L in cat['lines']], ['primal', 'nyx', 'aether'])  # Aegis is hidden: never in public
+        self.assertEqual([L['status'] for L in cat['lines']], ['trained', 'trained', 'next'])
+        self.assertEqual(cat['lts'][0]['id'], 'aether-lts')
         self.assertIn('company', [x['id'] for x in cat['situations']])
         self.assertEqual(set(cat['sim']), set(site_models.LINES))
         for f in cat['families']:
-            self.assertEqual(set(f['lines']), {'primal', 'nyx'})
+            self.assertEqual(set(f['lines']), {'primal', 'nyx', 'aether'})
             self.assertTrue(f['lines']['nyx']['new'])
             c, _, b = call('/hyperion/models/' + f['slug'])
             self.assertEqual(c, 200, f['slug'])
