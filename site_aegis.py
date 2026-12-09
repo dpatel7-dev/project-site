@@ -794,8 +794,8 @@ def quick(cfg, fwd):
     return out if code == 200 and out.get('choices') else None
 
 
-def _quick_or(start_response, cfg, fwd, model, why):
-    got = quick(cfg, fwd)
+def _quick_or(start_response, cfg, fwd, model, why, ok=True):
+    got = quick(cfg, fwd) if ok else None                          # ("quick": false asks for Kimi K3 or nothing)
     if got:
         got.update(model=model, served_by='the quick model (%s)' % why.rstrip('.'))
         return _send(start_response, '200 OK', got)
@@ -807,9 +807,9 @@ def k3_chat(start_response, cfg, prefix, model, fwd, now, quick_ok=True, **kw):
     which, ep, _ = chat_endpoint(cfg, model)
     cap = (cfg.get('k3') or {}).get('cap')
     if cap and spend(now) >= float(cap):
-        return _quick_or(start_response, cfg, fwd, model, 'This month\'s Kimi K3 budget is used up.')
+        return _quick_or(start_response, cfg, fwd, model, 'This month\'s Kimi K3 budget is used up.', quick_ok)
     if breaker(which):
-        return _quick_or(start_response, cfg, fwd, model, 'Kimi K3 is having trouble.')
+        return _quick_or(start_response, cfg, fwd, model, 'Kimi K3 is having trouble.', quick_ok)
     if quick_ok and cfg.get('endpoints', {}).get('quick'):
         h = health(cfg, which)
         if not h.get('error') and not h['warm']:                  # asleep: the quick model answers now, and Kimi K3 wakes for what's next
@@ -825,7 +825,7 @@ def k3_chat(start_response, cfg, prefix, model, fwd, now, quick_ok=True, **kw):
         _used(prefix, model, now)
     if not jid:
         breaker(which, False)
-        return _quick_or(start_response, cfg, fwd, model, 'Aegis couldn\'t reach Kimi K3.')
+        return _quick_or(start_response, cfg, fwd, model, 'Aegis couldn\'t reach Kimi K3.', quick_ok)
     _remember_job(jid, prefix, now, kind='chat', model=model, endpoint=which)
     return k3_result(start_response, cfg, jid, {'model': model, 'endpoint': which}, now, wait=K3_WAIT)
 

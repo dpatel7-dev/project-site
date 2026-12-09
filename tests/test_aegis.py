@@ -561,6 +561,7 @@ class Aegis(unittest.TestCase):
             self.assertIn('quick model', d['served_by'])
             self.assertEqual(d['choices'][0]['message']['content'], 'Hello from the big one.')
             self.assertIn('breaker open: phaethon', [a['what'] for a in site_aegis.audit_tail()])
+            self.assertEqual(self.chat(key, quick=False)[0], 503)          # asked for Kimi K3 only: no stand-in
             # RunPod unreachable: tried three times, then the quick model
             os.remove(os.path.join(self.home, 'breaker.json'))
             self.runpod.warm = 1                                           # (awake, so it goes to Kimi K3 first)
