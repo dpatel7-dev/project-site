@@ -189,6 +189,37 @@ training run. Each visitor can try 40 times an hour (600 an hour for everyone).
 The Forge's worker gets the same models with
 `python3 tools/forge_worker.py --fetch` (on the computer that trains).
 
+## Helios: free keys and the app in the browser (set it up once)
+
+Anyone can open **/helios/app**, sign in with their email (a 6-digit code), and use
+the Nyx models right there, or press **Make a key** for the Helios app on their own
+computer (`helios login`). **/helios/key** goes straight there. Each account gets
+100 requests a day, everyone together 3,000, and once the month's estimated RunPod
+spending reaches $30 it waits for the 1st (you choose all three). Addresses aren't
+kept, only a keyed hash; keys are shown once and kept as hashes. How it all works
+is at the top of `site_helios.py`.
+
+1. **The Nyx endpoints on RunPod first** (hyperion-model-training's
+   `serve/README.md`), and their endpoint IDs: phaethon-nyx, phaethon-code-nyx and
+   hyperion.
+2. **The email for the codes:** if the Forge's email isn't set up yet,
+   `python3 site_forge.py mail` (a Gmail address and an app password).
+3. In a PythonAnywhere **Bash** console:
+
+   ```
+   cd ~/project-site && git pull && python3 site_helios.py setup
+   ```
+
+   Paste a RunPod key (or use Aegis's), the three endpoint IDs, and the limits
+   (press Enter for the ones in brackets). Then **Web** tab > **Reload**.
+4. `python3 site_helios.py check` says whether the endpoints answer;
+   `python3 site_helios.py show` says how much was used today and this month;
+   `python3 site_helios.py people` lists the accounts; `off`, `on` and `limit`
+   change one (by its address or the start of its key).
+
+The app's files are in `apps/helios/app/`: the same files as Helios's own `app/`
+folder (copy them across when Helios changes).
+
 ## Aegis: the hidden line (set it up once)
 
 Aegis is never linked from the site, and every `/aegis/...` address answers

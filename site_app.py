@@ -58,6 +58,7 @@ import site_hyperion  # noqa: E402  (Hyperion Lab: testing the chip on GitHub, f
 import site_forge  # noqa: E402  (Hyperion Forge: training requests, trained on Dhruv's workstation)
 import site_models  # noqa: E402  (Hyperion's trained models, live: /hyperion/try)
 import site_aegis  # noqa: E402  (Aegis: the hidden, invite-only line; see site_aegis.py)
+import site_helios  # noqa: E402  (Helios: free keys, the app in the browser, and its gateway; see site_helios.py)
 
 gossip = _load('gossip_hub', 'gossip', 'hub', 'gossip_hub.py')
 pigeon = _load('pigeon_server', 'pigeon', 'server', 'pigeon_server.py')
@@ -267,7 +268,7 @@ def installer(app, kind, environ):
 
 CODE = [os.path.join(HERE, 'site_app.py'), os.path.join(HERE, 'site_shell.py'), os.path.join(HERE, 'site_check.py'),
         os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'site_forge.py'), os.path.join(HERE, 'site_models.py'),
-        os.path.join(HERE, 'site_aegis.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
+        os.path.join(HERE, 'site_aegis.py'), os.path.join(HERE, 'site_helios.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
 WSGI_FILES = '/var/www/*_wsgi.py'
 
 
@@ -1199,6 +1200,9 @@ def application(environ, start_response):
     # Aegis address answers a plain 404 unless it's set up and the key or admin path is right.
     if path == '/aegis' or path.startswith('/aegis/'):
         return site_aegis.route(environ, start_response, path, method)
+    # Helios's gateway and sign-in: called by the Helios app (here and on people's computers), never a page
+    if path.startswith('/helios/v1/') or path.startswith('/helios/api/'):
+        return site_helios.route(environ, start_response, path, method)
 
     # the quick "are you a person?" check (pages in browsers only; see site_check.py)
     if path == '/__check':
@@ -1208,6 +1212,10 @@ def application(environ, start_response):
     if site_check.needs_check(environ, path):
         return check_page(environ, start_response, path)
 
+    if path.startswith('/helios/app') or path.rstrip('/') == '/helios/key':
+        answer = site_helios.route(environ, start_response, path, method)
+        if answer is not None:
+            return answer
     if path.startswith('/dice/link/'):
         return site_link.route(environ, start_response, path, method)
     if path.startswith('/hyperion/forge/api/'):
