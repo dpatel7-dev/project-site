@@ -1267,7 +1267,7 @@ def application(environ, start_response):
     if path.rstrip('/') == '/hyperion/models' or (path.startswith('/hyperion/models/') and '/api/' not in path):
         slug = path.rstrip('/')[len('/hyperion/models'):].strip('/')
         fam = next((f for f in site_models.catalogue()['families'] if f['slug'] == slug), None) if slug else None
-        page = _read('pages', 'hyperion-model.html')
+        page = (_read('pages', 'model-%s.html' % fam['slug']) if fam else None) or _read('pages', 'hyperion-model.html')   # (each has its own)
         if page is not None and (fam or not slug):
             extra = {'model_slug': slug, 'model_title': fam['name'] if fam else 'The models',              # (fill escapes them)
                      'model_about': fam['long'] if fam else 'Kepler, Hermes, Orion, Phaethon and Phaethon Code: every line, one page each.'}
