@@ -248,13 +248,14 @@ def _mail_log(line):
         f.write('\n'.join(old + [time.strftime('%Y-%m-%d %H:%M ') + line[:300]]) + '\n')
 
 
-def send_mail(to, subject, text):
-    """Send one plain email. True if Gmail took it; never raises (a request never fails because of an email)."""
+def send_mail(to, subject, text, sender=None):
+    """Send one plain email. True if Gmail took it; never raises (a request never fails because of an email).
+    sender: the name it's from (Helios's codes say Helios); the Forge's own name otherwise."""
     cfg = mail_config()
     if not mail_on() or not to or not EMAIL.fullmatch(to):
         return False
     msg = EmailMessage()
-    msg['From'] = formataddr((cfg.get('name') or 'Hyperion Forge', cfg['user']))
+    msg['From'] = formataddr((sender or cfg.get('name') or 'Hyperion Forge', cfg['user']))
     msg['To'] = to
     msg['Subject'] = re.sub(r'\s+', ' ', subject).strip()[:150]
     msg['Date'] = formatdate(localtime=False)
