@@ -1293,6 +1293,10 @@ def main(argv):
                 continue
             if got:
                 eps[k] = got
+        kinds = c.setdefault('kinds', {})
+        got = _ask_line('What runs Phaethon\'s two: k3 (the serve/k3 worker) or vllm (full-size, later)', kinds.get('phaethon', 'k3'))
+        if got in ('k3', 'vllm'):
+            kinds['phaethon'] = kinds['code'] = got
         k3 = c.setdefault('k3', {})
         print('\nKimi K3 (the serve/k3 worker). What its machine costs an hour, for the monthly cap (4 B300s: about 43.16).')
         got = _ask_line('Dollars an hour', str(k3.get('rate') or K3_RATE))
