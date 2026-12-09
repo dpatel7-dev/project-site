@@ -106,14 +106,24 @@
       state = d;
       show('desk', true); show('who', true);
       $('until').textContent = 'until ' + new Date(d.until * 1000).toLocaleTimeString();
-      drawMembers(d); drawCands(d); drawPasskeys(d); drawModelsPick(d); health(); audit();
+      drawMembers(d); drawCands(d); drawPasskeys(d); drawModelsPick(d); drawK3(d); health(); audit();
     });
+  }
+
+  function drawK3(d) {
+    var k = d.k3 || {}, now = Date.now() / 1000, open = [];
+    Object.keys(k.breaker || {}).forEach(function (w) { var b = k.breaker[w]; if (b && b.until > now) open.push(w); });
+    var line = 'Kimi K3 this month: about $' + (k.spend || 0).toFixed(2) +
+      (k.cap ? ' of your $' + k.cap + ' limit' : ' (no limit set)') + (k.rate ? ' · $' + k.rate + ' an hour while it answers.' : '.');
+    line += k.quick ? ' The quick model answers while Kimi K3 wakes up.' : '';
+    line += open.length ? ' Paused after errors (it tries again by itself in 10 minutes): ' + open.join(', ') + '.' : '';
+    $('k3').textContent = line;
   }
 
   function health() {
     var box = $('eps');
     box.textContent = '';
-    var names = { hyperion: 'Kepler, Hermes and Orion-Aegis', phaethon: 'Phaethon-Aegis (Kimi K3)', code: 'Phaethon-Code-Aegis (GLM-5.3)' };
+    var names = { hyperion: 'Kepler, Hermes and Orion-Aegis', phaethon: 'Phaethon-Aegis (Kimi K3)', code: 'Phaethon-Code-Aegis (Kimi K3)' };
     call('health').then(function (h) {
       ['hyperion', 'phaethon', 'code'].forEach(function (k) {
         var x = h[k] || {}, line = x.error ? 'not reachable: ' + x.error : x.warm ? x.warm + ' awake' : x.starting ? 'waking up…' : 'asleep';

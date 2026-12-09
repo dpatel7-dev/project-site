@@ -590,7 +590,9 @@ def wake(cfg, which):
     ep = cfg.get('endpoints', {}).get(which)
     if not ep:
         return False
-    body = {'input': {'do': 'list'}} if which == 'hyperion' else {'input': {'prompt': 'ok', 'sampling_params': {'max_tokens': 1}}}
+    kind = cfg.get('kinds', {}).get(which, 'k3') if which != 'hyperion' else 'hyperion'
+    body = {'input': {'do': 'list'}} if which == 'hyperion' else {'input': {'do': 'health'}} if kind == 'k3' else \
+        {'input': {'prompt': 'ok', 'sampling_params': {'max_tokens': 1}}}
     code, _ = runpod(cfg, 'POST', (API % ep) + '/run', body, timeout=20)
     return code in (200, 201)
 
@@ -643,8 +645,15 @@ def api(environ, start_response, rest, method, cfg):
             max_tokens = max(1, min(int(ask.get('max_tokens') or 4096), MAX_TOKENS))
         except (TypeError, ValueError):
             return _send(start_response, '400 Bad Request', {'error': 'max_tokens: a whole number.'})
-        which = MODELS[model]['endpoint']
-        h = health(cfg, which)
+        fwd = {k: v for k, v in ask.items() if k in ('messages', 'tools', 'tool_choice', 'temperature', 'top_p', 'max_tokens', 'stop', 'seed',
+                                                     'response_format', 'chat_template_kwargs', 'reasoning_effort')}
+        fwd['max_tokens'] = max_tokens
+        which, ep, kind = chat_endpoint(cfg, model)
+        if not ep:
+            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis isn\'t ready yet.'})
+        if kind == 'k3':
+            return k3_chat(start_response, cfg, prefix, model, fwd, now, quick=bool(ask.get('quick', member.get('quick', True))))
+        h = health(cfg, which)                                    # (a vLLM endpoint: wake it, and come back)
         if h.get('error'):
             return _send(start_response, '503 Service Unavailable', {'error': 'Aegis can\'t reach that model right now.'})
         if not h['warm']:
@@ -653,17 +662,21 @@ def api(environ, start_response, rest, method, cfg):
             return _send(start_response, '503 Service Unavailable', {'error': 'Aegis is waking up %s. The first time after a quiet spell takes 10-20 minutes; '
                                                                               'try again in a minute.' % MODELS[model]['name'], 'warming': True, 'retry': 60},
                          [('Retry-After', '60')])
-        fwd = {k: v for k, v in ask.items() if k in ('messages', 'tools', 'tool_choice', 'temperature', 'top_p', 'max_tokens', 'stop', 'seed',
-                                                     'response_format', 'chat_template_kwargs', 'reasoning_effort', 'n')}
         fwd['model'] = _serving(cfg, model)
-        fwd['max_tokens'] = max_tokens
         fwd['n'] = 1
         _used(prefix, model, now)
-        code, out = runpod(cfg, 'POST', (API % cfg['endpoints'][which]) + '/openai/v1/chat/completions', fwd, timeout=280)
+        code, out = runpod(cfg, 'POST', (API % ep) + '/openai/v1/chat/completions', fwd, timeout=280)
         if code != 200:
             return _send(start_response, '502 Bad Gateway', {'error': (out.get('error') if isinstance(out.get('error'), str) else 'The model didn\'t answer.')})
         out['model'] = model
         return _send(start_response, '200 OK', out)
+
+    if len(rest) == 3 and rest[:2] == ['chat', 'jobs'] and method == 'GET':
+        jid = rest[2]
+        job = _read('jobs.json', {}).get(jid) if re.fullmatch(r'[A-Za-z0-9-]{8,80}', jid) else None
+        if not job or job.get('who') != prefix or job.get('kind') != 'chat':
+            return _missing(start_response)
+        return k3_result(start_response, cfg, jid, job, now, wait=0)
 
     if rest == ['run'] and method == 'POST':
         ask = _json(environ, MAX_RUN)
@@ -694,14 +707,169 @@ def api(environ, start_response, rest, method, cfg):
     return _missing(start_response)
 
 
+# ── Kimi K3 (serve/k3 in hyperion-model-training): queued jobs, a breaker, a quick stand-in, a monthly cap ───────
+K3_WAIT = 20              # seconds a chat request waits for Kimi K3 before it gets a job number to come back with
+BREAK_AFTER = 3           # failures in a row before the breaker opens...
+BREAK_FOR = 600           # ...for this many seconds (Kimi K3 gets a rest; the quick model answers meanwhile)
+K3_RATE = 43.16           # dollars an hour for 4 B300s on RunPod Serverless (python3 site_aegis.py setup changes it)
+
+
+def chat_endpoint(cfg, model):
+    """(which, endpoint id, kind) for a chat model. One Kimi K3 worker can be both Phaethon-Aegis and the coder."""
+    which = MODELS[model]['endpoint']
+    eps = cfg.get('endpoints', {})
+    if which == 'code' and not eps.get('code'):
+        which = 'phaethon'
+    return which, eps.get(which), cfg.get('kinds', {}).get(which, 'k3')
+
+
+def breaker(which, ok=None):
+    """True while the breaker is open (it failed BREAK_AFTER times in a row lately). ok=True/False records a result."""
+    now = time.time()
+    if ok is None:
+        return _read('breaker.json', {}).get(which, {}).get('until', 0) > now
+    with _locked():
+        b = _read('breaker.json', {})
+        st = b.get(which) or {'fails': 0, 'until': 0}
+        if ok:
+            st = {'fails': 0, 'until': 0}
+        else:
+            st['fails'] = st.get('fails', 0) + 1
+            if st['fails'] >= BREAK_AFTER:
+                st['until'] = now + BREAK_FOR
+        b[which] = st
+        _write('breaker.json', b)
+    if not ok and st.get('until', 0) > now:
+        audit('breaker open: %s' % which, fails=st['fails'])
+    return st.get('until', 0) > now
+
+
+def _month(now):
+    return time.strftime('%Y-%m', time.gmtime(now))
+
+
+def spend(now=None):
+    """Kimi K3's estimated GPU cost this month (on the high side: it's for the cap; RunPod's bill is the real one)."""
+    return float(_read('usage.json', {}).get('_spend', {}).get(_month(now or time.time()), 0.0))
+
+
+def _charge(cfg, jid, st, now):
+    """Add a finished job's GPU time to the month's, once: its run, and the wait if a worker had to wake for it."""
+    rate = float((cfg.get('k3') or {}).get('rate') or K3_RATE)
+    run, wait = float(st.get('executionTime') or 0) / 1000, float(st.get('delayTime') or 0) / 1000
+    cost = (run + (wait if wait > 60 else 0)) / 3600 * rate
+    with _locked():
+        jobs = _read('jobs.json', {})
+        if jobs.get(jid, {}).get('charged'):
+            return 0.0
+        if jid in jobs:
+            jobs[jid]['charged'] = round(cost, 4)
+            _write('jobs.json', jobs)
+        u = _read('usage.json', {})
+        sp = u.setdefault('_spend', {})
+        sp[_month(now)] = round(sp.get(_month(now), 0.0) + cost, 4)
+        _write('usage.json', u)
+    return cost
+
+
+def _submit(cfg, ep, body, tries=3):
+    """Queue a job on a RunPod endpoint, trying again (1 s, 3 s) if RunPod is briefly unreachable. Its id, or None."""
+    for k in range(tries):
+        code, out = runpod(cfg, 'POST', (API % ep) + '/run', {'input': body, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}}, timeout=30)
+        if code in (200, 201) and out.get('id'):
+            return out['id']
+        if code and code < 500 and code != 429:
+            return None
+        time.sleep((1, 3, 0)[k])
+    return None
+
+
+def quick(cfg, fwd):
+    """The quick stand-in (a small model on its own endpoint, if there is one): its answer, or None."""
+    ep = cfg.get('endpoints', {}).get('quick')
+    if not ep:
+        return None
+    body = dict(fwd, model=cfg.get('quick_model') or 'phaethon-nyx', n=1)
+    code, out = runpod(cfg, 'POST', (API % ep) + '/openai/v1/chat/completions', body, timeout=120)
+    return out if code == 200 and out.get('choices') else None
+
+
+def _quick_or(start_response, cfg, fwd, model, why):
+    got = quick(cfg, fwd)
+    if got:
+        got.update(model=model, served_by='the quick model (%s)' % why.rstrip('.'))
+        return _send(start_response, '200 OK', got)
+    return _send(start_response, '503 Service Unavailable', {'error': why + ' Try again in a few minutes.', 'retry': 120}, [('Retry-After', '120')])
+
+
+def k3_chat(start_response, cfg, prefix, model, fwd, now, quick_ok=True, **kw):
+    quick_ok = kw.get('quick', quick_ok)
+    which, ep, _ = chat_endpoint(cfg, model)
+    cap = (cfg.get('k3') or {}).get('cap')
+    if cap and spend(now) >= float(cap):
+        return _quick_or(start_response, cfg, fwd, model, 'This month\'s Kimi K3 budget is used up.')
+    if breaker(which):
+        return _quick_or(start_response, cfg, fwd, model, 'Kimi K3 is having trouble.')
+    if quick_ok and cfg.get('endpoints', {}).get('quick'):
+        h = health(cfg, which)
+        if not h.get('error') and not h['warm']:                  # asleep: the quick model answers now, and Kimi K3 wakes for what's next
+            if not h['starting']:
+                wake(cfg, which)
+            got = quick(cfg, fwd)
+            if got:
+                _used(prefix, model, now)
+                got.update(model=model, served_by='the quick model, while Kimi K3 wakes up')
+                return _send(start_response, '200 OK', got)
+    jid = _submit(cfg, ep, fwd)
+    if jid:
+        _used(prefix, model, now)
+    if not jid:
+        breaker(which, False)
+        return _quick_or(start_response, cfg, fwd, model, 'Aegis couldn\'t reach Kimi K3.')
+    _remember_job(jid, prefix, now, kind='chat', model=model, endpoint=which)
+    return k3_result(start_response, cfg, jid, {'model': model, 'endpoint': which}, now, wait=K3_WAIT)
+
+
+def k3_result(start_response, cfg, jid, job, now, wait=0):
+    """The job's answer if it's done; else a 202 with where to come back to (nothing is lost meanwhile)."""
+    which, model = job.get('endpoint') or 'phaethon', job.get('model') or 'phaethon-aegis'
+    ep = cfg.get('endpoints', {}).get(which)
+    end = time.time() + wait
+    while True:
+        code, st = runpod(cfg, 'GET', (API % ep) + '/status/' + jid, timeout=20)
+        status = st.get('status')
+        if code == 200 and status == 'COMPLETED':
+            out = st.get('output') if isinstance(st.get('output'), dict) else {}
+            if out.get('error') or not out.get('choices'):
+                breaker(which, False)
+                return _send(start_response, '502 Bad Gateway', {'error': 'Kimi K3 couldn\'t answer that: %s. Try again.' % str(out.get('error') or 'no answer')[:300]})
+            _charge(cfg, jid, st, now)
+            breaker(which, True)
+            out['model'] = model
+            out.pop('refresh_worker', None)
+            return _send(start_response, '200 OK', out)
+        if code == 200 and status in ('FAILED', 'CANCELLED', 'TIMED_OUT'):
+            breaker(which, False)
+            return _send(start_response, '502 Bad Gateway', {'error': 'Kimi K3 couldn\'t finish that (%s). Try again.' % status.lower().replace('_', ' ')})
+        if code == 404:
+            return _missing(start_response)
+        if time.time() >= end:
+            waking = status == 'IN_QUEUE'
+            return _send(start_response, '202 Accepted', {'id': jid, 'object': 'chat.completion.job', 'status': (status or 'IN_QUEUE').lower(),
+                                                          'poll': '/aegis/v1/chat/jobs/' + jid, 'retry': 10, 'warming': waking,
+                                                          'note': 'Kimi K3 is waking up (a few minutes after a quiet spell).' if waking else 'Kimi K3 is working on it.'},
+                         [('Retry-After', '10')])
+        time.sleep(2)
+
+
 def _job_view(r):
     return {'id': r.get('id'), 'status': r.get('status'), 'output': r.get('output'), 'error': r.get('error')}
 
 
-def _remember_job(jid, prefix, now):
+def _remember_job(jid, prefix, now, **more):
     with _locked():
         jobs = {k: v for k, v in _read('jobs.json', {}).items() if now - v['at'] < 86400}
-        jobs[jid] = {'who': prefix, 'at': int(now)}
+        jobs[jid] = dict({'who': prefix, 'at': int(now)}, **more)
         _write('jobs.json', jobs)
 
 
@@ -891,7 +1059,9 @@ def admin(environ, start_response, rest, method, cfg):
             'passkeys': [{'id': p['id'][:10], 'name': p.get('name'), 'added': p.get('added'), 'used': p.get('used')} for p in cfg.get('passkeys', [])],
             'sessions': len([1 for v in cfg.get('sessions', {}).values() if v['until'] > now]),
             'candidates': versions.get('candidates', []), 'approved': versions.get('approved', {}), 'site': cfg.get('origin'),
-            'fresh': now - s.get('fresh', 0) < FRESH, 'until': s['until']})
+            'fresh': now - s.get('fresh', 0) < FRESH, 'until': s['until'],
+            'k3': {'spend': round(spend(now), 2), 'cap': (cfg.get('k3') or {}).get('cap'), 'rate': (cfg.get('k3') or {}).get('rate') or K3_RATE,
+                   'breaker': {k: v for k, v in _read('breaker.json', {}).items()}, 'quick': bool(cfg.get('endpoints', {}).get('quick'))}})
     if rest == ['audit'] and method == 'GET':
         return _send(start_response, '200 OK', {'audit': audit_tail()})
     if rest == ['health'] and method == 'GET':
@@ -1115,14 +1285,24 @@ def main(argv):
         if key:
             c['runpod_key'] = key
         eps = c.setdefault('endpoints', {})
-        for k, label in (('hyperion', 'hyperion-aegis endpoint ID (Kepler, Hermes, Orion)'), ('phaethon', 'phaethon-aegis endpoint ID'),
-                         ('code', 'phaethon-code-aegis endpoint ID')):
+        for k, label in (('hyperion', 'hyperion-aegis endpoint ID (Kepler, Hermes, Orion)'), ('phaethon', 'Kimi K3 endpoint ID (Phaethon-Aegis)'),
+                         ('code', 'Phaethon-Code-Aegis endpoint ID (Enter: the same Kimi K3)')):
             got = _ask_line(label, eps.get(k, ''))
             if got and not re.fullmatch(r'[A-Za-z0-9_-]{4,64}', got):
                 print('  (that doesn\'t look like an endpoint ID: skipped)')
                 continue
             if got:
                 eps[k] = got
+        k3 = c.setdefault('k3', {})
+        print('\nKimi K3 (the serve/k3 worker). What its machine costs an hour, for the monthly cap (4 B300s: about 43.16).')
+        got = _ask_line('Dollars an hour', str(k3.get('rate') or K3_RATE))
+        k3['rate'] = float(got) if re.fullmatch(r'\d+(\.\d+)?', got) else K3_RATE
+        got = _ask_line('Most to spend on Kimi K3 a month, in dollars (0: no cap)', str(k3.get('cap') or 200))
+        k3['cap'] = float(got) if re.fullmatch(r'\d+(\.\d+)?', got) and float(got) > 0 else None
+        got = _ask_line('A quick stand-in model\'s endpoint ID (optional; Enter for none)', eps.get('quick', ''))
+        if got and re.fullmatch(r'[A-Za-z0-9_-]{4,64}', got):
+            eps['quick'] = got
+            c['quick_model'] = _ask_line('Its model name on that endpoint', c.get('quick_model', 'phaethon-nyx'))
         link = setup_link(c) if not c.get('passkeys') else None
         _write('aegis.json', c)
         audit('console setup')
