@@ -93,6 +93,10 @@ class PretendRunPod:
     def __call__(self, cfg, method, url, body=None, timeout=60):
         assert cfg['runpod_key'] == 'rp_secret_key'
         self.calls.append((method, url, body))
+        if url.endswith('/runsync') and body['input'].get('do') == 'candidates':
+            return 200, {'status': 'COMPLETED', 'output': {'candidates': [
+                {'model': 'phaethon-code-aegis', 'version': 'phaethon-code-aegis-v2', 'about': 'learned from 900 more fixes', 'scores': {'tests': 0.81}},
+                {'model': 'not-a-model', 'version': 'x-v1'}, {'model': 'phaethon-aegis', 'version': '../bad'}]}}
         if url.endswith('/health'):
             return 200, {'workers': {'idle': self.warm, 'initializing': self.starting}, 'jobs': {}}
         if url.endswith('/run'):
@@ -467,6 +471,16 @@ class Aegis(unittest.TestCase):
         self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)
         self.assertEqual(self.runpod.calls[-1][2]['model'], 'phaethon-aegis-v2')
         self.assertIn('approved phaethon-aegis phaethon-aegis-v2', [a['what'] for a in site_aegis.audit_tail()])
+
+    def test_looking_for_new_versions(self):
+        self.set_up_admin()
+        self.sign_in()
+        code, _, d = self.post(self.a('versions/look'), {})
+        self.assertEqual((code, d['new']), (200, 1))                           # only the real model, with a proper name
+        self.assertEqual(self.post(self.a('versions/look'), {})[2]['new'], 0)  # (not twice)
+        state = json.loads(self.get(self.a('state'))[2])
+        self.assertEqual([(c['model'], c['version']) for c in state['candidates']], [('phaethon-code-aegis', 'phaethon-code-aegis-v2')])
+        self.assertIsNone(state['approved'].get('phaethon-code-aegis'))       # waiting, not used
 
     def test_passkeys_change_only_with_a_fresh_sign_in(self):
         self.set_up_admin()

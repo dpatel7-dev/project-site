@@ -233,6 +233,17 @@
     });
   }
 
+  $('look').onclick = function () {
+    $('look').disabled = true;
+    say('vsay', 'Asking the Aegis endpoint (it may need to wake up)…');
+    call('versions/look', {}).then(function (d) {
+      $('look').disabled = false;
+      if (d._status !== 200) return say('vsay', d.error || 'That didn\'t work.', 'bad');
+      say('vsay', d.new ? d.new + ' new, waiting for you below.' : 'Nothing new.', 'ok');
+      load();
+    });
+  };
+
   $('out').onclick = function () { call('logout', {}).then(function () { location.reload(); }); };
   $('outall').onclick = function () { if (confirm('End every admin session, on every device?')) call('logout', { everywhere: true }).then(function () { location.reload(); }); };
 

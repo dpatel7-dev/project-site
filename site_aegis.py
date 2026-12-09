@@ -714,6 +714,35 @@ def _serving(cfg, model):
     return _approved(cfg, model) or model
 
 
+def look_for_versions(cfg):
+    """Ask the Aegis endpoint which new versions are waiting (train_aegis/improve.py propose lists them), and add any new
+    ones to the candidates here. Nothing is used until it's approved."""
+    ep = cfg.get('endpoints', {}).get('hyperion')
+    if not ep:
+        return {'error': 'The hyperion-aegis endpoint isn\'t set up (python3 site_aegis.py setup).'}
+    code, out = runpod(cfg, 'POST', (API % ep) + '/runsync', {'input': {'do': 'candidates'}}, timeout=90)
+    if code != 200 or (out.get('output') or {}).get('error'):
+        return {'error': (out.get('output') or {}).get('error') or out.get('error') or 'RunPod said %d' % code}
+    if out.get('status') not in (None, 'COMPLETED'):
+        return {'error': 'The endpoint is waking up: try again in a minute.'}
+    got = (out.get('output') or {}).get('candidates') or []
+    new = 0
+    with _locked():
+        v = _read('versions.json', {})
+        have = {(c['model'], c['version']) for c in v.get('candidates', [])}
+        for c in got:
+            key = (str(c.get('model')), str(c.get('version')))
+            if key[0] in MODELS and re.fullmatch(r'[a-z0-9][a-z0-9.-]{2,60}', key[1]) and key not in have:
+                v.setdefault('candidates', []).append({'model': key[0], 'version': key[1], 'about': str(c.get('about') or '')[:300],
+                                                       'scores': {str(k)[:40]: x for k, x in (c.get('scores') or {}).items()
+                                                                  if isinstance(x, (int, float))},
+                                                       'found': int(time.time())})
+                have.add(key)
+                new += 1
+        _write('versions.json', v)
+    return {'new': new, 'waiting': len([c for c in v.get('candidates', []) if c.get('decided') is None])}
+
+
 # ── claim links ────────────────────────────────────────────────────────────────────────────────────────
 def make_claim(name, days=None, per_day=None, models=None, note=''):
     token = secrets.token_urlsafe(32)
@@ -914,6 +943,12 @@ def admin(environ, start_response, rest, method, cfg):
             _write('members.json', members)
         audit('member ' + what, ip, member=prefix, name=m['name'])
         return _send(start_response, '200 OK', out)
+    if rest == ['versions', 'look'] and method == 'POST':
+        found = look_for_versions(cfg)
+        if 'error' in found:
+            return _send(start_response, '502 Bad Gateway', found)
+        audit('looked for new versions', ip, new=found['new'])
+        return _send(start_response, '200 OK', found)
     if rest == ['versions', 'decide'] and method == 'POST':
         model, version, ok = ask.get('model'), str(ask.get('version') or ''), bool(ask.get('approve'))
         with _locked():
