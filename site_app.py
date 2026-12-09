@@ -57,6 +57,7 @@ import site_link  # noqa: E402  (DiceLink: a laptop anywhere finding a Dice PC a
 import site_hyperion  # noqa: E402  (Hyperion Lab: testing the chip on GitHub, from the website)
 import site_forge  # noqa: E402  (Hyperion Forge: training requests, trained on Dhruv's workstation)
 import site_models  # noqa: E402  (Hyperion's trained models, live: /hyperion/try)
+import site_aegis  # noqa: E402  (Aegis: the hidden, invite-only line; see site_aegis.py)
 
 gossip = _load('gossip_hub', 'gossip', 'hub', 'gossip_hub.py')
 pigeon = _load('pigeon_server', 'pigeon', 'server', 'pigeon_server.py')
@@ -265,7 +266,8 @@ def installer(app, kind, environ):
 # file in /var/www that points here.
 
 CODE = [os.path.join(HERE, 'site_app.py'), os.path.join(HERE, 'site_shell.py'), os.path.join(HERE, 'site_check.py'),
-        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'site_forge.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
+        os.path.join(HERE, 'site_link.py'), os.path.join(HERE, 'site_hyperion.py'), os.path.join(HERE, 'site_forge.py'), os.path.join(HERE, 'site_models.py'),
+        os.path.join(HERE, 'site_aegis.py'), os.path.join(HERE, 'apps', 'gossip', 'hub', 'gossip_hub.py'), os.path.join(HERE, 'apps', 'pigeon', 'server', 'pigeon_server.py')]
 WSGI_FILES = '/var/www/*_wsgi.py'
 
 
@@ -1192,6 +1194,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def application(environ, start_response):
     path = environ.get('PATH_INFO') or '/'
     method = environ.get('REQUEST_METHOD', 'GET')
+
+    # Aegis first: its callers are programs and Helios, which can't do the person check, and every
+    # Aegis address answers a plain 404 unless it's set up and the key or admin path is right.
+    if path == '/aegis' or path.startswith('/aegis/'):
+        return site_aegis.route(environ, start_response, path, method)
 
     # the quick "are you a person?" check (pages in browsers only; see site_check.py)
     if path == '/__check':

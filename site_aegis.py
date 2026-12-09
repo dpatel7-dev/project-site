@@ -1,0 +1,1142 @@
+"""Aegis: Hyperion's exclusive line, hidden. Nothing on the website links here, and every Aegis address answers like
+any missing page unless you're meant to be there.
+
+Who can do what:
+  - You (the owner) sign in to the admin page with your password AND a passkey (Touch ID, Face ID, Windows Hello or
+    a security key). The page lives at a secret address made when you set it up. There you give people access,
+    take it away, see what's used, wake the models, and approve new versions the models made of themselves.
+  - People you give access get a key (made once, shown once, kept only as a hash here). With it, Helios and their
+    own programs use the Aegis models through this website, which passes their requests on to your RunPod
+    endpoints. Your RunPod key never leaves this website.
+
+Setting up, once, in a PythonAnywhere Bash console (the console is the root of trust: whoever has your
+PythonAnywhere login has the website anyway):
+
+    cd ~/project-site
+    python3 site_aegis.py setup      the website's address, your RunPod key and endpoints, and a ONE-TIME link to
+                                     set your password and passkey (it works once, for 30 minutes)
+    python3 site_aegis.py show       what's set up (never the secrets)
+    python3 site_aegis.py check      can this website reach RunPod, and do the endpoints answer?
+    python3 site_aegis.py reset      lost your passkey? a new one-time link (members keep their keys)
+    python3 site_aegis.py lock       end every admin session now
+
+How the admin sign-in works:
+  1. The password (checked against a scrypt hash, at most 5 wrong tries an hour from one address, 20 from all).
+  2. Then a passkey, asked for by the browser, with user verification required (your fingerprint, face or PIN).
+     The website checks the passkey's signature over a fresh one-time challenge, the website's own address (so a
+     look-alike site can't use it), and the passkey's counter.
+  3. A session cookie (HttpOnly, Secure, SameSite=Strict, only for /aegis, an hour), kept on the server too, so
+     "sign out everywhere" really ends it. Every change also needs a custom header and this website's Origin.
+  Adding or removing a passkey needs a passkey sign-in in the last 5 minutes. Everything you do is written to
+  the audit log.
+
+Members' keys look like  aeg_<8 letters>_<43 letters>: the first part finds the member, the rest is checked against
+a SHA-256 hash in constant time. A claim link (one use, 48 hours, the secret after the # so it never reaches a
+server's log) lets you hand someone their key without ever seeing it yourself.
+
+The models are on demand: when nothing's warm, a request wakes the endpoint and is told to come back (Helios
+waits by itself); a warm endpoint answers straight away. RunPod lets the workers go after they've been idle.
+
+Where things are kept: ~/site-data/aegis/ (a folder only you can read; every file 0600):
+  aegis.json      the setup: address, RunPod key and endpoints, admin password hash, passkeys, sessions' secret
+  members.json    members: name, key hash, limits, models, when made, last used, turned off or not
+  claims.json     claim links (their hashes) and when they run out
+  jobs.json       which member started which RunPod job (so nobody can read another's)
+  usage.json      requests per member per day
+  audit.log       every admin action and sign-in, one JSON line each
+  versions.json   new versions of the models waiting for your approval, and the approved ones
+
+Standard library, plus `cryptography` for checking passkey signatures (PythonAnywhere has it).
+"""
+import base64
+import contextlib
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PREFIX = '/aegis/'
+API = 'https://api.runpod.ai/v2/%s'
+COOKIE = 'aegis_admin'
+SESSION = 3600               # seconds an admin session lasts
+FRESH = 300                  # seconds a passkey sign-in counts as fresh (for changing passkeys)
+CHALLENGE = 180              # seconds a passkey challenge lasts
+SETUP_FOR = 1800             # seconds the one-time setup link works
+CLAIM_FOR = 48 * 3600        # seconds a claim link works
+BAD_PASSWORDS = 5            # wrong admin passwords from one address in an hour
+BAD_ALL = 20                 # ... from everywhere, before admin sign-in shuts for an hour
+BAD_KEYS = 30                # wrong member keys from one address in an hour
+MIN_PASSWORD = 12
+SCRYPT = {'n': 2 ** 15, 'r': 8, 'p': 1}
+MODELS = {                   # what members can use, and where each one runs
+    'phaethon-aegis': {'endpoint': 'phaethon', 'kind': 'chat', 'name': 'Phaethon-Aegis', 'about': 'Kimi K3, 2.8T: talks, sees, uses tools'},
+    'phaethon-code-aegis': {'endpoint': 'code', 'kind': 'chat', 'name': 'Phaethon-Code-Aegis', 'about': 'GLM-5.3, 753B: the coder'},
+    'hyperion-aegis': {'endpoint': 'hyperion', 'kind': 'run', 'name': 'Kepler-, Hermes- and Orion-Aegis', 'about': 'the quant, the pilots, the planner'},
+}
+ENDPOINTS = ('hyperion', 'phaethon', 'code')
+MAX_CHAT = 2 * 1024 * 1024   # bytes in one chat request
+MAX_RUN = 12 * 1024 * 1024   # bytes in one model request (with files)
+MAX_TOKENS = 32768
+DEFAULT_LIMITS = {'per_day': 500, 'models': sorted(MODELS)}
+KEY = re.compile(r'aeg_([a-z0-9]{8})_([A-Za-z0-9_-]{43})')
+WARM_STATES = ('idle', 'ready', 'running')
+
+
+# ── where things are kept ──────────────────────────────────────────────────────────────────────────────
+def home():
+    return os.environ.get('AEGIS_HOME') or os.path.join(os.path.expanduser('~'), 'site-data', 'aegis')
+
+
+def _path(name):
+    return os.path.join(home(), name)
+
+
+def _read(name, default):
+    try:
+        with open(_path(name), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write(name, obj):
+    os.makedirs(home(), mode=0o700, exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.chmod(home(), 0o700)
+    tmp = _path(name + '.%d.tmp' % os.getpid())
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, indent=1)
+    os.replace(tmp, _path(name))
+
+
+@contextlib.contextmanager
+def _locked():
+    """One change at a time, across the website's processes."""
+    os.makedirs(home(), mode=0o700, exist_ok=True)
+    fd = os.open(_path('.lock'), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if fcntl:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        if fcntl:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def config():
+    return _read('aegis.json', {})
+
+
+def audit(what, ip='', **more):
+    os.makedirs(home(), mode=0o700, exist_ok=True)
+    line = json.dumps(dict({'at': int(time.time()), 'what': what, 'ip': ip}, **more), sort_keys=True)
+    fd = os.open(_path('audit.log'), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, 'a', encoding='utf-8') as f:
+        f.write(line + '\n')
+
+
+def audit_tail(n=200):
+    try:
+        with open(_path('audit.log'), encoding='utf-8') as f:
+            lines = f.readlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for ln in lines[::-1]:
+        with contextlib.suppress(ValueError):
+            out.append(json.loads(ln))
+    return out
+
+
+# ── small helpers ──────────────────────────────────────────────────────────────────────────────────────
+def b64u(data):
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode('ascii')
+
+
+def unb64u(text):
+    text = str(text or '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]*', text) or len(text) > 200000:
+        raise ValueError('not base64url')
+    return base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+
+
+def sha(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode('utf-8')).hexdigest()
+
+
+def _ip(environ):
+    return (environ.get('HTTP_X_REAL_IP') or environ.get('REMOTE_ADDR') or '?').split(',')[0].strip()
+
+
+def _body(environ, limit):
+    try:
+        size = int(environ.get('CONTENT_LENGTH') or 0)
+    except ValueError:
+        return None
+    if size <= 0 or size > limit:
+        return None
+    return environ['wsgi.input'].read(size)
+
+
+def _json(environ, limit=65536):
+    raw = _body(environ, limit)
+    if raw is None:
+        return None
+    try:
+        out = json.loads(raw.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return out if isinstance(out, dict) else None
+
+
+HEADERS = [('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('X-Robots-Tag', 'noindex, nofollow'),
+           ('Referrer-Policy', 'no-referrer'), ('X-Frame-Options', 'DENY')]
+
+
+def _send(start_response, status, obj, extra=()):
+    data = json.dumps(obj).encode('utf-8')
+    start_response(status, [('Content-Type', 'application/json'), ('Content-Length', str(len(data)))] + HEADERS + list(extra))
+    return [data]
+
+
+def _missing(start_response):
+    """The same answer as any page that isn't there."""
+    return _send(start_response, '404 Not Found', {'error': 'Not here.'})
+
+
+def _count(name, key, now, add=False, window=3600):
+    """How many times `key` did something in the last hour (and count one more)."""
+    with _locked():
+        seen = {k: [t for t in v if now - t < window] for k, v in _read(name, {}).items()}
+        seen = {k: v for k, v in seen.items() if v}
+        if add:
+            seen.setdefault(key, []).append(now)
+            _write(name, seen)
+        return len(seen.get(key, []))
+
+
+# ── the admin password (scrypt) ────────────────────────────────────────────────────────────────────────
+def hash_password(pw, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    h = hashlib.scrypt(pw.encode('utf-8'), salt=salt, n=SCRYPT['n'], r=SCRYPT['r'], p=SCRYPT['p'], maxmem=128 * 1024 * 1024, dklen=32)
+    return 'scrypt$%d$%d$%d$%s$%s' % (SCRYPT['n'], SCRYPT['r'], SCRYPT['p'], b64u(salt), b64u(h))
+
+
+def check_password(pw, stored):
+    try:
+        _, n, r, p, salt, h = stored.split('$')
+        got = hashlib.scrypt(pw.encode('utf-8'), salt=unb64u(salt), n=int(n), r=int(r), p=int(p), maxmem=128 * 1024 * 1024, dklen=32)
+    except (ValueError, AttributeError, TypeError):
+        return False
+    return hmac.compare_digest(got, unb64u(h))
+
+
+COMMON = {'password', 'passw0rd', '123456789012', 'qwertyuiopas', 'aegisaegis12', 'letmeinletmein', 'administrator'}
+
+
+def password_problem(pw):
+    if not isinstance(pw, str) or len(pw) < MIN_PASSWORD:
+        return 'At least %d characters (a few words together is easy to remember and hard to guess).' % MIN_PASSWORD
+    if len(pw) > 256:
+        return 'At most 256 characters.'
+    if pw.lower() in COMMON or len(set(pw)) < 6:
+        return 'That one is too easy to guess.'
+    return None
+
+
+# ── passkeys (WebAuthn) ────────────────────────────────────────────────────────────────────────────────
+class CBORError(ValueError):
+    pass
+
+
+def cbor_load(data, at=0):
+    """(value, next position) for the CBOR at `at`: enough for WebAuthn (ints, bytes, text, arrays, maps, simple)."""
+    if at >= len(data):
+        raise CBORError('ran out')
+    head = data[at]
+    major, info = head >> 5, head & 31
+    at += 1
+    if info < 24:
+        n = info
+    elif info in (24, 25, 26, 27):
+        size = 1 << (info - 24)
+        if at + size > len(data):
+            raise CBORError('ran out')
+        n = int.from_bytes(data[at:at + size], 'big')
+        at += size
+    else:
+        raise CBORError('no lengths that go on and on here')
+    if major == 0:
+        return n, at
+    if major == 1:
+        return -1 - n, at
+    if major in (2, 3):
+        if at + n > len(data):
+            raise CBORError('ran out')
+        raw = data[at:at + n]
+        return (raw if major == 2 else raw.decode('utf-8')), at + n
+    if major == 4:
+        out = []
+        for _ in range(n):
+            v, at = cbor_load(data, at)
+            out.append(v)
+        return out, at
+    if major == 5:
+        out = {}
+        for _ in range(n):
+            k, at = cbor_load(data, at)
+            v, at = cbor_load(data, at)
+            out[k] = v
+        return out, at
+    if major == 7:
+        return {20: False, 21: True, 22: None}.get(info, None), at
+    raise CBORError('tags aren\'t used here')
+
+
+def _public_key(cose):
+    """A COSE public key -> (the key, its algorithm)."""
+    from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+    kty, alg = cose.get(1), cose.get(3)
+    if kty == 2 and alg == -7 and cose.get(-1) == 1:                       # ES256: P-256
+        x, y = cose.get(-2), cose.get(-3)
+        if not (isinstance(x, bytes) and isinstance(y, bytes) and len(x) == 32 and len(y) == 32):
+            raise ValueError('a broken key')
+        return ec.EllipticCurvePublicNumbers(int.from_bytes(x, 'big'), int.from_bytes(y, 'big'), ec.SECP256R1()).public_key(), -7
+    if kty == 1 and alg == -8 and cose.get(-1) == 6:                       # EdDSA: Ed25519
+        return ed25519.Ed25519PublicKey.from_public_bytes(cose.get(-2)), -8
+    if kty == 3 and alg == -257:                                           # RS256
+        n, e = cose.get(-1), cose.get(-2)
+        key = rsa.RSAPublicNumbers(int.from_bytes(e, 'big'), int.from_bytes(n, 'big')).public_key()
+        if key.key_size < 2048:
+            raise ValueError('that RSA key is too small')
+        return key, -257
+    raise ValueError('a kind of passkey this website doesn\'t take (ES256, EdDSA and RS256 are fine)')
+
+
+def _key_der(key):
+    from cryptography.hazmat.primitives import serialization
+    return key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+
+def _load_der(der):
+    from cryptography.hazmat.primitives import serialization
+    return serialization.load_der_public_key(der)
+
+
+def _verify_sig(der, alg, sig, signed):
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec, padding
+    key = _load_der(der)
+    try:
+        if alg == -7:
+            key.verify(sig, signed, ec.ECDSA(hashes.SHA256()))
+        elif alg == -8:
+            key.verify(sig, signed)
+        elif alg == -257:
+            key.verify(sig, signed, padding.PKCS1v15(), hashes.SHA256())
+        else:
+            return False
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+    return True
+
+
+def _auth_data(raw):
+    if len(raw) < 37:
+        raise ValueError('authenticator data too short')
+    out = {'rp': raw[:32], 'flags': raw[32], 'count': int.from_bytes(raw[33:37], 'big')}
+    if out['flags'] & 0x40:                                               # AT: a new credential follows
+        if len(raw) < 55:
+            raise ValueError('authenticator data too short')
+        n = int.from_bytes(raw[53:55], 'big')
+        out['cred_id'] = raw[55:55 + n]
+        if len(out['cred_id']) != n or n == 0 or n > 1023:
+            raise ValueError('a broken credential id')
+        out['cose'], _ = cbor_load(raw, 55 + n)
+    return out
+
+
+def _client_data(raw, kind, challenge, origin):
+    try:
+        cd = json.loads(raw.decode('utf-8'))
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError('client data isn\'t JSON')
+    if cd.get('type') != kind:
+        raise ValueError('not a %s' % kind)
+    if not hmac.compare_digest(str(cd.get('challenge', '')), challenge):
+        raise ValueError('a different challenge')
+    if cd.get('origin') != origin:
+        raise ValueError('it came from %s, not this website' % cd.get('origin'))
+    if cd.get('crossOrigin'):
+        raise ValueError('it came from inside another website')
+    return cd
+
+
+def verify_registration(cred, challenge, rp_id, origin):
+    """A new passkey: checks it was made just now, for this website, with the user verified. Returns what to keep."""
+    resp = cred.get('response') or {}
+    _client_data(unb64u(resp.get('clientDataJSON')), 'webauthn.create', challenge, origin)
+    att, _ = cbor_load(unb64u(resp.get('attestationObject')))
+    if not isinstance(att, dict) or not isinstance(att.get('authData'), bytes):
+        raise ValueError('a broken attestation')
+    ad = _auth_data(att['authData'])
+    if not hmac.compare_digest(ad['rp'], hashlib.sha256(rp_id.encode('utf-8')).digest()):
+        raise ValueError('made for a different website')
+    if not (ad['flags'] & 0x01 and ad['flags'] & 0x04):
+        raise ValueError('the passkey has to check it\'s you (fingerprint, face or PIN)')
+    if 'cose' not in ad:
+        raise ValueError('no new passkey in it')
+    key, alg = _public_key(ad['cose'])
+    if b64u(ad['cred_id']) != cred.get('id'):
+        raise ValueError('the passkey\'s id doesn\'t match')
+    return {'id': b64u(ad['cred_id']), 'key': b64u(_key_der(key)), 'alg': alg, 'count': ad['count']}
+
+
+def verify_assertion(cred, challenge, rp_id, origin, known):
+    """A passkey sign-in: which of `known` signed, and its new counter. Raises ValueError if it isn't right."""
+    pk = next((k for k in known if hmac.compare_digest(k['id'], str(cred.get('id') or ''))), None)
+    if not pk:
+        raise ValueError('a passkey this website doesn\'t know')
+    resp = cred.get('response') or {}
+    raw_ad, raw_cd = unb64u(resp.get('authenticatorData')), unb64u(resp.get('clientDataJSON'))
+    _client_data(raw_cd, 'webauthn.get', challenge, origin)
+    ad = _auth_data(raw_ad)
+    if not hmac.compare_digest(ad['rp'], hashlib.sha256(rp_id.encode('utf-8')).digest()):
+        raise ValueError('for a different website')
+    if not (ad['flags'] & 0x01 and ad['flags'] & 0x04):
+        raise ValueError('the passkey has to check it\'s you (fingerprint, face or PIN)')
+    if not _verify_sig(unb64u(pk['key']), pk['alg'], unb64u(resp.get('signature')), raw_ad + hashlib.sha256(raw_cd).digest()):
+        raise ValueError('the signature isn\'t right')
+    if (ad['count'] or pk.get('count')) and ad['count'] <= pk.get('count', 0):
+        raise ValueError('this passkey may have been copied (its counter went backwards)')
+    return pk['id'], ad['count']
+
+
+# ── challenges and sessions ────────────────────────────────────────────────────────────────────────────
+def _new_challenge(purpose, bind=''):
+    c = b64u(secrets.token_bytes(32))
+    now = int(time.time())
+    with _locked():
+        ch = {k: v for k, v in _read('challenges.json', {}).items() if v['until'] > now}
+        ch[sha(c)] = {'purpose': purpose, 'bind': bind, 'until': now + CHALLENGE}
+        _write('challenges.json', ch)
+    return c
+
+
+def _use_challenge(c, purpose, bind=''):
+    """True once, for a challenge we made, for this purpose, not run out."""
+    now = int(time.time())
+    with _locked():
+        ch = {k: v for k, v in _read('challenges.json', {}).items() if v['until'] > now}
+        got = ch.pop(sha(str(c or '')), None)
+        _write('challenges.json', ch)
+    return bool(got and got['purpose'] == purpose and hmac.compare_digest(got['bind'], bind))
+
+
+def _mac(cfg, text):
+    return hmac.new(cfg['secret'].encode('utf-8'), text.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def new_session(cfg, ip, ua):
+    sid = secrets.token_urlsafe(24)
+    now = int(time.time())
+    with _locked():
+        c = config()
+        c['sessions'] = {k: v for k, v in c.get('sessions', {}).items() if v['until'] > now}
+        c['sessions'][sha(sid)] = {'until': now + SESSION, 'fresh': now, 'ip': ip, 'ua': sha(ua or '')[:16], 'made': now}
+        _write('aegis.json', c)
+    value = 'v1.%s.%s' % (sid, _mac(cfg, 'session|' + sid))
+    return '%s=%s; Path=/aegis; HttpOnly; Secure; SameSite=Strict; Max-Age=%d' % (COOKIE, value, SESSION)
+
+
+def _cookie(environ, name):
+    for part in (environ.get('HTTP_COOKIE') or '').split(';'):
+        k, _, v = part.strip().partition('=')
+        if k == name:
+            return v
+    return ''
+
+
+def session(environ, cfg):
+    """The admin's session, if this request has a good one: (session id hash, its record), else (None, None)."""
+    m = re.fullmatch(r'v1\.([A-Za-z0-9_-]{32})\.([0-9a-f]{64})', _cookie(environ, COOKIE))
+    if not m or not cfg.get('secret') or not hmac.compare_digest(m.group(2), _mac(cfg, 'session|' + m.group(1))):
+        return None, None
+    key = sha(m.group(1))
+    s = cfg.get('sessions', {}).get(key)
+    if not s or s['until'] <= time.time() or s.get('ua') != sha(environ.get('HTTP_USER_AGENT') or '')[:16]:
+        return None, None
+    return key, s
+
+
+def _same_origin(environ, cfg):
+    """Changes must come from this website's own pages: the Origin header, and our header (which another website
+    can't send without asking first)."""
+    return environ.get('HTTP_ORIGIN') == cfg.get('origin') and environ.get('HTTP_X_AEGIS') == '1'
+
+
+# ── members and their keys ─────────────────────────────────────────────────────────────────────────────
+def new_key():
+    prefix = ''.join(secrets.choice('abcdefghijkmnpqrstuvwxyz23456789') for _ in range(8))
+    return prefix, 'aeg_%s_%s' % (prefix, secrets.token_urlsafe(32))
+
+
+def add_member(name, days=None, per_day=None, models=None, note=''):
+    """A new member and their key (returned once, kept only as a hash)."""
+    prefix, key = new_key()
+    now = int(time.time())
+    m = {'name': str(name)[:80] or 'someone', 'note': str(note)[:300], 'made': now, 'hash': sha(key),
+         'until': now + int(days) * 86400 if days else None,
+         'per_day': int(per_day or DEFAULT_LIMITS['per_day']),
+         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in MODELS}), 'off': False, 'used': None}
+    with _locked():
+        members = _read('members.json', {})
+        members[prefix] = m
+        _write('members.json', members)
+    return prefix, key
+
+
+def member_for(key):
+    """(prefix, member) for a key, or (None, None). Constant time on the secret part."""
+    m = KEY.fullmatch(str(key or ''))
+    if not m:
+        return None, None
+    member = _read('members.json', {}).get(m.group(1))
+    if not member or not hmac.compare_digest(member['hash'], sha(key)):
+        return None, None
+    return m.group(1), member
+
+
+def _bearer(environ):
+    auth = environ.get('HTTP_AUTHORIZATION') or ''
+    return auth[7:].strip() if auth.lower().startswith('bearer ') else ''
+
+
+def _used(prefix, model, now):
+    day = time.strftime('%Y-%m-%d', time.gmtime(now))
+    with _locked():
+        u = _read('usage.json', {})
+        mine = u.setdefault(prefix, {})
+        mine = {d: v for d, v in mine.items() if d >= time.strftime('%Y-%m-%d', time.gmtime(now - 90 * 86400))}
+        mine.setdefault(day, {}).setdefault(model, 0)
+        mine[day][model] += 1
+        u[prefix] = mine
+        _write('usage.json', u)
+        members = _read('members.json', {})
+        if prefix in members:
+            members[prefix]['used'] = int(now)
+            _write('members.json', members)
+        return sum(mine[day].values())
+
+
+def used_today(prefix, now=None):
+    day = time.strftime('%Y-%m-%d', time.gmtime(now or time.time()))
+    return sum(_read('usage.json', {}).get(prefix, {}).get(day, {}).values())
+
+
+# ── RunPod ─────────────────────────────────────────────────────────────────────────────────────────────
+def runpod(cfg, method, url, body=None, timeout=60):
+    """(status, answer) from RunPod with the owner's key. Never shows the key, even in errors."""
+    data = json.dumps(body).encode('utf-8') if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={'Authorization': 'Bearer ' + cfg['runpod_key'], 'Content-Type': 'application/json',
+                                                                          'Accept': 'application/json', 'User-Agent': 'aegis-gateway'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read(32 * 1024 * 1024)
+            return r.status, json.loads(raw.decode('utf-8') or '{}')
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read(65536).decode('utf-8') or '{}')
+        except ValueError:
+            return e.code, {'error': 'RunPod said %d' % e.code}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        why = str(getattr(e, 'reason', e))
+        if 'Tunnel connection failed: 403' in why or 'ProxyError' in why:
+            why = 'this website isn\'t allowed to reach RunPod (a free PythonAnywhere account: ask them to allow api.runpod.ai, or upgrade)'
+        return 0, {'error': 'Couldn\'t reach RunPod: %s' % why}
+
+
+def health(cfg, which):
+    ep = cfg.get('endpoints', {}).get(which)
+    if not ep:
+        return {'error': 'not set up'}
+    code, h = runpod(cfg, 'GET', (API % ep) + '/health', timeout=20)
+    if code != 200:
+        return {'error': h.get('error') or 'RunPod said %d' % code}
+    w = h.get('workers') or {}
+    return {'warm': sum(int(w.get(k) or 0) for k in WARM_STATES), 'starting': int(w.get('initializing') or 0),
+            'jobs': h.get('jobs') or {}, 'workers': w}
+
+
+def wake(cfg, which):
+    """Start a worker: a tiny job that only makes the endpoint load its model (on demand: it sleeps again when idle)."""
+    ep = cfg.get('endpoints', {}).get(which)
+    if not ep:
+        return False
+    body = {'input': {'do': 'list'}} if which == 'hyperion' else {'input': {'prompt': 'ok', 'sampling_params': {'max_tokens': 1}}}
+    code, _ = runpod(cfg, 'POST', (API % ep) + '/run', body, timeout=20)
+    return code in (200, 201)
+
+
+# ── the members' API ───────────────────────────────────────────────────────────────────────────────────
+def api(environ, start_response, rest, method, cfg):
+    now = time.time()
+    ip = _ip(environ)
+    if _count('wrong-keys.json', ip, now) >= BAD_KEYS:
+        return _missing(start_response)
+    prefix, member = member_for(_bearer(environ))
+    if not member:
+        _count('wrong-keys.json', ip, now, add=True)
+        return _missing(start_response)                       # (a wrong key learns nothing, not even that this is Aegis)
+    if member.get('off'):
+        return _send(start_response, '403 Forbidden', {'error': 'Your Aegis access has been turned off.'})
+    if member.get('until') and member['until'] < now:
+        return _send(start_response, '403 Forbidden', {'error': 'Your Aegis access ran out. Ask for it again.'})
+    if not cfg.get('runpod_key'):
+        return _send(start_response, '503 Service Unavailable', {'error': 'Aegis isn\'t ready yet.'})
+    allowed = [m for m in member.get('models', []) if m in MODELS]
+
+    if rest == ['models'] and method == 'GET':
+        return _send(start_response, '200 OK', {'object': 'list', 'data': [{'id': m, 'object': 'model', 'owned_by': 'hyperion', 'name': MODELS[m]['name'],
+                                                                             'about': MODELS[m]['about']} for m in allowed],
+                                                'you': {'name': member['name'], 'today': used_today(prefix, now), 'per_day': member['per_day']}})
+
+    def gate(model):
+        if model not in allowed:
+            return _send(start_response, '403 Forbidden', {'error': 'You can use: %s.' % ', '.join(allowed)})
+        if used_today(prefix, now) >= member['per_day']:
+            return _send(start_response, '429 Too Many Requests', {'error': 'That\'s your %d for today. More tomorrow (UTC).' % member['per_day']})
+        return None
+
+    if rest == ['chat', 'completions'] and method == 'POST':
+        ask = _json(environ, MAX_CHAT)
+        if ask is None:
+            return _send(start_response, '400 Bad Request', {'error': 'A JSON body, at most 2 MB.'})
+        model = str(ask.get('model') or 'phaethon-aegis')
+        if model not in MODELS or MODELS[model]['kind'] != 'chat':
+            return _send(start_response, '400 Bad Request', {'error': 'model: one of %s.' % ', '.join(m for m in allowed if MODELS[m]['kind'] == 'chat')})
+        no = gate(model)
+        if no:
+            return no
+        if ask.get('stream'):
+            return _send(start_response, '400 Bad Request', {'error': 'Aegis doesn\'t stream yet: leave out "stream".'})
+        if not isinstance(ask.get('messages'), list) or not ask['messages'] or not all(isinstance(m, dict) for m in ask['messages']):
+            return _send(start_response, '400 Bad Request', {'error': 'messages: a list like [{"role": "user", "content": "Hello"}].'})
+        try:
+            max_tokens = max(1, min(int(ask.get('max_tokens') or 4096), MAX_TOKENS))
+        except (TypeError, ValueError):
+            return _send(start_response, '400 Bad Request', {'error': 'max_tokens: a whole number.'})
+        which = MODELS[model]['endpoint']
+        h = health(cfg, which)
+        if h.get('error'):
+            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis can\'t reach that model right now.'})
+        if not h['warm']:
+            if not h['starting']:
+                wake(cfg, which)
+            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis is waking up %s. The first time after a quiet spell takes 10-20 minutes; '
+                                                                              'try again in a minute.' % MODELS[model]['name'], 'warming': True, 'retry': 60},
+                         [('Retry-After', '60')])
+        fwd = {k: v for k, v in ask.items() if k in ('messages', 'tools', 'tool_choice', 'temperature', 'top_p', 'max_tokens', 'stop', 'seed',
+                                                     'response_format', 'chat_template_kwargs', 'reasoning_effort', 'n')}
+        fwd['model'] = _serving(cfg, model)
+        fwd['max_tokens'] = max_tokens
+        fwd['n'] = 1
+        _used(prefix, model, now)
+        code, out = runpod(cfg, 'POST', (API % cfg['endpoints'][which]) + '/openai/v1/chat/completions', fwd, timeout=280)
+        if code != 200:
+            return _send(start_response, '502 Bad Gateway', {'error': (out.get('error') if isinstance(out.get('error'), str) else 'The model didn\'t answer.')})
+        out['model'] = model
+        return _send(start_response, '200 OK', out)
+
+    if rest == ['run'] and method == 'POST':
+        ask = _json(environ, MAX_RUN)
+        if ask is None or not isinstance(ask.get('input'), dict):
+            return _send(start_response, '400 Bad Request', {'error': 'A JSON body like {"input": {"do": "plan", ...}}, at most 12 MB.'})
+        no = gate('hyperion-aegis')
+        if no:
+            return no
+        inp = dict(ask['input'], line='aegis')
+        if inp.get('version') is None and _approved(cfg, 'hyperion-aegis'):
+            inp['version'] = _approved(cfg, 'hyperion-aegis')
+        _used(prefix, 'hyperion-aegis', now)
+        code, out = runpod(cfg, 'POST', (API % cfg['endpoints']['hyperion']) + '/runsync', {'input': inp}, timeout=90)
+        if code != 200:
+            return _send(start_response, '502 Bad Gateway', {'error': out.get('error') or 'The model didn\'t answer.'})
+        if out.get('id'):
+            _remember_job(out['id'], prefix, now)
+        return _send(start_response, '200 OK', _job_view(out))
+
+    if len(rest) == 2 and rest[0] == 'status' and method == 'GET':
+        jid = rest[1]
+        if not re.fullmatch(r'[A-Za-z0-9-]{8,80}', jid) or _read('jobs.json', {}).get(jid, {}).get('who') != prefix:
+            return _missing(start_response)
+        code, out = runpod(cfg, 'GET', (API % cfg['endpoints']['hyperion']) + '/status/' + jid, timeout=30)
+        if code != 200:
+            return _send(start_response, '502 Bad Gateway', {'error': out.get('error') or 'RunPod didn\'t say.'})
+        return _send(start_response, '200 OK', _job_view(out))
+    return _missing(start_response)
+
+
+def _job_view(r):
+    return {'id': r.get('id'), 'status': r.get('status'), 'output': r.get('output'), 'error': r.get('error')}
+
+
+def _remember_job(jid, prefix, now):
+    with _locked():
+        jobs = {k: v for k, v in _read('jobs.json', {}).items() if now - v['at'] < 86400}
+        jobs[jid] = {'who': prefix, 'at': int(now)}
+        _write('jobs.json', jobs)
+
+
+def _approved(cfg, model):
+    return (_read('versions.json', {}).get('approved') or {}).get(model)
+
+
+def _serving(cfg, model):
+    """The name the endpoint serves the approved version under (vLLM serves each approved LoRA by name)."""
+    return _approved(cfg, model) or model
+
+
+# ── claim links ────────────────────────────────────────────────────────────────────────────────────────
+def make_claim(name, days=None, per_day=None, models=None, note=''):
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    with _locked():
+        claims = {k: v for k, v in _read('claims.json', {}).items() if v['until'] > now}
+        claims[sha(token)] = {'name': str(name)[:80], 'days': days, 'per_day': per_day, 'models': models, 'note': str(note)[:300], 'until': now + CLAIM_FOR}
+        _write('claims.json', claims)
+    return token
+
+
+def claim(token):
+    """The member's key, once. None if the link was used, ran out or never was."""
+    now = int(time.time())
+    with _locked():
+        claims = {k: v for k, v in _read('claims.json', {}).items() if v['until'] > now}
+        c = claims.pop(sha(str(token or '')), None)
+        _write('claims.json', claims)
+    if not c:
+        return None
+    prefix, key = add_member(c['name'], c['days'], c['per_day'], c['models'], c['note'])
+    return prefix, key, c['name']
+
+
+# ── the admin side ─────────────────────────────────────────────────────────────────────────────────────
+def _page(start_response, name, cfg):
+    path = os.path.join(HERE, 'pages', name)
+    try:
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+    except OSError:
+        return _missing(start_response)
+    text = text.replace('{{admin}}', cfg.get('admin_path', '')).replace('{{rp_name}}', 'Aegis')
+    data = text.encode('utf-8')
+    csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; " \
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    start_response('200 OK', [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(data))), ('Content-Security-Policy', csp)] + HEADERS)
+    return [data]
+
+
+def _script(start_response, name):
+    with open(os.path.join(HERE, 'pages', name), 'rb') as f:
+        data = f.read()
+    start_response('200 OK', [('Content-Type', 'text/javascript; charset=utf-8'), ('Content-Length', str(len(data)))] + HEADERS)
+    return [data]
+
+
+def admin(environ, start_response, rest, method, cfg):
+    now = time.time()
+    ip = _ip(environ)
+    if rest in ([], ['']) and method == 'GET':
+        return _page(start_response, 'aegis-admin.html', cfg)
+    if rest == ['admin.js'] and method == 'GET':
+        return _script(start_response, 'aegis-admin.js')
+    if method == 'POST' and not _same_origin(environ, cfg):
+        return _send(start_response, '403 Forbidden', {'error': 'Only from this website\'s own page.'})
+    ask = (_json(environ) or {}) if method == 'POST' else {}
+
+    # first time (or after a reset): the one-time setup link
+    if rest == ['setup', 'start'] and method == 'POST':
+        if not _setup_ok(cfg, ask.get('token')):
+            audit('setup link refused', ip)
+            return _send(start_response, '403 Forbidden', {'error': 'That setup link has been used or ran out. Make a new one: python3 site_aegis.py reset'})
+        problem = password_problem(ask.get('password'))
+        if problem:
+            return _send(start_response, '400 Bad Request', {'error': problem})
+        bind = sha(str(ask.get('token')))
+        return _send(start_response, '200 OK', {'options': _create_options(cfg, _new_challenge('register', bind))})
+    if rest == ['setup', 'finish'] and method == 'POST':
+        token = str(ask.get('token') or '')
+        if not _setup_ok(cfg, token) or password_problem(ask.get('password')):
+            return _send(start_response, '403 Forbidden', {'error': 'Start again from the setup link.'})
+        cred = ask.get('credential') or {}
+        if not _use_challenge(_challenge_of(cred), 'register', sha(token)):
+            return _send(start_response, '403 Forbidden', {'error': 'That took too long. Try again.'})
+        try:
+            pk = verify_registration(cred, _challenge_of(cred), cfg['rp_id'], cfg['origin'])
+        except (ValueError, KeyError, TypeError) as e:
+            audit('setup passkey refused', ip, why=str(e))
+            return _send(start_response, '400 Bad Request', {'error': 'That passkey didn\'t work: %s.' % e})
+        with _locked():
+            c = config()
+            c['password'] = hash_password(ask['password'])
+            c['passkeys'] = [dict(pk, name=str(ask.get('name') or 'my passkey')[:40], added=int(now))]
+            c.pop('setup', None)
+            c['sessions'] = {}
+            _write('aegis.json', c)
+        audit('admin set up (password and passkey)', ip)
+        return _send(start_response, '200 OK', {'ok': True})
+
+    # signing in: the password, then the passkey
+    if rest == ['login', 'password'] and method == 'POST':
+        if _count('bad-passwords.json', ip, now) >= BAD_PASSWORDS or _count('bad-passwords.json', '*', now) >= BAD_ALL:
+            return _send(start_response, '429 Too Many Requests', {'error': 'Too many wrong passwords. Sign-in is shut for a while.'})
+        if not cfg.get('password') or not cfg.get('passkeys'):
+            return _send(start_response, '409 Conflict', {'error': 'Not set up yet: use the setup link from the console.'})
+        if not check_password(str(ask.get('password') or ''), cfg['password']):
+            _count('bad-passwords.json', ip, now, add=True)
+            _count('bad-passwords.json', '*', now, add=True)
+            audit('wrong admin password', ip)
+            return _send(start_response, '403 Forbidden', {'error': 'That isn\'t the password.'})
+        step = secrets.token_urlsafe(24)                      # only this browser, only for the next 3 minutes
+        challenge = _new_challenge('login', sha(step))
+        return _send(start_response, '200 OK', {'step': step, 'options': {'challenge': challenge, 'rpId': cfg['rp_id'], 'timeout': CHALLENGE * 1000,
+                                                                          'userVerification': 'required',
+                                                                          'allowCredentials': [{'type': 'public-key', 'id': p['id']} for p in cfg['passkeys']]}})
+    if rest == ['login', 'passkey'] and method == 'POST':
+        cred = ask.get('credential') or {}
+        if not _use_challenge(_challenge_of(cred), 'login', sha(str(ask.get('step') or ''))):
+            return _send(start_response, '403 Forbidden', {'error': 'That took too long, or the password step was skipped. Start again.'})
+        try:
+            pid, count = verify_assertion(cred, _challenge_of(cred), cfg['rp_id'], cfg['origin'], cfg.get('passkeys', []))
+        except (ValueError, KeyError, TypeError) as e:
+            _count('bad-passwords.json', ip, now, add=True)
+            audit('admin passkey refused', ip, why=str(e))
+            return _send(start_response, '403 Forbidden', {'error': 'That passkey didn\'t work: %s.' % e})
+        with _locked():
+            c = config()
+            for p in c.get('passkeys', []):
+                if p['id'] == pid:
+                    p['count'], p['used'] = count, int(now)
+            _write('aegis.json', c)
+        cookie = new_session(config(), ip, environ.get('HTTP_USER_AGENT'))
+        audit('admin signed in', ip)
+        return _send(start_response, '200 OK', {'ok': True}, [('Set-Cookie', cookie)])
+
+    # everything else: signed in only
+    sid, s = session(environ, cfg)
+    if not s:
+        return _send(start_response, '401 Unauthorized', {'error': 'Sign in.', 'signin': True})
+    who = {'ip': ip}
+
+    if rest == ['logout'] and method == 'POST':
+        _end_sessions(None if ask.get('everywhere') else sid)
+        audit('admin signed out' + (' everywhere' if ask.get('everywhere') else ''), ip)
+        return _send(start_response, '200 OK', {'ok': True}, [('Set-Cookie', '%s=; Path=/aegis; HttpOnly; Secure; SameSite=Strict; Max-Age=0' % COOKIE)])
+    if rest == ['state'] and method == 'GET':
+        members = _read('members.json', {})
+        claims = _read('claims.json', {})
+        versions = _read('versions.json', {})
+        return _send(start_response, '200 OK', {
+            'members': [dict({k: v for k, v in m.items() if k != 'hash'}, id=p, today=used_today(p, now)) for p, m in sorted(members.items(), key=lambda x: -x[1]['made'])],
+            'claims': [{'name': c['name'], 'until': c['until']} for c in claims.values() if c['until'] > now],
+            'models': {k: dict(v, approved=_approved(cfg, k)) for k, v in MODELS.items()},
+            'endpoints': {k: bool(v) for k, v in cfg.get('endpoints', {}).items()},
+            'passkeys': [{'id': p['id'][:10], 'name': p.get('name'), 'added': p.get('added'), 'used': p.get('used')} for p in cfg.get('passkeys', [])],
+            'sessions': len([1 for v in cfg.get('sessions', {}).values() if v['until'] > now]),
+            'candidates': versions.get('candidates', []), 'approved': versions.get('approved', {}), 'site': cfg.get('origin'),
+            'fresh': now - s.get('fresh', 0) < FRESH, 'until': s['until']})
+    if rest == ['audit'] and method == 'GET':
+        return _send(start_response, '200 OK', {'audit': audit_tail()})
+    if rest == ['health'] and method == 'GET':
+        return _send(start_response, '200 OK', {k: health(cfg, k) for k in ENDPOINTS})
+    if rest == ['wake'] and method == 'POST':
+        which = ask.get('which')
+        if which not in ENDPOINTS:
+            return _send(start_response, '400 Bad Request', {'error': 'which: ' + ', '.join(ENDPOINTS)})
+        ok = wake(cfg, which)
+        audit('woke ' + which, ip)
+        return _send(start_response, '200 OK' if ok else '502 Bad Gateway', {'ok': ok})
+    if rest == ['members', 'add'] and method == 'POST':
+        name = str(ask.get('name') or '').strip()
+        if not name:
+            return _send(start_response, '400 Bad Request', {'error': 'Who is it for?'})
+        days, per_day, models = _limits(ask)
+        if ask.get('how') == 'key':
+            prefix, key = add_member(name, days, per_day, models, ask.get('note', ''))
+            audit('member added (key shown once)', ip, member=prefix, name=name)
+            return _send(start_response, '200 OK', {'key': key, 'id': prefix})
+        token = make_claim(name, days, per_day, models, ask.get('note', ''))
+        audit('claim link made', ip, name=name)
+        return _send(start_response, '200 OK', {'link': '%s/aegis/claim#%s' % (cfg['origin'], token), 'hours': CLAIM_FOR // 3600})
+    if len(rest) == 3 and rest[0] == 'members' and method == 'POST':
+        prefix, what = rest[1], rest[2]
+        with _locked():
+            members = _read('members.json', {})
+            m = members.get(prefix)
+            if not m:
+                return _missing(start_response)
+            out = {'ok': True}
+            if what == 'off':
+                m['off'] = True
+            elif what == 'on':
+                m['off'] = False
+            elif what == 'limits':
+                days, per_day, models = _limits(ask)
+                m.update(per_day=per_day, models=models, until=(int(now) + days * 86400) if days else None)
+            elif what == 'rotate':
+                p2, key = new_key()
+                members.pop(prefix)
+                m['hash'], m['rotated'] = sha(key), int(now)
+                members[p2] = m
+                out = {'key': key, 'id': p2}
+            elif what == 'delete':
+                members.pop(prefix)
+            else:
+                return _missing(start_response)
+            _write('members.json', members)
+        audit('member ' + what, ip, member=prefix, name=m['name'])
+        return _send(start_response, '200 OK', out)
+    if rest == ['versions', 'decide'] and method == 'POST':
+        model, version, ok = ask.get('model'), str(ask.get('version') or ''), bool(ask.get('approve'))
+        with _locked():
+            v = _read('versions.json', {})
+            cand = next((c for c in v.get('candidates', []) if c['model'] == model and c['version'] == version), None)
+            if not cand:
+                return _missing(start_response)
+            cand['decided'], cand['approved'] = int(now), ok
+            if ok:
+                v.setdefault('approved', {})[model] = version
+            _write('versions.json', v)
+        audit(('approved ' if ok else 'declined ') + '%s %s' % (model, version), ip)
+        return _send(start_response, '200 OK', {'ok': True})
+
+    # passkeys: only with a fresh passkey sign-in
+    if rest[:1] == ['passkeys']:
+        if now - s.get('fresh', 0) >= FRESH:
+            return _send(start_response, '403 Forbidden', {'error': 'Sign in again with your passkey first (it has to be in the last 5 minutes).', 'fresh': True})
+        if rest == ['passkeys', 'start'] and method == 'POST':
+            return _send(start_response, '200 OK', {'options': _create_options(cfg, _new_challenge('register', sid))})
+        if rest == ['passkeys', 'finish'] and method == 'POST':
+            cred = ask.get('credential') or {}
+            if not _use_challenge(_challenge_of(cred), 'register', sid):
+                return _send(start_response, '403 Forbidden', {'error': 'That took too long. Try again.'})
+            try:
+                pk = verify_registration(cred, _challenge_of(cred), cfg['rp_id'], cfg['origin'])
+            except (ValueError, KeyError, TypeError) as e:
+                return _send(start_response, '400 Bad Request', {'error': 'That passkey didn\'t work: %s.' % e})
+            with _locked():
+                c = config()
+                if any(p['id'] == pk['id'] for p in c['passkeys']):
+                    return _send(start_response, '409 Conflict', {'error': 'That passkey is already here.'})
+                c['passkeys'].append(dict(pk, name=str(ask.get('name') or 'another passkey')[:40], added=int(now)))
+                _write('aegis.json', c)
+            audit('passkey added', ip, name=str(ask.get('name') or ''))
+            return _send(start_response, '200 OK', {'ok': True})
+        if rest == ['passkeys', 'remove'] and method == 'POST':
+            with _locked():
+                c = config()
+                want = str(ask.get('id') or '')
+                gone = [p for p in c['passkeys'] if len(want) >= 10 and p['id'].startswith(want)]
+                if len(gone) != 1:
+                    return _missing(start_response)
+                keep = [p for p in c['passkeys'] if p is not gone[0]]
+                if not keep:
+                    return _send(start_response, '409 Conflict', {'error': 'That\'s your only passkey: add another first.'})
+                c['passkeys'] = keep
+                _write('aegis.json', c)
+            audit('passkey removed', ip)
+            return _send(start_response, '200 OK', {'ok': True})
+    return _missing(start_response)
+
+
+def _limits(ask):
+    try:
+        days = int(ask.get('days') or 0) or None
+        per_day = max(1, min(100000, int(ask.get('per_day') or DEFAULT_LIMITS['per_day'])))
+    except (TypeError, ValueError):
+        days, per_day = None, DEFAULT_LIMITS['per_day']
+    if days is not None:
+        days = max(1, min(3650, days))
+    models = sorted({m for m in (ask.get('models') or DEFAULT_LIMITS['models']) if isinstance(m, str) and m in MODELS})
+    return days, per_day, models or DEFAULT_LIMITS['models']
+
+
+def _challenge_of(cred):
+    """The challenge a passkey's answer is for (from its client data); checked against ours afterwards."""
+    try:
+        return json.loads(unb64u((cred.get('response') or {}).get('clientDataJSON')).decode('utf-8')).get('challenge', '')
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        return ''
+
+
+def _create_options(cfg, challenge):
+    return {'challenge': challenge, 'rp': {'id': cfg['rp_id'], 'name': 'Aegis'},
+            'user': {'id': b64u(cfg['user_id'].encode('utf-8')), 'name': 'aegis-admin', 'displayName': 'Aegis admin'},
+            'pubKeyCredParams': [{'type': 'public-key', 'alg': a} for a in (-7, -8, -257)], 'timeout': CHALLENGE * 1000,
+            'attestation': 'none', 'authenticatorSelection': {'userVerification': 'required', 'residentKey': 'preferred'},
+            'excludeCredentials': [{'type': 'public-key', 'id': p['id']} for p in cfg.get('passkeys', [])]}
+
+
+def _setup_ok(cfg, token):
+    st = cfg.get('setup') or {}
+    return bool(st and st.get('until', 0) > time.time() and hmac.compare_digest(st.get('hash', ''), sha(str(token or ''))))
+
+
+def _end_sessions(only=None):
+    with _locked():
+        c = config()
+        if only:
+            c.get('sessions', {}).pop(only, None)
+        else:
+            c['sessions'] = {}
+        _write('aegis.json', c)
+
+
+# ── the claim page ─────────────────────────────────────────────────────────────────────────────────────
+def claim_route(environ, start_response, method, cfg):
+    if method == 'GET':
+        return _page(start_response, 'aegis-claim.html', cfg)
+    if method != 'POST' or environ.get('HTTP_ORIGIN') != cfg.get('origin') or environ.get('HTTP_X_AEGIS') != '1':
+        return _missing(start_response)
+    ip = _ip(environ)
+    now = time.time()
+    if _count('wrong-keys.json', ip, now) >= BAD_KEYS:
+        return _missing(start_response)
+    got = claim((_json(environ) or {}).get('token'))
+    if not got:
+        _count('wrong-keys.json', ip, now, add=True)
+        return _send(start_response, '410 Gone', {'error': 'This link has been used or ran out. Ask for a new one.'})
+    prefix, key, name = got
+    audit('claim link used', ip, member=prefix, name=name)
+    return _send(start_response, '200 OK', {'key': key, 'name': name, 'site': cfg.get('origin')})
+
+
+# ── the way in ─────────────────────────────────────────────────────────────────────────────────────────
+def route(environ, start_response, path, method):
+    cfg = config()
+    if not cfg.get('admin_path'):
+        return _missing(start_response)
+    rest = path[len(PREFIX):].split('/')
+    try:
+        if rest[0] == 'v1':
+            return api(environ, start_response, rest[1:], method, cfg)
+        if rest[0] == 'claim' and len(rest) == 1:
+            return claim_route(environ, start_response, method, cfg)
+        if rest[0] == 'claim.js' and len(rest) == 1 and method == 'GET':
+            return _script(start_response, 'aegis-claim.js')
+        if hmac.compare_digest(rest[0].encode('utf-8', 'replace'), cfg['admin_path'].encode('utf-8')):
+            return admin(environ, start_response, rest[1:], method, cfg)
+    except (OSError, KeyError, ValueError, TypeError) as e:
+        audit('error', _ip(environ), why=type(e).__name__)
+        return _send(start_response, '500 Internal Server Error', {'error': 'Something went wrong on the website.'})
+    return _missing(start_response)
+
+
+# ── the console ────────────────────────────────────────────────────────────────────────────────────────
+def _ask_line(prompt, default=''):
+    got = input(prompt + (' [%s]' % default if default else '') + ': ').strip()
+    return got or default
+
+
+def setup_link(c):
+    token = secrets.token_urlsafe(32)
+    c['setup'] = {'hash': sha(token), 'until': int(time.time()) + SETUP_FOR}
+    return '%s/aegis/%s#setup=%s' % (c['origin'], c['admin_path'], token)
+
+
+def main(argv):
+    what = argv[0] if argv else 'show'
+    c = config()
+    if what == 'setup':
+        print('Aegis: set up (or change) the hidden access. Press Enter to keep what\'s there.\n')
+        origin = _ask_line('The website\'s address', c.get('origin', 'https://djp7.pythonanywhere.com')).rstrip('/')
+        if not re.fullmatch(r'https://[a-z0-9.-]+(:\d+)?', origin):
+            print('It has to start with https:// and be only the address (no path).')
+            return 1
+        c['origin'], c['rp_id'] = origin, urllib.parse.urlsplit(origin).hostname
+        c.setdefault('admin_path', secrets.token_urlsafe(18))
+        c.setdefault('secret', secrets.token_hex(32))
+        c.setdefault('user_id', secrets.token_hex(16))
+        print('\nYour RunPod API key (best: a restricted key that can only use your Aegis endpoints). Nothing shows while you paste.')
+        key = getpass.getpass('RunPod API key%s: ' % (' [keep]' if c.get('runpod_key') else '')).strip()
+        if key:
+            c['runpod_key'] = key
+        eps = c.setdefault('endpoints', {})
+        for k, label in (('hyperion', 'hyperion-aegis endpoint ID (Kepler, Hermes, Orion)'), ('phaethon', 'phaethon-aegis endpoint ID'),
+                         ('code', 'phaethon-code-aegis endpoint ID')):
+            got = _ask_line(label, eps.get(k, ''))
+            if got and not re.fullmatch(r'[A-Za-z0-9_-]{4,64}', got):
+                print('  (that doesn\'t look like an endpoint ID: skipped)')
+                continue
+            if got:
+                eps[k] = got
+        link = setup_link(c) if not c.get('passkeys') else None
+        _write('aegis.json', c)
+        audit('console setup')
+        print('\nSaved in %s (only you can read it).' % home())
+        if link:
+            print('\nNow open this link in your browser, within 30 minutes, to set your password and passkey.')
+            print('It works ONCE. Don\'t send it to anyone:\n\n   %s\n' % link)
+        print('Your admin page (bookmark it; nothing links to it):\n\n   %s/aegis/%s\n' % (c['origin'], c['admin_path']))
+        return 0
+    if what == 'reset':
+        if not c.get('origin'):
+            print('Not set up yet: python3 site_aegis.py setup')
+            return 1
+        c.pop('passkeys', None)
+        c.pop('password', None)
+        c['sessions'] = {}
+        c['admin_path'] = secrets.token_urlsafe(18)
+        link = setup_link(c)
+        _write('aegis.json', c)
+        audit('console reset')
+        print('Every admin session is ended, the old password and passkeys are gone, and the admin page has a new address.')
+        print('Members keep their keys. Open this ONE-TIME link within 30 minutes:\n\n   %s\n' % link)
+        return 0
+    if what == 'lock':
+        _end_sessions()
+        audit('console lock')
+        print('Every admin session is ended.')
+        return 0
+    if what == 'check':
+        if not c.get('runpod_key'):
+            print('Not set up yet: python3 site_aegis.py setup')
+            return 1
+        for k in ENDPOINTS:
+            print('  %-9s %s' % (k, health(c, k)))
+        return 0
+    if what == 'show':
+        if not c:
+            print('Not set up yet: python3 site_aegis.py setup')
+            return 0
+        print('website     %s' % c.get('origin'))
+        print('admin page  %s/aegis/%s' % (c.get('origin'), c.get('admin_path')))
+        print('RunPod key  %s' % ('set' if c.get('runpod_key') else 'missing'))
+        print('endpoints   %s' % ', '.join('%s=%s' % kv for kv in c.get('endpoints', {}).items()))
+        print('passkeys    %d, password %s' % (len(c.get('passkeys', [])), 'set' if c.get('password') else 'not set'))
+        print('members     %d' % len(_read('members.json', {})))
+        return 0
+    print(__doc__)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

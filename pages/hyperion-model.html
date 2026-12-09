@@ -86,7 +86,7 @@
 
     // its lines, side by side
     body.appendChild(h('h2', { class: 'sec', text: 'Its lines' }));
-    body.appendChild(h('p', { class: 'sub', text: 'Every model comes in lines, trained together as a family: Primal first, then Nyx, bigger and with new skills. After Nyx comes Aegis.' }));
+    body.appendChild(h('p', { class: 'sub', text: 'Every model comes in lines, trained together as a family: Primal first, then Nyx, bigger and with new skills.' }));
     var grid = h('div', { class: 'lines' });
     cat.lines.forEach(function (L) {
       var m = me.lines[L.id], card = h('article', { class: 'pane line' + (L.status === 'later' ? ' later' : '') });
