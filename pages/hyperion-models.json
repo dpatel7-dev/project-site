@@ -16,15 +16,6 @@
    "gpu": "one H200 (141 GB)",
    "status": "next",
    "hours": "12-15"
-  },
-  {
-   "id": "aegis",
-   "name": "Aegis",
-   "when": "after Nyx",
-   "gpu": null,
-   "status": "later",
-   "hours": null,
-   "note": "Exclusive, and different from every line before it."
   }
  ],
  "families": [

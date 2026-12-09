@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Aegis</title>
+<style>
+  :root { --bg: #0b0a08; --panel: #14120e; --line: #2c271d; --ink: #f3ecdc; --muted: #a89c84; --faint: #6f6553; --gold: #d9b45b; --bad: #ff7d6b; --ok: #8fd16a;
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --read: -apple-system, "Segoe UI", Inter, system-ui, sans-serif; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 50% -200px, #1d1910, var(--bg)); color: var(--ink); font: 15px/1.5 var(--read); min-height: 100vh; }
+  main { max-width: 1080px; margin: 0 auto; padding: 40px 22px 80px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+  header svg { width: 38px; height: 44px; }
+  header h1 { margin: 0; font: 600 1.6rem/1 var(--read); letter-spacing: .12em; text-transform: uppercase; }
+  header .who { margin-left: auto; color: var(--muted); font-size: .9rem; display: flex; gap: 10px; align-items: center; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin: 16px 0; }
+  .card h2 { margin: 0 0 4px; font-size: 1.1rem; letter-spacing: .04em; }
+  .card p.sub { margin: 0 0 14px; color: var(--muted); font-size: .92rem; }
+  .gate { max-width: 420px; margin: 12vh auto 0; }
+  label { display: block; margin: 12px 0 6px; color: var(--muted); font-size: .88rem; }
+  input[type=text], input[type=password], input[type=number] { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0d0c09; color: var(--ink); font: inherit; }
+  input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #1c1912; color: var(--ink); padding: 9px 14px; border-radius: 10px; font: 600 .9rem/1 var(--read); }
+  button:hover { border-color: var(--gold); }
+  button.main { background: var(--gold); color: #1a1408; border-color: var(--gold); }
+  button.danger { color: var(--bad); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .say { margin-top: 12px; font-size: .92rem; min-height: 1.4em; }
+  .say.bad { color: var(--bad); } .say.ok { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--faint); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+  td .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  td .acts button { padding: 6px 9px; font-size: .8rem; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .78rem; border: 1px solid var(--line); color: var(--muted); }
+  .pill.on { color: var(--ok); border-color: #375a28; } .pill.off { color: var(--bad); border-color: #5a2a24; }
+  .secret { margin-top: 12px; padding: 14px; border-radius: 10px; border: 1px dashed var(--gold); background: #1a160c; font: 600 .95rem/1.4 var(--mono); word-break: break-all; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .ep { border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .ep b { display: block; } .ep small { color: var(--muted); }
+  .checks { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+  .checks label { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--ink); }
+  .log { font: 500 .8rem/1.6 var(--mono); color: var(--muted); max-height: 320px; overflow: auto; }
+  .hidden { display: none; }
+  .note { color: var(--faint); font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 38 44" aria-hidden="true"><path d="M19 2 L35 8 V20 C35 31 28 38 19 42 C10 38 3 31 3 20 V8 Z" fill="none" stroke="#d9b45b" stroke-width="2.5"/><path d="M19 11 L27 14 V21 C27 27 23.5 31 19 33 C14.5 31 11 27 11 21 V14 Z" fill="#d9b45b"/></svg>
+    <h1>Aegis</h1>
+    <div class="who hidden" id="who"><span id="until"></span><button id="out">Sign out</button><button id="outall" class="danger">Sign out everywhere</button></div>
+  </header>
+
+  <section class="card gate hidden" id="setup">
+    <h2>Set up the admin sign-in</h2>
+    <p class="sub">This link works once. Choose a password (at least 12 characters; a few words together is good), then make a passkey on this device: your fingerprint, face, PIN or security key.</p>
+    <label for="sp1">Password</label><input type="password" id="sp1" autocomplete="new-password">
+    <label for="sp2">The same again</label><input type="password" id="sp2" autocomplete="new-password">
+    <label for="spn">A name for this passkey</label><input type="text" id="spn" value="my laptop" maxlength="40">
+    <div class="row"><button class="main" id="setgo">Make my passkey</button></div>
+    <div class="say" id="setsay" role="status"></div>
+  </section>
+
+  <section class="card gate hidden" id="signin">
+    <h2>Sign in</h2>
+    <p class="sub">Your password, then your passkey.</p>
+    <label for="pw">Password</label><input type="password" id="pw" autocomplete="current-password">
+    <div class="row"><button class="main" id="go">Continue with my passkey</button></div>
+    <div class="say" id="say" role="status"></div>
+  </section>
+
+  <div id="desk" class="hidden">
+    <section class="card">
+      <h2>The models</h2>
+      <p class="sub">On demand: each one sleeps until someone needs it. Waking a big one takes 10-20 minutes.</p>
+      <div class="grid" id="eps"></div>
+    </section>
+
+    <section class="card">
+      <h2>Give someone access</h2>
+      <p class="sub">A claim link is best: they open it once and see their key; you never see it, and it only works for 48 hours.</p>
+      <div class="grid">
+        <div><label for="mname">Who</label><input type="text" id="mname" maxlength="80" placeholder="Name or company"></div>
+        <div><label for="mdays">For how many days (empty: no end)</label><input type="number" id="mdays" min="1" max="3650"></div>
+        <div><label for="mper">Requests a day</label><input type="number" id="mper" min="1" value="500"></div>
+      </div>
+      <label>Models</label><div class="checks" id="mmodels"></div>
+      <label for="mnote">A note for yourself</label><input type="text" id="mnote" maxlength="300">
+      <div class="row"><button class="main" id="mlink">Make a claim link</button><button id="mkey">Make the key now (shown once)</button></div>
+      <div class="say" id="msay" role="status"></div>
+      <div class="secret hidden" id="mout"></div>
+    </section>
+
+    <section class="card">
+      <h2>People with access</h2>
+      <table><thead><tr><th>Who</th><th>Since</th><th>Today</th><th>Models</th><th>State</th><th></th></tr></thead><tbody id="members"></tbody></table>
+      <p class="note" id="claims"></p>
+      <div class="secret hidden" id="rout"></div>
+    </section>
+
+    <section class="card">
+      <h2>New versions, waiting for you</h2>
+      <p class="sub">The models practise and make better versions of themselves. None is used until you approve it.</p>
+      <div class="row"><button id="look">Look for new versions</button><span class="say" id="vsay" role="status"></span></div>
+      <table><thead><tr><th>Model</th><th>Version</th><th>What changed</th><th>Scores</th><th></th></tr></thead><tbody id="cands"></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2>Your passkeys</h2>
+      <p class="sub">Adding or removing one needs a passkey sign-in in the last 5 minutes.</p>
+      <table><thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody id="pks"></tbody></table>
+      <div class="row"><input type="text" id="pkname" maxlength="40" placeholder="A name, like 'my phone'" style="max-width:260px"><button id="pkadd">Add a passkey</button></div>
+      <div class="say" id="pksay" role="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>What happened</h2>
+      <div class="log" id="audit"></div>
+    </section>
+  </div>
+</main>
+<script src="/aegis/{{admin}}/admin.js"></script>
+</body>
+</html>

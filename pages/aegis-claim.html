@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Aegis</title>
+<style>
+  :root { --bg: #0b0a08; --panel: #14120e; --line: #2c271d; --ink: #f3ecdc; --muted: #a89c84; --gold: #d9b45b; --bad: #ff7d6b;
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --read: -apple-system, "Segoe UI", Inter, system-ui, sans-serif; color-scheme: dark; }
+  body { margin: 0; background: radial-gradient(1000px 500px at 50% -200px, #1d1910, var(--bg)); color: var(--ink); font: 16px/1.55 var(--read); min-height: 100vh; }
+  main { max-width: 640px; margin: 0 auto; padding: 12vh 22px 60px; }
+  svg { width: 46px; height: 54px; }
+  h1 { margin: 14px 0 6px; font: 600 1.8rem/1.1 var(--read); letter-spacing: .1em; text-transform: uppercase; }
+  p { color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-top: 22px; }
+  .key { padding: 14px; border-radius: 10px; border: 1px dashed var(--gold); background: #1a160c; font: 600 1rem/1.4 var(--mono); word-break: break-all; color: var(--ink); }
+  button { cursor: pointer; border: 1px solid var(--gold); background: var(--gold); color: #1a1408; padding: 10px 16px; border-radius: 10px; font: 700 .95rem/1 var(--read); margin-top: 12px; }
+  code { font: 500 .88rem/1.5 var(--mono); background: #0d0c09; border: 1px solid var(--line); padding: 2px 6px; border-radius: 6px; color: var(--ink); }
+  pre { font: 500 .85rem/1.6 var(--mono); background: #0d0c09; border: 1px solid var(--line); padding: 12px; border-radius: 10px; white-space: pre-wrap; word-break: break-all; color: var(--ink); }
+  .bad { color: var(--bad); font-weight: 700; }
+  .hidden { display: none; }
+  ol li { margin: 6px 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 38 44" aria-hidden="true"><path d="M19 2 L35 8 V20 C35 31 28 38 19 42 C10 38 3 31 3 20 V8 Z" fill="none" stroke="#d9b45b" stroke-width="2.5"/><path d="M19 11 L27 14 V21 C27 27 23.5 31 19 33 C14.5 31 11 27 11 21 V14 Z" fill="#d9b45b"/></svg>
+  <h1>Aegis</h1>
+  <p id="lead">Getting your key…</p>
+  <div class="card hidden" id="got">
+    <p>Hello <b id="who"></b>. This is your Aegis key. <b>It's shown only now</b>: copy it somewhere safe (a password manager is best). Anyone with it can use Aegis as you.</p>
+    <div class="key" id="key"></div>
+    <button id="copy">Copy it</button>
+    <h3>With Helios</h3>
+    <ol>
+      <li>Install Helios (in pca, or the line on its page), then type <code>helios aegis</code>.</li>
+      <li>Paste your key when it asks (nothing shows, which is normal).</li>
+      <li>Then <code>helios --line aegis</code>, and talk.</li>
+    </ol>
+    <h3>From your own programs</h3>
+    <p>An OpenAI-style address, with your key:</p>
+    <pre id="api"></pre>
+  </div>
+</main>
+<script src="/aegis/claim.js"></script>
+</body>
+</html>

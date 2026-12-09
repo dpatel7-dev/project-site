@@ -189,6 +189,47 @@ training run. Each visitor can try 40 times an hour (600 an hour for everyone).
 The Forge's worker gets the same models with
 `python3 tools/forge_worker.py --fetch` (on the computer that trains).
 
+## Aegis: the hidden line (set it up once)
+
+Aegis is never linked from the site, and every `/aegis/...` address answers
+"not here" unless you're meant to be there. You sign in to its admin page with
+a password **and** a passkey (your fingerprint, face, PIN or a security key);
+the people you let in get a key that works with Helios and their own programs.
+How it all works is at the top of `site_aegis.py`.
+
+1. **Make the endpoints on RunPod first** (the Aegis guide in
+   hyperion-model-training says how), and copy their three endpoint IDs.
+2. **Make a RunPod key just for this website.** runpod.io > **Settings** >
+   **API Keys** > **Create API Key** > **Restricted**, allowed only on your three
+   Aegis endpoints. Copy it.
+3. In a PythonAnywhere **Bash** console:
+
+   ```
+   cd ~/project-site && git pull && python3 site_aegis.py setup
+   ```
+
+   Press Enter to keep the website's address, paste the RunPod key (nothing
+   shows while you paste, which is normal), then the three endpoint IDs.
+4. It prints a **one-time link** (it works once, for 30 minutes) and your
+   **admin page** address. Reload the website (**Web** tab > **Reload**), then
+   open the one-time link on your own computer or phone. Choose a password (12
+   or more characters; a few words together is good) and make the passkey when
+   your device asks.
+5. **Bookmark the admin page.** Nothing links to it. Sign in there with your
+   password, then your passkey. From it you give people access (a claim link is
+   best: they see their key, you never do), turn them off, wake the models, and
+   approve new versions the models made of themselves.
+6. `python3 site_aegis.py check` says whether this website can reach RunPod.
+   **A free PythonAnywhere account can't** (it only reaches sites on its
+   allowlist): ask PythonAnywhere to add `api.runpod.ai` (on their forums or
+   by email), or upgrade to a paid account.
+
+Lost your passkey? `python3 site_aegis.py reset` ends every session, makes the
+admin page a new address and prints a new one-time link (members keep their
+keys). `python3 site_aegis.py lock` signs out every admin session at once.
+Everything is kept in `~/site-data/aegis/` (only you can read it), never in
+this folder or on GitHub.
+
 ## Update it
 
 When any project changes, its copy here gets refreshed. To put the newest
