@@ -95,7 +95,7 @@
     </section>
 
     <section class="file" id="lines">
-      <div class="fname"><b>lines.json</b><span>trained together as a family: Primal, then Nyx</span></div>
+      <div class="fname"><b>lines.json</b><span>trained together as a family: Primal, Nyx, then Aether</span></div>
       <pre class="code" id="json"><span class="l cm">// loading…</span></pre>
     </section>
 
@@ -193,7 +193,7 @@
           var e = line(pre); tok(e, null, '    '); tok(e, 'pn', ']' + (last ? '' : ','));
         } else {
           tok(r, f[1] === null ? 'k' : 's', f[1] === null ? 'null' : JSON.stringify(f[1])); if (!last) tok(r, 'pn', ',');
-          if (f[0] === 'measured' && f[1] === null) tok(r, 'cm', '  // not trained yet: measured once it is');
+          if (f[0] === 'measured' && f[1] === null) tok(r, 'cm', m && m.trained ? '  // trained: measured results go here soon' : '  // not trained yet: measured once it is');
         }
       });
       tok(line(pre), 'pn', '  }' + (i < cat.lines.length - 1 ? ',' : ''));

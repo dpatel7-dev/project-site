@@ -106,20 +106,53 @@
       state = d;
       show('desk', true); show('who', true);
       $('until').textContent = 'until ' + new Date(d.until * 1000).toLocaleTimeString();
-      drawMembers(d); drawCands(d); drawPasskeys(d); drawModelsPick(d); health(); audit();
+      drawMembers(d); drawCands(d); drawPasskeys(d); drawModelsPick(d); drawK3(d); health(); audit();
     });
+  }
+
+  var rate = 0;
+
+  function drawK3(d) {
+    var k = d.k3 || {}, now = Date.now() / 1000, open = [], held = [];
+    rate = Number(k.rate) || 0;
+    Object.keys(k.wakes || {}).forEach(function (w) {
+      var x = k.wakes[w];
+      if (x && x.hold && x.until > now) held.push(w + ' until ' + new Date(x.until * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    });
+    Object.keys(k.breaker || {}).forEach(function (w) { var b = k.breaker[w]; if (b && b.until > now) open.push(w); });
+    var line = 'Kimi K3 this month: about $' + (k.spend || 0).toFixed(2) +
+      (k.cap ? ' of your $' + k.cap + ' limit' : ' (no limit set)') + (k.rate ? ' · $' + k.rate + ' an hour while it answers.' : '.');
+    line += k.quick ? ' The quick model answers while Kimi K3 wakes up.' : '';
+    line += open.length ? ' Paused after errors (it tries again by itself in 10 minutes): ' + open.join(', ') + '.' : '';
+    line += held.length ? ' Kept awake (peachytime): ' + held.join(', ') + ', or until it has answered someone.' : '';
+    $('k3').textContent = line;
   }
 
   function health() {
     var box = $('eps');
     box.textContent = '';
-    var names = { hyperion: 'Kepler, Hermes and Orion-Aegis', phaethon: 'Phaethon-Aegis (Kimi K3)', code: 'Phaethon-Code-Aegis (GLM-5.3)' };
+    var names = { hyperion: 'Kepler, Hermes and Orion-Aegis', phaethon: 'Phaethon-Aegis (Kimi K3)', code: 'Phaethon-Code-Aegis (Kimi K3)' };
     call('health').then(function (h) {
       ['hyperion', 'phaethon', 'code'].forEach(function (k) {
         var x = h[k] || {}, line = x.error ? 'not reachable: ' + x.error : x.warm ? x.warm + ' awake' : x.starting ? 'waking up…' : 'asleep';
-        var b = el('button', { text: 'Wake it' });
-        b.onclick = function () { b.disabled = true; call('wake', { which: k }).then(function () { setTimeout(health, 3000); }); };
-        box.appendChild(el('div', { 'class': 'ep' }, el('b', { text: names[k] }), el('small', { text: line }), el('div', { 'class': 'row' }, b)));
+        var b = el('button', { text: 'Wake it' }), row = el('div', { 'class': 'row' }, b), said = el('small', { text: '' });
+        var pick = null;
+        if (k !== 'hyperion') {                     // Kimi K3: keep it awake a while (a demo, a meeting), with what that costs
+          pick = el('select', { 'aria-label': 'Keep it awake for' });
+          [[0, 'just wake it'], [15, 'keep awake 15 min'], [30, '30 min'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']].forEach(function (o) {
+            pick.appendChild(el('option', { value: String(o[0]), text: o[1] + (o[0] && rate ? ' (about $' + (o[0] / 60 * rate).toFixed(2) + ')' : '') }));
+          });
+          row.insertBefore(pick, b);
+        }
+        b.onclick = function () {
+          b.disabled = true;
+          call('wake', { which: k, minutes: pick ? Number(pick.value) : 0 }).then(function (r) {
+            said.textContent = r.error ? r.error : r.minutes ? 'Waking it, and keeping it awake ' + r.minutes + ' minutes (about $' + r.about.toFixed(2) + ').' : 'Waking it.';
+            b.disabled = false;
+            setTimeout(health, 3000);
+          });
+        };
+        box.appendChild(el('div', { 'class': 'ep' }, el('b', { text: names[k] }), el('small', { text: line }), row, said));
       });
     });
   }

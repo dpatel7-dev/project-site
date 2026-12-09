@@ -12,10 +12,19 @@
   {
    "id": "nyx",
    "name": "Nyx",
+   "when": "December 2026",
+   "gpu": "one H200 (141 GB)",
+   "status": "trained",
+   "hours": "12-15"
+  },
+  {
+   "id": "aether",
+   "name": "Aether",
    "when": "next",
    "gpu": "one H200 (141 GB)",
    "status": "next",
-   "hours": "12-15"
+   "hours": "10-14",
+   "builds_off": "nyx"
   }
  ],
  "families": [
@@ -40,7 +49,8 @@
       "The calculator half: exact sums on a table or a company's books",
       "A trader you specialise on your market"
      ],
-     "results": "100% exactly right on its test questions. Its trading base, on made-up markets: +12.0% a year with a 14% worst drop, against buying and holding's +8.3% and 26%."
+     "results": "100% exactly right on its test questions. Its trading base, on made-up markets: +12.0% a year with a 14% worst drop, against buying and holding's +8.3% and 26%.",
+     "trained": true
     },
     "nyx": {
      "name": "Kepler-Nyx",
@@ -50,7 +60,19 @@
       "About 4x bigger, and it learned twice as long",
       "Several markets in one account: it shares the money out by how calm each one is and decides in or out inside each share"
      ],
-     "results": null
+     "results": null,
+     "trained": true
+    },
+    "aether": {
+     "name": "Kepler-Aether",
+     "id": "kepler-aether",
+     "size": "59M (Nyx's, trained on), and a 2,000-weight trader",
+     "new": [
+      "Starts from everything Kepler-Nyx learned, and learns two-thirds as long again",
+      "Its trader practises on 64 markets at once (Nyx: 48)"
+     ],
+     "results": null,
+     "trained": false
     }
    }
   },
@@ -74,7 +96,8 @@
      "new": [
       "Five skills: a home's heating, a home battery, a robot in a crowd, a sorting line, a landing"
      ],
-     "results": "Against the ordinary rule (higher is better): the robot 45.3 vs -89.7, sorting 72.6 vs 40.1, the battery -0.6 vs -0.9, heating -5.6 vs -6.6, landing 95.0 vs 93.4."
+     "results": "Against the ordinary rule (higher is better): the robot 45.3 vs -89.7, sorting 72.6 vs 40.1, the battery -0.6 vs -0.9, heating -5.6 vs -6.6, landing 95.0 vs 93.4.",
+     "trained": true
     },
     "nyx": {
      "name": "Hermes-Nyx",
@@ -85,7 +108,19 @@
       "An office building's heating and cooling, zone by zone, keeping the day's highest draw down",
       "Learned on wider worlds: colder, hotter, more damaged parcels, a windier landing"
      ],
-     "results": null
+     "results": null,
+     "trained": true
+    },
+    "aether": {
+     "name": "Hermes-Aether",
+     "id": "hermes-aether",
+     "size": "7 skills, about 20,000 weights each",
+     "new": [
+      "Starts from Hermes-Nyx's pilots, then flies 4,000 worlds at once on the GPU",
+      "Learned on the widest worlds yet: every climate, buildings up to an office block, a stormy landing"
+     ],
+     "results": null,
+     "trained": false
     }
    }
   },
@@ -110,7 +145,8 @@
       "Delivery routes",
       "A crew's day of jobs: who does what, and when"
      ],
-     "results": "For a crew's day it comes out even with the plain rule (+0.2%): what it adds is that every plan keeps every rule, and says why."
+     "results": "For a crew's day it comes out even with the plain rule (+0.2%): what it adds is that every plan keeps every rule, and says why.",
+     "trained": true
     },
     "nyx": {
      "name": "Orion-Nyx",
@@ -120,7 +156,19 @@
       "Re-plans the rest of the day when a job runs late or an urgent one comes in",
       "Learned on company-sized days too: up to 30 people and 200 jobs"
      ],
-     "results": null
+     "results": null,
+     "trained": true
+    },
+    "aether": {
+     "name": "Orion-Aether",
+     "id": "orion-aether",
+     "size": "routes and crews, about 3,000 weights each",
+     "new": [
+      "Starts from Orion-Nyx, then learns on company days of up to 40 people and 250 jobs",
+      "Routes of up to 30 stops"
+     ],
+     "results": null,
+     "trained": false
     }
    }
   },
@@ -144,7 +192,8 @@
      "new": [
       "Talks, thinks, and uses the others as tools"
      ],
-     "results": "92% right on its test questions, with one answer and with the best of four."
+     "results": "92% right on its test questions, with one answer and with the best of four.",
+     "trained": true
     },
     "nyx": {
      "name": "Phaethon-Nyx",
@@ -154,7 +203,19 @@
       "8B instead of 1.7B, taught by a 27B model",
       "Calls the new skills as its tools"
      ],
-     "results": null
+     "results": null,
+     "trained": true
+    },
+    "aether": {
+     "name": "Phaethon-Aether",
+     "id": "phaethon-aether",
+     "size": "8B (Qwen3, LoRA rank 64, from Nyx's)",
+     "new": [
+      "Starts from what Phaethon-Nyx learned, then learns on half as many questions again",
+      "More company-sized questions, and longer answers"
+     ],
+     "results": null,
+     "trained": false
     }
    }
   },
@@ -178,7 +239,8 @@
      "new": [
       "Reads your project, edits it and runs the tests"
      ],
-     "results": "Not trained in Primal: Qwen3.8-27B, ready-made."
+     "results": "Not trained in Primal: Qwen3.8-27B, ready-made.",
+     "trained": true
     },
     "nyx": {
      "name": "Phaethon-Code-Nyx",
@@ -187,7 +249,19 @@
      "new": [
       "Learned from its own fixes that passed the tests (974 practice tasks)"
      ],
-     "results": null
+     "results": null,
+     "trained": true
+    },
+    "aether": {
+     "name": "Phaethon-Code-Aether",
+     "id": "phaethon-code-aether",
+     "size": "27B (Qwen3.8, LoRA from Nyx's, on more of its own fixes)",
+     "new": [
+      "Starts from what Phaethon-Code-Nyx learned",
+      "Three tries at each of 974 tasks, and learns from the new fixes that passed"
+     ],
+     "results": null,
+     "trained": false
     }
    }
   }
@@ -234,6 +308,17 @@
    "name": "An ordinary day",
    "icon": "day",
    "story": "Nothing special: a spring day at home, a normal day for a small repair firm, and a normal market. The baseline."
+  }
+ ],
+ "lts": [
+  {
+   "id": "aether-lts",
+   "name": "Aether-LTS",
+   "of": "aether",
+   "version": "1.0",
+   "when": "with Aether 1.0",
+   "support": "12 months from Aether 1.0's release",
+   "promise": "the same files, so the same answers, for its whole term; only fixes to how it's served"
   }
  ]
 }

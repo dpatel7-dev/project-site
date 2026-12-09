@@ -89,7 +89,7 @@
   </div>
 
   <h2>Its lines</h2>
-  <p class="sub">Trained together as a family: Primal first, then Nyx, eight billion weights taught by a bigger model, calling the new skills as its tools.</p>
+  <p class="sub">Trained together as a family: Primal first, then Nyx, eight billion weights taught by a bigger model, calling the new skills as its tools, and next Aether, which starts from what Nyx learned.</p>
   <div class="specs" id="lines"></div>
 
   <h2>Talk to it</h2>
@@ -148,7 +148,7 @@
       var m = me.lines[L.id], c = h('div', { class: 'pg spec' });
       c.append(h('h3', { text: m ? m.name : me.name + '-' + L.name }), h('span', { class: 'size', text: m ? m.size : '' }));
       if (m) { var ul = h('ul'); m['new'].forEach(function (x) { ul.appendChild(h('li', { text: x })); }); c.appendChild(ul); }
-      c.appendChild(h('p', { class: 'res' }, m && m.results ? h('b', { text: 'Measured: ' }) : null, m && m.results ? m.results : 'Not trained yet: its results go here once it is.'));
+      c.appendChild(h('p', { class: 'res' }, m && m.results ? h('b', { text: 'Measured: ' }) : null, m && m.results ? m.results : m && m.trained ? 'Trained: its measured results go here soon.' : 'Not trained yet: its results go here once it is.'));
       $('lines').appendChild(c);
     });
     function use(title, text, code, link, label) {

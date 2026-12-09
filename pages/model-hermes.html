@@ -124,7 +124,7 @@
   </div>
 
   <h2>Its lines</h2>
-  <p class="sub">Trained together as a family: Primal first, then Nyx, with wider pilots, wider worlds and two new skills.</p>
+  <p class="sub">Trained together as a family: Primal first, then Nyx, with wider pilots, wider worlds and two new skills, and next Aether, which starts from Nyx's pilots.</p>
   <div class="gauges" id="lines"></div>
 
   <h2>Where you can use it</h2>
@@ -206,7 +206,7 @@
       var m = me.lines[L.id], g = h('div', { class: 'gauge' }), bar = h('i');
       g.append(h('h3', { text: m ? m.name : me.name + '-' + L.name }), h('div', { class: 'size', text: m ? m.size : '' }), h('div', { class: 'meter' }, bar));
       if (m) { var ul = h('ul'); m['new'].forEach(function (x) { ul.appendChild(h('li', { text: x })); }); g.appendChild(ul); }
-      g.appendChild(h('p', { class: 'res' }, m && m.results ? h('b', { text: 'Measured: ' }) : null, m && m.results ? m.results : 'Not trained yet: its results go here once it is.'));
+      g.appendChild(h('p', { class: 'res' }, m && m.results ? h('b', { text: 'Measured: ' }) : null, m && m.results ? m.results : m && m.trained ? 'Trained: its measured results go here soon.' : 'Not trained yet: its results go here once it is.'));
       $('lines').appendChild(g);
       requestAnimationFrame(function () { setTimeout(function () { bar.style.width = (most ? 100 * sizes[L.id] / most : 0) + '%'; }, 200); });
     });
