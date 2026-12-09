@@ -220,9 +220,10 @@ How it all works is at the top of `site_aegis.py`.
    best: they see their key, you never do), turn them off, wake the models, and
    approve new versions the models made of themselves.
 6. `python3 site_aegis.py check` says whether this website can reach RunPod.
-   **A free PythonAnywhere account can't** (it only reaches sites on its
-   allowlist): ask PythonAnywhere to add `api.runpod.ai` (on their forums or
-   by email), or upgrade to a paid account.
+   **A free PythonAnywhere account can:** it only reaches sites on its
+   allowlist, and `api.runpod.ai` is on it. (A free website has few workers,
+   so Aegis never keeps one waiting for Kimi K3: after a few seconds it hands
+   back a job to check, and Helios checks it by itself.)
 
 Lost your passkey? `python3 site_aegis.py reset` ends every session, makes the
 admin page a new address and prints a new one-time link (members keep their

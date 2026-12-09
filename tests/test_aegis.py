@@ -91,6 +91,8 @@ class PretendRunPod:
         self.calls, self.warm, self.starting, self.jobs = [], 0, 0, 0
         self.k3 = []                        # what Kimi K3's jobs say, in turn: 'IN_QUEUE', 'COMPLETED', 'FAILED', 'unreachable'
         self.k3_jobs = 0
+        self.wake_status = {'status': 'IN_PROGRESS'}   # what a wake job says when it's looked at
+        self.wakes = 0
 
     def __call__(self, cfg, method, url, body=None, timeout=60):
         assert cfg['runpod_key'] == 'rp_secret_key'
@@ -108,7 +110,10 @@ class PretendRunPod:
             return 200, {'id': 'k3-job-%04d' % self.k3_jobs, 'status': 'IN_QUEUE'}
         if url.endswith('/run'):
             self.starting = 1
-            return 200, {'id': 'wake-1', 'status': 'IN_QUEUE'}
+            self.wakes += 1
+            return 200, {'id': 'wake-%04d' % self.wakes, 'status': 'IN_QUEUE'}
+        if '/status/wake-' in url:
+            return 200, dict(self.wake_status, id=url.rsplit('/', 1)[1])
         if url.endswith('/openai/v1/chat/completions'):
             return 200, {'id': 'c1', 'object': 'chat.completion', 'model': body['model'],
                          'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': 'Hello from the big one.'}, 'finish_reason': 'stop'}]}
@@ -518,17 +523,18 @@ class Aegis(unittest.TestCase):
             code, h, d = self.chat(key)
             self.assertEqual(code, 202)                                     # asleep: a job number, not a frozen website
             self.assertTrue(d['warming'])
-            self.assertEqual(h['Retry-After'], '10')
+            self.assertEqual(h['Retry-After'], str(site_aegis.K3_RETRY))
             job = self.runpod.calls[-2][2]
             self.assertEqual(job['input']['messages'][0]['content'], 'hi')
-            self.assertEqual(job['policy']['executionTimeout'], 900000)
+            self.assertEqual(job['policy']['executionTimeout'], 3600000)
             self.assertEqual(self.get(d['poll'], cookie='', auth=other)[0], 404)          # only yours
             code, _, body = self.get(d['poll'], cookie='', auth=key)
             self.assertEqual(code, 200)
             got = json.loads(body)
             self.assertEqual((got['model'], got['choices'][0]['message']['content']), ('phaethon-aegis', 'Kimi K3 here.'))
             spent = site_aegis.spend()
-            self.assertAlmostEqual(spent, (30 + 240) / 3600 * site_aegis.K3_RATE, places=3)   # its run, and the wake it waited for
+            self.assertAlmostEqual(spent, (30 + 240 + site_aegis.K3_IDLE) / 3600 * site_aegis.K3_RATE, places=3)   # its run, the wake it
+                                                                                                                  # waited for, the idle minute after
             self.get(d['poll'], cookie='', auth=key)
             self.assertAlmostEqual(site_aegis.spend(), spent, places=6)        # (charged once)
             # one Kimi K3 for both: the coder goes to the same worker when it has no endpoint of its own
@@ -581,10 +587,61 @@ class Aegis(unittest.TestCase):
         code, _, d = self.chat(key)
         self.assertEqual(code, 200)
         self.assertIn('while Kimi K3 wakes up', d['served_by'])
-        self.assertIn({'input': {'do': 'health'}}, [b for m, u, b in self.runpod.calls if u.endswith('/v2/ephaeth1/run')])   # woken
+        woke = [b for m, u, b in self.runpod.calls if u.endswith('/v2/ephaeth1/run')]
+        self.assertEqual(woke[-1]['input'], {'do': 'peachytime', 'hold': site_aegis.HOLD})    # woken, and kept awake a little
         with mock.patch.object(site_aegis, 'K3_WAIT', 0):
             self.runpod.k3 = ['IN_QUEUE']
             self.assertEqual(self.chat(key, quick=False)[0], 202)          # asked not to: it waits for Kimi K3
+
+    def test_peachytime_wakes_kimi_k3_ahead_once_and_minds_the_budget(self):
+        self.set_up_admin()
+        self.sign_in()
+        key, _ = self.member(models=['phaethon-aegis', 'phaethon-code-aegis'])
+        only, _ = self.member(name='Only Code', models=['phaethon-code-aegis'])
+        wake = lambda body, who=key: self.post('/aegis/v1/peachytime', body, cookie='', origin=None, x=False, auth=who)
+        code, _, d = wake({'model': 'all'})
+        self.assertEqual(code, 200, d)
+        self.assertEqual(d['models']['phaethon-aegis']['state'], 'woken')
+        self.assertEqual(d['models']['phaethon-code-aegis']['state'], 'woken')
+        runs = [(u, b) for m, u, b in self.runpod.calls if u.endswith('/run')]
+        self.assertEqual(len({u for u, _ in runs}), len(runs))                    # each worker woken once
+        self.assertEqual(runs[0][1]['input'], {'do': 'peachytime', 'hold': site_aegis.HOLD})
+        self.assertEqual(wake({})[2]['models']['phaethon-aegis']['state'], 'waking')   # a wake on its way: not another
+        self.assertEqual(len([1 for m, u, b in self.runpod.calls if u.endswith('/run')]), len(runs))
+        self.assertEqual(wake({'model': 'phaethon-aegis'}, who=only)[0], 403)        # only what you're allowed
+        self.assertEqual(wake({'hold': 'long'})[0], 400)
+        self.assertEqual(self.post('/aegis/v1/peachytime', {}, cookie='', origin=None, x=False, auth='aeg_nope')[0], 404)
+        # a finished wake counts in the month's spending (a held worker is billed like a working one)
+        self.runpod.wake_status = {'status': 'COMPLETED', 'executionTime': 300000, 'delayTime': 90000}
+        with mock.patch('time.time', return_value=time.time() + 120):
+            self.assertEqual(self.get(self.a('state'))[0], 200)
+        self.assertAlmostEqual(site_aegis.spend(), len(runs) * (300 + 90 + site_aegis.K3_IDLE) / 3600 * site_aegis.K3_RATE, places=3)
+        # the budget used up: no more wakes
+        c = site_aegis.config()
+        c['k3'] = {'rate': site_aegis.K3_RATE, 'cap': 1.0}
+        site_aegis._write('aegis.json', c)
+        with mock.patch('time.time', return_value=time.time() + 600):
+            self.assertEqual(wake({})[2]['models']['phaethon-aegis']['state'], 'skipped')
+
+    def test_the_owner_keeps_kimi_k3_awake_for_a_while(self):
+        self.set_up_admin()
+        self.sign_in()
+        code, _, d = self.post(self.a('wake'), {'which': 'phaethon', 'minutes': 30})
+        self.assertEqual(code, 200, d)
+        self.assertAlmostEqual(d['about'], round(0.5 * site_aegis.K3_RATE, 2))
+        run = [b for m, u, b in self.runpod.calls if u.endswith('/run')][-1]
+        self.assertEqual(run['input'], {'do': 'peachytime', 'hold': 1800})
+        self.assertEqual(run['policy']['executionTimeout'], (1800 + 3600) * 1000)
+        self.assertEqual(self.get(self.a('state'))[0], 200)
+        state = json.loads(self.get(self.a('state'))[2])
+        self.assertEqual(state['k3']['wakes']['phaethon']['hold'], 1800)
+        c = site_aegis.config()
+        c['k3'] = {'rate': site_aegis.K3_RATE, 'cap': 20.0}
+        site_aegis._write('aegis.json', c)
+        code, _, d = self.post(self.a('wake'), {'which': 'phaethon', 'minutes': 240})       # about $345: past the limit
+        self.assertEqual(code, 409)
+        self.assertIn('past this month', d['error'])
+        self.assertEqual(self.post(self.a('wake'), {'which': 'phaethon', 'minutes': 'x'})[0], 400)
 
     def test_the_monthly_cap_stops_kimi_k3(self):
         self.set_up_admin()

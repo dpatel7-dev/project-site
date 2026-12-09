@@ -569,7 +569,7 @@ def runpod(cfg, method, url, body=None, timeout=60):
     except (urllib.error.URLError, OSError, ValueError) as e:
         why = str(getattr(e, 'reason', e))
         if 'Tunnel connection failed: 403' in why or 'ProxyError' in why:
-            why = 'this website isn\'t allowed to reach RunPod (a free PythonAnywhere account: ask them to allow api.runpod.ai, or upgrade)'
+            why = 'this website isn\'t allowed to reach RunPod (api.runpod.ai is on PythonAnywhere\'s list for free accounts: check the address in the code)'
         return 0, {'error': 'Couldn\'t reach RunPod: %s' % why}
 
 
@@ -585,16 +585,81 @@ def health(cfg, which):
             'jobs': h.get('jobs') or {}, 'workers': w}
 
 
-def wake(cfg, which):
-    """Start a worker: a tiny job that only makes the endpoint load its model (on demand: it sleeps again when idle)."""
+HOLD = 180                # seconds a member's wake keeps Kimi K3 awake (peachytime), unless a request comes sooner
+HOLD_MOST = 4 * 3600      # the owner's "keep awake" can be up to this
+AGAIN = 90                # seconds before the same endpoint is woken again (a wake that's already on its way is enough)
+
+
+def wake(cfg, which, hold=0, who='owner', now=None):
+    """peachytime: start a worker before anyone needs it. Our own workers get {"do": "peachytime", "hold": seconds}:
+    they load at once and stay awake that long, or until a real request has been answered. A vLLM endpoint gets a
+    one-token request instead. Returns the wake's job id (or None)."""
+    now = now or time.time()
     ep = cfg.get('endpoints', {}).get(which)
     if not ep:
-        return False
+        return None
+    kind = cfg.get('kinds', {}).get(which, 'k3') if which not in ('hyperion', 'quick') else 'vllm' if which == 'quick' else 'hyperion'
+    hold = max(0, min(int(hold or 0), HOLD_MOST))
+    if kind == 'vllm':
+        body = {'input': {'messages': [{'role': 'user', 'content': 'ok'}], 'max_tokens': 1}}
+    else:
+        body = {'input': {'do': 'peachytime', 'hold': hold if kind == 'k3' else 0}}
+    body['policy'] = {'executionTimeout': (hold + 3600) * 1000, 'ttl': (hold + 7200) * 1000}
+    code, out = runpod(cfg, 'POST', (API % ep) + '/run', body, timeout=20)
+    jid = out.get('id') if code in (200, 201) else None
+    if jid:
+        _remember_job(jid, who, now, kind='wake', endpoint=which, hold=hold, billed=kind == 'k3')
+        with _locked():
+            w = _read('wakes.json', {})
+            w[which] = {'at': int(now), 'job': jid, 'hold': hold}
+            _write('wakes.json', w)
+    return jid
+
+
+def peachytime(cfg, which, hold, who, now):
+    """A member's (or Helios's) wake, sent only when it helps: not while the budget is used up or Kimi K3 is paused,
+    and not again while a wake is already on its way. ('awake'|'waking'|'woken'|'skipped', why)."""
+    if not cfg.get('endpoints', {}).get(which):
+        return 'skipped', 'not set up'
     kind = cfg.get('kinds', {}).get(which, 'k3') if which != 'hyperion' else 'hyperion'
-    body = {'input': {'do': 'list'}} if which == 'hyperion' else {'input': {'do': 'health'}} if kind == 'k3' else \
-        {'input': {'prompt': 'ok', 'sampling_params': {'max_tokens': 1}}}
-    code, _ = runpod(cfg, 'POST', (API % ep) + '/run', body, timeout=20)
-    return code in (200, 201)
+    if kind == 'k3':
+        cap = (cfg.get('k3') or {}).get('cap')
+        if cap and spend(now) >= float(cap):
+            return 'skipped', 'this month\'s Kimi K3 budget is used up'
+        if breaker(which):
+            return 'skipped', 'Kimi K3 is paused after errors'
+    last = _read('wakes.json', {}).get(which) or {}
+    if now - last.get('at', 0) < AGAIN:
+        return 'waking', 'a wake is already on its way'
+    h = health(cfg, which)
+    if not h.get('error') and h['warm'] and not h['starting']:
+        if kind != 'k3' or not hold:
+            return 'awake', 'it\'s awake'
+    return ('woken', 'it\'s loading now') if wake(cfg, which, hold=hold if kind == 'k3' else 0, who=who, now=now) else ('skipped', 'RunPod didn\'t take it')
+
+
+def settle(cfg, now, most=6):
+    """Count finished wakes in the month's Kimi K3 spending (a held worker is billed like a working one). Looks at a
+    few at a time, each at most once a minute."""
+    jobs = _read('jobs.json', {})
+    todo = [(j, v) for j, v in jobs.items() if v.get('kind') == 'wake' and v.get('billed') and not v.get('charged')
+            and now - v.get('looked', v['at']) >= 60][:most]
+    for jid, v in todo:
+        ep = cfg.get('endpoints', {}).get(v.get('endpoint'))
+        if not ep:
+            continue
+        code, st = runpod(cfg, 'GET', (API % ep) + '/status/' + jid, timeout=15)
+        if code == 200 and st.get('status') in ('COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT'):
+            _charge(cfg, jid, st, now)
+        else:
+            with _locked():
+                j = _read('jobs.json', {})
+                if jid in j:
+                    if code == 404 or now - j[jid]['at'] > 86400:
+                        j[jid]['charged'] = -1                          # (gone from RunPod: nothing more to learn)
+                    else:
+                        j[jid]['looked'] = int(now)
+                    _write('jobs.json', j)
 
 
 # ── the members' API ───────────────────────────────────────────────────────────────────────────────────
@@ -657,9 +722,9 @@ def api(environ, start_response, rest, method, cfg):
         if h.get('error'):
             return _send(start_response, '503 Service Unavailable', {'error': 'Aegis can\'t reach that model right now.'})
         if not h['warm']:
-            if not h['starting']:
-                wake(cfg, which)
-            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis is waking up %s. The first time after a quiet spell takes 10-20 minutes; '
+            if not h['starting'] and now - (_read('wakes.json', {}).get(which) or {}).get('at', 0) >= AGAIN:
+                wake(cfg, which, who=prefix, now=now)
+            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis is waking up %s. The first time after a quiet spell takes a few minutes; '
                                                                               'try again in a minute.' % MODELS[model]['name'], 'warming': True, 'retry': 60},
                          [('Retry-After', '60')])
         fwd['model'] = _serving(cfg, model)
@@ -670,6 +735,28 @@ def api(environ, start_response, rest, method, cfg):
             return _send(start_response, '502 Bad Gateway', {'error': (out.get('error') if isinstance(out.get('error'), str) else 'The model didn\'t answer.')})
         out['model'] = model
         return _send(start_response, '200 OK', out)
+
+    if rest == ['peachytime'] and method == 'POST':           # wake a model before asking it (Helios does this as a session opens)
+        ask = _json(environ, 4096) or {}
+        want = str(ask.get('model') or 'phaethon-aegis')
+        models = [m for m in allowed if MODELS[m]['kind'] == 'chat'] if want == 'all' else [want]
+        if not models or any(m not in allowed for m in models):
+            return _send(start_response, '403 Forbidden', {'error': 'You can use: %s.' % ', '.join(allowed)})
+        try:
+            hold = max(0, min(int(ask.get('hold', HOLD)), 900))
+        except (TypeError, ValueError):
+            return _send(start_response, '400 Bad Request', {'error': 'hold: seconds, up to 900.'})
+        seen, out = set(), {}
+        for m in models:
+            which = chat_endpoint(cfg, m)[0] if MODELS[m]['kind'] == 'chat' else 'hyperion'
+            if which in seen:
+                out[m] = out[[k for k in out if out[k]['endpoint'] == which][0]]
+                continue
+            seen.add(which)
+            state, why = peachytime(cfg, which, hold, prefix, now)
+            out[m] = {'endpoint': which, 'state': state, 'note': why}
+        return _send(start_response, '200 OK', {'models': {m: {'state': v['state'], 'note': v['note']} for m, v in out.items()},
+                                                'hold': hold})
 
     if len(rest) == 3 and rest[:2] == ['chat', 'jobs'] and method == 'GET':
         jid = rest[2]
@@ -707,11 +794,14 @@ def api(environ, start_response, rest, method, cfg):
     return _missing(start_response)
 
 
-# ── Kimi K3 (serve/k3 in hyperion-model-training): queued jobs, a breaker, a quick stand-in, a monthly cap ───────
-K3_WAIT = 20              # seconds a chat request waits for Kimi K3 before it gets a job number to come back with
+# ── Kimi K3 (serve/llm in hyperion-model-training): queued jobs, a breaker, a quick stand-in, a monthly cap ──────
+K3_WAIT = 4               # seconds a chat request waits for Kimi K3 before it gets a job number to come back with (short:
+                          # a free PythonAnywhere website has few workers, and one waiting request mustn't hold them up)
+K3_RETRY = 5              # seconds the 202 tells the caller to wait before asking again
 BREAK_AFTER = 3           # failures in a row before the breaker opens...
 BREAK_FOR = 600           # ...for this many seconds (Kimi K3 gets a rest; the quick model answers meanwhile)
-K3_RATE = 43.16           # dollars an hour for 4 B300s on RunPod Serverless (python3 site_aegis.py setup changes it)
+K3_RATE = 86.32           # dollars an hour for 8 B300s on RunPod Serverless (python3 site_aegis.py setup changes it)
+K3_IDLE = 60              # the endpoint's idle timeout: billed once more after each sitting
 
 
 def chat_endpoint(cfg, model):
@@ -757,7 +847,8 @@ def _charge(cfg, jid, st, now):
     """Add a finished job's GPU time to the month's, once: its run, and the wait if a worker had to wake for it."""
     rate = float((cfg.get('k3') or {}).get('rate') or K3_RATE)
     run, wait = float(st.get('executionTime') or 0) / 1000, float(st.get('delayTime') or 0) / 1000
-    cost = (run + (wait if wait > 60 else 0)) / 3600 * rate
+    woke = wait > 60                                            # (a worker had to wake: its loading, and later its idle minute)
+    cost = (run + (wait + float((cfg.get('k3') or {}).get('idle') or K3_IDLE) if woke else 0)) / 3600 * rate
     with _locked():
         jobs = _read('jobs.json', {})
         if jobs.get(jid, {}).get('charged'):
@@ -775,7 +866,7 @@ def _charge(cfg, jid, st, now):
 def _submit(cfg, ep, body, tries=3):
     """Queue a job on a RunPod endpoint, trying again (1 s, 3 s) if RunPod is briefly unreachable. Its id, or None."""
     for k in range(tries):
-        code, out = runpod(cfg, 'POST', (API % ep) + '/run', {'input': body, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}}, timeout=30)
+        code, out = runpod(cfg, 'POST', (API % ep) + '/run', {'input': body, 'policy': {'executionTimeout': 3600000, 'ttl': 7200000}}, timeout=30)
         if code in (200, 201) and out.get('id'):
             return out['id']
         if code and code < 500 and code != 429:
@@ -806,6 +897,7 @@ def k3_chat(start_response, cfg, prefix, model, fwd, now, quick_ok=True, **kw):
     quick_ok = kw.get('quick', quick_ok)
     which, ep, _ = chat_endpoint(cfg, model)
     cap = (cfg.get('k3') or {}).get('cap')
+    settle(cfg, now, most=2)                                       # (finished wakes count too)
     if cap and spend(now) >= float(cap):
         return _quick_or(start_response, cfg, fwd, model, 'This month\'s Kimi K3 budget is used up.', quick_ok)
     if breaker(which):
@@ -813,8 +905,8 @@ def k3_chat(start_response, cfg, prefix, model, fwd, now, quick_ok=True, **kw):
     if quick_ok and cfg.get('endpoints', {}).get('quick'):
         h = health(cfg, which)
         if not h.get('error') and not h['warm']:                  # asleep: the quick model answers now, and Kimi K3 wakes for what's next
-            if not h['starting']:
-                wake(cfg, which)
+            if not h['starting'] and now - (_read('wakes.json', {}).get(which) or {}).get('at', 0) >= AGAIN:
+                wake(cfg, which, hold=HOLD, who=prefix, now=now)
             got = quick(cfg, fwd)
             if got:
                 _used(prefix, model, now)
@@ -856,9 +948,9 @@ def k3_result(start_response, cfg, jid, job, now, wait=0):
         if time.time() >= end:
             waking = status == 'IN_QUEUE'
             return _send(start_response, '202 Accepted', {'id': jid, 'object': 'chat.completion.job', 'status': (status or 'IN_QUEUE').lower(),
-                                                          'poll': '/aegis/v1/chat/jobs/' + jid, 'retry': 10, 'warming': waking,
+                                                          'poll': '/aegis/v1/chat/jobs/' + jid, 'retry': K3_RETRY, 'warming': waking,
                                                           'note': 'Kimi K3 is waking up (a few minutes after a quiet spell).' if waking else 'Kimi K3 is working on it.'},
-                         [('Retry-After', '10')])
+                         [('Retry-After', str(K3_RETRY))])
         time.sleep(2)
 
 
@@ -1048,6 +1140,7 @@ def admin(environ, start_response, rest, method, cfg):
         audit('admin signed out' + (' everywhere' if ask.get('everywhere') else ''), ip)
         return _send(start_response, '200 OK', {'ok': True}, [('Set-Cookie', '%s=; Path=/aegis; HttpOnly; Secure; SameSite=Strict; Max-Age=0' % COOKIE)])
     if rest == ['state'] and method == 'GET':
+        settle(cfg, now)
         members = _read('members.json', {})
         claims = _read('claims.json', {})
         versions = _read('versions.json', {})
@@ -1061,7 +1154,8 @@ def admin(environ, start_response, rest, method, cfg):
             'candidates': versions.get('candidates', []), 'approved': versions.get('approved', {}), 'site': cfg.get('origin'),
             'fresh': now - s.get('fresh', 0) < FRESH, 'until': s['until'],
             'k3': {'spend': round(spend(now), 2), 'cap': (cfg.get('k3') or {}).get('cap'), 'rate': (cfg.get('k3') or {}).get('rate') or K3_RATE,
-                   'breaker': {k: v for k, v in _read('breaker.json', {}).items()}, 'quick': bool(cfg.get('endpoints', {}).get('quick'))}})
+                   'breaker': {k: v for k, v in _read('breaker.json', {}).items()}, 'quick': bool(cfg.get('endpoints', {}).get('quick')),
+                   'wakes': {k: dict(v, until=v['at'] + v.get('hold', 0)) for k, v in _read('wakes.json', {}).items()}}})
     if rest == ['audit'] and method == 'GET':
         return _send(start_response, '200 OK', {'audit': audit_tail()})
     if rest == ['health'] and method == 'GET':
@@ -1070,9 +1164,18 @@ def admin(environ, start_response, rest, method, cfg):
         which = ask.get('which')
         if which not in ENDPOINTS:
             return _send(start_response, '400 Bad Request', {'error': 'which: ' + ', '.join(ENDPOINTS)})
-        ok = wake(cfg, which)
-        audit('woke ' + which, ip)
-        return _send(start_response, '200 OK' if ok else '502 Bad Gateway', {'ok': ok})
+        try:
+            minutes = max(0, min(int(ask.get('minutes') or 0), HOLD_MOST // 60))   # keep it awake (peachytime), for a demo or a meeting
+        except (TypeError, ValueError):
+            return _send(start_response, '400 Bad Request', {'error': 'minutes: a whole number, up to %d.' % (HOLD_MOST // 60)})
+        k3 = cfg.get('kinds', {}).get(which, 'k3') == 'k3' and which != 'hyperion'
+        cost = round(minutes / 60 * float((cfg.get('k3') or {}).get('rate') or K3_RATE), 2) if k3 else 0.0
+        cap = (cfg.get('k3') or {}).get('cap')
+        if k3 and cap and spend(now) + cost > float(cap):
+            return _send(start_response, '409 Conflict', {'error': 'That would be about $%.2f, past this month\'s limit ($%s, $%.2f spent).' % (cost, cap, spend(now))})
+        jid = wake(cfg, which, hold=max(minutes * 60, HOLD) if k3 else 0, now=now)
+        audit('woke %s%s' % (which, ' for %d minutes' % minutes if minutes and k3 else ''), ip)
+        return _send(start_response, '200 OK' if jid else '502 Bad Gateway', {'ok': bool(jid), 'minutes': minutes if k3 else 0, 'about': cost})
     if rest == ['members', 'add'] and method == 'POST':
         name = str(ask.get('name') or '').strip()
         if not name:
@@ -1294,11 +1397,11 @@ def main(argv):
             if got:
                 eps[k] = got
         kinds = c.setdefault('kinds', {})
-        got = _ask_line('What runs Phaethon\'s two: k3 (the serve/k3 worker) or vllm (full-size, later)', kinds.get('phaethon', 'k3'))
+        got = _ask_line('What runs Phaethon\'s two: k3 (the serve/llm worker, peachytime inside) or vllm (RunPod\'s vLLM worker)', kinds.get('phaethon', 'k3'))
         if got in ('k3', 'vllm'):
             kinds['phaethon'] = kinds['code'] = got
         k3 = c.setdefault('k3', {})
-        print('\nKimi K3 (the serve/k3 worker). What its machine costs an hour, for the monthly cap (4 B300s: about 43.16).')
+        print('\nKimi K3 (the serve/llm worker). What its machine costs an hour, for the monthly cap (8 B300s: about 86.32).')
         got = _ask_line('Dollars an hour', str(k3.get('rate') or K3_RATE))
         k3['rate'] = float(got) if re.fullmatch(r'\d+(\.\d+)?', got) else K3_RATE
         got = _ask_line('Most to spend on Kimi K3 a month, in dollars (0: no cap)', str(k3.get('cap') or 200))
