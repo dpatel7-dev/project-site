@@ -1201,8 +1201,8 @@ def application(environ, start_response):
     if path == '/aegis' or path.startswith('/aegis/'):
         return site_aegis.route(environ, start_response, path, method)
     # Helios's gateway and sign-in: called by the Helios app (here and on people's computers), never a page
-    if path.startswith('/helios/v1/') or path.startswith('/helios/api/'):
-        return site_helios.route(environ, start_response, path, method)
+    if path.startswith('/helios/v1/') or path.startswith('/helios/api/') or path.rstrip('/') in ('/helios/github', site_helios.BACK):
+        return site_helios.route(environ, start_response, path, method)       # (and Sign in with GitHub, there and back)
 
     # the quick "are you a person?" check (pages in browsers only; see site_check.py)
     if path == '/__check':
@@ -1271,16 +1271,23 @@ def application(environ, start_response):
     if path in ('/hyperion/forge/admin', '/hyperion/forge/admin/') and not site_hyperion.unlocked(environ):
         start_response('302 Found', [('Location', '/hyperion/lab'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
         return [b'']   # the Forge's admin page is yours: the Sigil first
-    # a page for each model (one page, filled in for the model asked for), and the list of them
-    if path.rstrip('/') == '/hyperion/models' or (path.startswith('/hyperion/models/') and '/api/' not in path):
-        slug = path.rstrip('/')[len('/hyperion/models'):].strip('/')
-        fam = next((f for f in site_models.catalogue()['families'] if f['slug'] == slug), None) if slug else None
-        page = (_read('pages', 'model-%s.html' % fam['slug']) if fam else None) or _read('pages', 'hyperion-model.html')   # (each has its own)
-        if page is not None and (fam or not slug):
-            extra = {'model_slug': slug, 'model_title': fam['name'] if fam else 'The models',              # (fill escapes them)
-                     'model_about': fam['long'] if fam else 'Kepler, Hermes, Orion, Phaethon and Phaethon Code: every line, one page each.'}
-            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, extra=extra, here='hyperion'), 'hyperion', 'page', True,
+    # Hyperion's models: one page of every line (the newest first), in the front page's look. The old page for each
+    # model (/hyperion/models/kepler...) now goes to that model on it.
+    if path.rstrip('/') == '/hyperion/models' and method in ('GET', 'HEAD'):
+        page = _read('pages', 'hyperion-lines.html')
+        if page is not None:
+            cat = site_models.catalogue()
+            data = {'lines': cat['lines'], 'lts': cat.get('lts', []),
+                    'families': [{k: f[k] for k in ('slug', 'name', 'for', 'does', 'lines') if k in f} for f in cat['families']]}
+            page = page.replace('{{lines_json}}', json.dumps(data, ensure_ascii=False).replace('<', '\\u003c'))
+            return _send(start_response, '200 OK', _noticed(site_shell.inject(fill(page, environ, here='hyperion'), 'hyperion', 'page', True,
                                                                               dock=False, go='on')))
+    if path.startswith('/hyperion/models/') and '/api/' not in path:
+        slug = path.rstrip('/')[len('/hyperion/models/'):]
+        cat = site_models.catalogue()
+        if slug in [f['slug'] for f in cat['families']] + [L['id'] for L in cat['lines']]:
+            start_response('301 Moved Permanently', [('Location', '/hyperion/models#' + slug), ('Content-Length', '0')])
+            return [b'']
     if path in ('/hyperion', '/hyperion/', '/hyperion/lab', '/hyperion/lab/', '/hyperion/forge', '/hyperion/forge/', '/hyperion/forge/admin', '/hyperion/forge/admin/',
                 '/hyperion/try', '/hyperion/try/', '/hyperion/sim', '/hyperion/sim/'):
         name = {'lab': 'hyperion-lab', 'forge': 'hyperion-forge', 'admin': 'hyperion-forge-admin', 'try': 'hyperion-try',

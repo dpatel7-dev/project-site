@@ -191,31 +191,39 @@ The Forge's worker gets the same models with
 
 ## Helios: free keys and the app in the browser (set it up once)
 
-Anyone can open **/helios/app**, sign in with their email (a 6-digit code), and use
-the Nyx models right there, or press **Make a key** for the Helios app on their own
-computer (`helios login`). **/helios/key** goes straight there. Each account gets
-100 requests a day, everyone together 3,000, and once the month's estimated RunPod
-spending reaches $30 it waits for the 1st (you choose all three). Addresses aren't
-kept, only a keyed hash; keys are shown once and kept as hashes. How it all works
-is at the top of `site_helios.py`.
+Anyone can open **/helios/app**, press **Sign in with GitHub**, and use the Nyx
+models right there, or press **Make a key** for the Helios app on their own computer
+(`helios login`). **/helios/key** goes straight there. No email and no phone: GitHub
+does the signing in (and lets people make a GitHub account on the way), and the
+website only learns their public GitHub name. Each account gets 100 requests a day,
+everyone together 3,000, and once the month's estimated RunPod spending reaches $30
+it waits for the 1st (you choose all three). Keys are shown once and kept as hashes.
+How it all works is at the top of `site_helios.py`.
 
 1. **The Nyx endpoints on RunPod first** (hyperion-model-training's
    `serve/README.md`), and their endpoint IDs: phaethon-nyx, phaethon-code-nyx and
    hyperion.
-2. **The email for the codes:** if the Forge's email isn't set up yet,
-   `python3 site_forge.py mail` (a Gmail address and an app password).
-3. In a PythonAnywhere **Bash** console:
+2. In a PythonAnywhere **Bash** console:
 
    ```
    cd ~/project-site && git pull && python3 site_helios.py setup
    ```
 
    Paste a RunPod key (or use Aegis's), the three endpoint IDs, and the limits
-   (press Enter for the ones in brackets). Then **Web** tab > **Reload**.
-4. `python3 site_helios.py check` says whether the endpoints answer;
+   (press Enter for the ones in brackets).
+3. **Sign in with GitHub**, once:
+
+   ```
+   python3 site_helios.py github
+   ```
+
+   It shows the website's two addresses to put into a new GitHub OAuth app
+   (github.com/settings/applications/new), then asks for its Client ID and a
+   client secret, and checks them with GitHub. Then **Web** tab > **Reload**.
+4. `python3 site_helios.py check` says whether the endpoints and GitHub answer;
    `python3 site_helios.py show` says how much was used today and this month;
    `python3 site_helios.py people` lists the accounts; `off`, `on` and `limit`
-   change one (by its address or the start of its key).
+   change one (by its GitHub @name or the start of its key).
 
 The app's files are in `apps/helios/app/`: the same files as Helios's own `app/`
 folder (copy them across when Helios changes).

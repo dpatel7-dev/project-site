@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperion's models · the lines</title>
+<meta name="description" content="Hyperion's models come in lines. Pick one: what each model in it can do, and how to get it on Helios.">
+<style>
+  /* Hyperion's models, one page, in the front page's own look: the paper and its grid, and the line's name in 3D,
+     made of the same square pixels as the D, with one of DiceOS's live landscapes inside it (Nyx is night).
+     Scrolling moves the name aside and the choice of lines comes in next to it. Then what that line's models can
+     do, and how to get them on Helios. One page: no tabs, no page for each model. */
+  .ln-hero { position: relative; height: 190vh; }
+  .ln-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+  .ln-art { position: absolute; inset: 0; }
+  #word { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #wordflat { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80vw, 900px); image-rendering: pixelated; display: none; }
+  .nogl #word { display: none; } .nogl #wordflat { display: block; }
+  .ln-shadow { position: absolute; left: var(--sx, 50%); top: calc(50% + min(19vh, 12vw)); width: var(--sw, 40vw); height: 3vh; transform: translateX(-50%);
+    background: radial-gradient(closest-side, rgba(17, 17, 19, .15), transparent); pointer-events: none; }
+  :root[data-look=dark] .ln-shadow { background: radial-gradient(closest-side, rgba(0, 0, 0, .5), transparent); }
+
+  /* beside the name: the choice of lines, and a few words about the one picked */
+  .ln-side { position: absolute; right: clamp(20px, 6vw, 110px); top: 27%; width: min(40vw, 470px); opacity: 0; }
+  .ln-side.off { pointer-events: none; visibility: hidden; }
+  .ln-side h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ln-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 26px; }
+  .ln-pick button { --c: var(--ink); display: grid; gap: 4px; justify-items: start; text-align: left; padding: 13px 14px 12px; border: 0; border-radius: 16px;
+    background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); cursor: pointer; font: inherit; }
+  .ln-pick button b { font: 700 1.45rem/1 var(--pixel); letter-spacing: .01em; }
+  .ln-pick button small { font-size: .84rem; color: var(--muted); line-height: 1.25; }
+  .ln-pick button:hover { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .ln-pick button[aria-checked="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+  .ln-pick button[aria-checked="true"] small { color: color-mix(in oklab, var(--bg) 78%, var(--ink)); }
+  .ln-say { margin: 0 0 .6em; font: 400 clamp(1.1rem, 1.55vw, 1.4rem)/1.45 var(--read); color: var(--ink); }
+  .ln-when { margin: 0 0 1.4em; color: var(--muted); }
+  .ln-go { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg);
+    font-weight: 700; text-decoration: none; }
+  .ln-go:hover { background: color-mix(in oklab, var(--ink) 86%, var(--bg)); }
+  .ln-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font: 700 .78rem/1 var(--pixel); letter-spacing: .14em;
+    color: var(--faint); transition: opacity .6s; }
+  .ln-hint::after { content: ""; display: block; width: 1px; height: 26px; margin: 10px auto 0; background: linear-gradient(var(--faint), transparent); }
+
+  /* what the line's models can do: one card each, in its own colour */
+  .ln-wrap { max-width: 1160px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 40px); }
+  .ln-talents { padding: 10vh 0 4vh; }
+  .ln-talents h2, .ln-helios h2 { font: 700 clamp(1.6rem, 3vw, 2.4rem)/1.1 var(--pixel); margin: 0 0 8px; }
+  .ln-sub { color: var(--muted); margin: 0 0 30px; max-width: 64ch; }
+  .ln-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+  .ln-card { --c: #7b8cff; padding: 22px 22px 20px; border-radius: 22px; background: color-mix(in oklab, var(--card) 90%, var(--c));
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--line) 55%, var(--c)); scroll-margin-top: 90px; }
+  @supports not (color: color-mix(in oklab, red, blue)) { .ln-card { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); } }
+  .ln-card.here { box-shadow: inset 0 0 0 2.5px var(--c); }
+  .ln-card h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font: 700 1.55rem/1.1 var(--pixel); }
+  .ln-card h3 i { flex: none; width: 14px; height: 14px; background: var(--c); align-self: center; }
+  .ln-card h3 small { color: var(--muted); font-size: .7em; }
+  .ln-for { margin: 0 0 14px; font-size: 1.08rem; }
+  .ln-card h4 { margin: 0 0 6px; font: 700 .95rem/1.2 var(--read); color: var(--muted); }
+  .ln-card ul { margin: 0 0 14px; padding-left: 1.1em; color: var(--ink); }
+  .ln-card li { margin: 0 0 .35em; }
+  .ln-card li::marker { color: var(--c); }
+  .ln-meta { margin: 0; font-size: .92rem; color: var(--muted); }
+  .ln-meta + .ln-meta { margin-top: 6px; }
+  .ln-next .ln-card { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); border: 0; outline: 1.5px dashed color-mix(in oklab, var(--line) 50%, var(--c)); outline-offset: -1.5px; }
+
+  /* how to get it on Helios: two ways, each a few steps */
+  .ln-helios { padding: 8vh 0 10vh; }
+  .ln-note { margin: 0 0 28px; max-width: 64ch; font-size: 1.08rem; }
+  .ln-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .ln-way { padding: 24px 24px 22px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .ln-way h3 { margin: 0 0 4px; font: 700 1.35rem/1.15 var(--pixel); }
+  .ln-way > p { margin: 0 0 16px; color: var(--muted); }
+  .ln-way ol { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+  .ln-way li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+  .ln-way li::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--ink); color: var(--bg);
+    font: 700 .95rem/1 var(--pixel); }
+  .ln-way li > div { padding-top: 3px; }
+  .ln-way code { font: .92rem/1.5 var(--mono); }
+  .ln-cmd { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--term); color: var(--term-ink); }
+  .ln-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: none; border: 0; padding: 0; color: inherit; }
+  .ln-cmd button { flex: none; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .22); background: transparent; color: var(--term-ink); font: inherit; font-size: .85rem; cursor: pointer; }
+  .ln-cmd button:hover { background: rgba(255, 255, 255, .1); }
+  .ln-way .ln-go { margin-top: 8px; }
+  .ln-foot { padding: 0 0 60px; color: var(--faint); font-size: .95rem; }
+  .ln-foot a { color: var(--muted); }
+
+  @media (max-width: 860px) {
+    .ln-hero { height: auto; }
+    .ln-stage { position: relative; height: auto; overflow: visible; }
+    .ln-art { position: relative; height: 46vh; height: 46svh; overflow: hidden; }
+    .ln-side { position: static; transform: none; width: auto; opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; padding: 0 clamp(18px, 4vw, 40px); }
+    .ln-hint { display: none; }
+    .ln-ways { grid-template-columns: 1fr; }
+    .ln-talents { padding-top: 7vh; }
+  }
+  @media (max-width: 480px) { .ln-pick button { padding: 11px 10px 10px; } .ln-pick button b { font-size: 1.2rem; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="ln-hero" id="hero" aria-label="Hyperion's models">
+    <div class="ln-stage">
+      <div class="ln-art">
+        <canvas id="word" role="img" aria-label="NYX, in 3D, with a landscape inside it"></canvas>
+        <canvas id="wordflat" aria-hidden="true"></canvas>
+        <div class="ln-shadow" aria-hidden="true"></div>
+      </div>
+      <div class="ln-hint" id="hint" aria-hidden="true">Scroll</div>
+      <div class="ln-side off" id="side">
+        <h1 id="title">Hyperion's models</h1>
+        <div class="ln-pick" id="pick" role="radiogroup" aria-label="Pick a line"></div>
+        <p class="ln-say" id="say"></p>
+        <p class="ln-when" id="when"></p>
+        <a class="ln-go" id="go" href="#helios"></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="ln-talents ln-wrap" id="talents" aria-labelledby="talents-h">
+    <h2 id="talents-h">What its models can do</h2>
+    <p class="ln-sub" id="talents-sub"></p>
+    <div class="ln-cards" id="cards"></div>
+    <noscript><p>This page needs JavaScript to show the lines. <a href="/hyperion">Hyperion</a> has every model in words.</p></noscript>
+  </section>
+
+  <section class="ln-helios ln-wrap" id="helios" aria-labelledby="helios-h">
+    <h2 id="helios-h">Get it on Helios</h2>
+    <p class="ln-note" id="note">Helios has every model in one place: talk to Phaethon and it uses Kepler, Hermes and Orion as it needs them.</p>
+    <div class="ln-ways">
+      <div class="ln-way">
+        <h3>In your browser</h3>
+        <p>Nothing to install.</p>
+        <ol>
+          <li><div>Open Helios.<br><a class="ln-go" href="/helios/app/">Open Helios</a></div></li>
+          <li><div>Press <b>Sign in with GitHub</b>. No GitHub account? GitHub lets you make one on the way.</div></li>
+          <li><div>Pick a model on the orbit above the message box, and ask it anything.</div></li>
+        </ol>
+      </div>
+      <div class="ln-way">
+        <h3>On your computer</h3>
+        <p>Your own files, and the models in Terminal too.</p>
+        <ol>
+          <li><div>Install it: open <b>pca</b> and choose Helios, or paste this into Terminal (no password needed):
+            <div class="ln-cmd"><code id="install">curl -fsSL {{origin}}/helios/install.sh | sh</code><button type="button" data-copy="install">Copy</button></div>
+            <span class="ln-meta">On Windows, in PowerShell: <code>irm {{origin}}/helios/install.ps1 | iex</code></span></div></li>
+          <li><div>Get a free key at <a href="/helios/key">{{host}}/helios/key</a>, then type:
+            <div class="ln-cmd"><code id="login">helios login</code><button type="button" data-copy="login">Copy</button></div></div></li>
+          <li><div>Open the app:
+            <div class="ln-cmd"><code id="open">helios app</code><button type="button" data-copy="open">Copy</button></div></div></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+  <footer class="ln-foot ln-wrap"><a href="/hyperion">Hyperion, the chip they run on</a></footer>
+</main>
+<script type="application/json" id="lines-data">{{lines_json}}</script>
+<script src="/diceweb/js/gfx.js"></script>
+<script src="/diceweb/js/scape.js"></script>
+<script>
+(function () {
+  'use strict';
+  const DATA = JSON.parse(document.getElementById('lines-data').textContent);
+  const $ = (id) => document.getElementById(id);
+  const h = (tag, attrs, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) { if (v == null) continue; if (k === 'text') el.textContent = v; else if (k === 'style') el.setAttribute('style', v); else el.setAttribute(k, v); }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return el;
+  };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---- the lines: the newest trained one first, then the ones before it, then what's next ----
+  const trained = DATA.lines.filter((l) => l.status === 'trained');
+  const newest = trained[trained.length - 1];
+  const order = trained.slice().reverse().concat(DATA.lines.filter((l) => l.status !== 'trained'));
+  const byId = Object.fromEntries(DATA.lines.map((l) => [l.id, l]));
+  const kind = (l) => (l.status !== 'trained' ? 'next' : l === newest ? 'newest' : 'earlier');
+  const SAY = {     // a few words each; a line with none gets them from its numbers
+    nyx: 'Bigger, trained for longer, with new skills: charging cars and running buildings for Hermes, re-planning for Orion, several markets for Kepler.',
+    primal: 'The first line: every model small enough for the chip, every weight kept in int8, the way Hyperion keeps it.',
+    aether: 'Builds off Nyx: the same sizes, starting from everything Nyx learned and learning more.',
+  };
+  const WORLD = { nyx: { world: 'mountains', night: true }, primal: { world: 'forest' }, aether: { world: 'meadow' } };
+  const COLOUR = { kepler: '#6b6bf0', hermes: '#2f9be0', orion: '#8f5ee6', phaethon: '#e04e7f', 'phaethon-code': '#55a632' };
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // ---- the letters: the D's squares (15 tall, strokes 3 wide), drawn for these names; others from Pixelify Sans ----
+  const LETTERS = {"hand":{"A":["....###....","...#####...","..#######..",".####.####.","####...####","###.....###","###.....###","###.....###","###########","###########","###########","###.....###","###.....###","###.....###","###.....###"],"E":["###########","###########","###########","###........","###........","###........","########...","########...","########...","###........","###........","###........","###########","###########","###########"],"H":["###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###########","###########","###########","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###"],"I":["#########","#########","#########","...###...","...###...","...###...","...###...","...###...","...###...","...###...","...###...","...###...","#########","#########","#########"],"L":["###........","###........","###........","###........","###........","###........","###........","###........","###........","###........","###........","###........","###########","###########","###########"],"M":["####.....####","#####...#####","######.######","#############","###.#####.###","###..###..###","###...#...###","###.......###","###.......###","###.......###","###.......###","###.......###","###.......###","###.......###","###.......###"],"N":["####.....###","#####....###","######...###","#######..###","###.###..###","###..###.###","###..###.###","###...######","###...######","###....#####","###.....####","###......###","###......###","###......###","###......###"],"P":["#########..","##########.","###########","###....####","###.....###","###.....###","###....####","###########","##########.","#########..","###........","###........","###........","###........","###........"],"R":["#########..","##########.","###########","###....####","###.....###","###.....###","###....####","###########","##########.","#########..","###..####..","###...####.","###....####","###.....###","###.....###"],"T":["###########","###########","###########","....###....","....###....","....###....","....###....","....###....","....###....","....###....","....###....","....###....","....###....","....###....","....###...."],"X":["###.....###","###.....###","###.....###","####...####",".####.####.","..#######..","...#####...","....###....","...#####...","..#######..",".####.####.","####...####","###.....###","###.....###","###.....###"],"Y":["###.....###","###.....###","###.....###","####...####",".####.####.","..#######..","...#####...","....###....","....###....","....###....","....###....","....###....","....###....","....###....","....###...."]},"rest":{"B":["..#######..","..#######..","###########","###.....###","###.....###","###.....###","###.#######","###.#####..","###.#######","###.....###","###.....###","###.....###","###########","..#######..","..#######.."],"C":["..#######..","..#######..","###########","###.....###","###.....###","###.....###","###.....###","###........","###.....###","###.....###","###.....###","###.....###","###########","..#######..","..#######.."],"D":["#######....","#######....","#########..","###...###..","###...#####","###.....###","###.....###","###.....###","###.....###","###.....###","###...#####","###...###..","#########..","#######....","#######...."],"F":["#########..","#########..","###########","###.....###","###.....###","###........","#######....","#######....","#######....","###........","###........","###........","###........","###........","###........"],"G":["..#######..","..#######..","###########","###.....###","###.....###","###.....###","###.###.###","###.###....","###.#######","###...#####","###...#####","###.....###","###########","..#######..","..#######.."],"J":["..#######..","..#######..","..#########","........###","........###","........###","........###","........###","###.....###","###.....###","###.....###","###.....###","###########","..#######..","..#######.."],"K":["..###...###","..###...###","#####.#####","###...###..","###.#####..","###.###....","#######....","#####......","#######....","###.###....","###.#####..","###...###..","###...#####","###.....###","###.....###"],"O":["..#######..","..#######..","###########","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###########","..#######..","..#######.."],"Q":["..#######..","..#######..","###########","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###########","..#######..","..#######.."],"S":["..#######..","..#######..","###########","###.....###","###.....###","###........","#########..","..#######..","..#########","........###","###.....###","###.....###","###########","..#######..","..#######.."],"U":["###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###########","..#######..","..#######.."],"V":["###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","###.....###","#####.#####","..###.###..","..###.###..","..###.###..","..#######..","....###....","....###...."],"W":["###.........###","###.........###","###...###...###","###...###...###","###...###...###","###...###...###","###...###...###","###...###...###","###.#######.###","###.###.###.###","###.###.###.###","###.###.###.###","#######.#######","..###.....###..","..###.....###.."],"Z":["#########..","#########..","###########","###.....###","###.....###","........###","..#########","..#######..","#########..","###........","###.....###","###.....###","###########","..#########","..#########"]}};
+  function wordGrid(name) {
+    const rows = Array.from({ length: 15 }, () => '');
+    [...name.toUpperCase()].forEach((ch, i) => {
+      const g = LETTERS.hand[ch] || LETTERS.rest[ch] || (ch === ' ' ? Array(15).fill('.....') : null);
+      if (!g) return;
+      for (let r = 0; r < 15; r++) rows[r] += (rows[r] ? '..' : '') + (g[r] || '.'.repeat(g[0].length));
+    });
+    return rows;
+  }
+
+  // ---- the landscape inside the letters: one of DiceOS's worlds, the line's own ----
+  const G = window.DiceGfx;
+  const land = document.createElement('canvas');
+  const lg = land.getContext('2d');
+  let grid = [], GW = 0, GH = 15, PX = 12, scape = null;
+  const full = (x, r) => r >= 0 && r < GH && x >= 0 && x < GW && grid[r][x] === '#';
+  const ink = () => (document.documentElement.getAttribute('data-look') === 'dark' ? [232, 232, 240] : [17, 17, 19]);
+  function setWord(line) {
+    grid = wordGrid(line.name);
+    GW = grid[0].length;
+    PX = Math.max(6, Math.min(12, Math.floor(640 / GW)));      // a long name: smaller pixels, so the landscape stays quick
+    land.width = GW * PX; land.height = GH * PX;
+    const w = WORLD[line.id] || { world: 'hills', night: false };
+    try { scape = G && G.Scape ? new G.Scape({ world: w.world, night: !!w.night, W: land.width, H: land.height, seed: line.id, traced: false }) : null; } catch (e) { scape = null; }
+    if (gl) upload();
+  }
+  function paintLand(t) {
+    if (scape) scape.draw(lg, t, still);
+    else { const g = lg.createLinearGradient(0, 0, 0, land.height); g.addColorStop(0, '#5d9fe6'); g.addColorStop(0.6, '#e6f2f9'); g.addColorStop(0.61, '#82b56c'); g.addColorStop(1, '#4f8c42'); lg.fillStyle = g; lg.fillRect(0, 0, land.width, land.height); }
+    const c = ink();
+    lg.fillStyle = 'rgb(' + c.join(',') + ')';
+    for (let r = 0; r < GH; r++) for (let x = 0; x < GW; x++) {
+      if (!full(x, r)) continue;
+      const X = x * PX, Y = r * PX;
+      if (!full(x - 1, r)) lg.fillRect(X, Y, 1, PX);
+      if (!full(x + 1, r)) lg.fillRect(X + PX - 1, Y, 1, PX);
+      if (!full(x, r - 1)) lg.fillRect(X, Y, PX, 1);
+      if (!full(x, r + 1)) lg.fillRect(X, Y + PX - 1, PX, 1);
+    }
+  }
+  function flatWord(ctx, W, H) {        // for a browser without WebGL
+    const u = Math.max(1, Math.floor(Math.min(W / GW, H / GH))), ox = Math.floor((W - u * GW) / 2), oy = Math.floor((H - u * GH) / 2);
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = false;
+    for (let r = 0; r < GH; r++) for (let x = 0; x < GW; x++) if (full(x, r)) ctx.drawImage(land, x * PX, r * PX, PX, PX, ox + x * u, oy + r * u, u, u);
+  }
+
+  // ---- 3D: the front page's D, made of a whole word ----
+  const cv = $('word'), flat = $('wordflat');
+  const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
+  if (!gl) document.documentElement.classList.add('nogl');
+  const DEPTH = 2.6;
+  function mesh() {
+    const v = [];
+    const quad = (a, b, c, d, n, uv, f) => { for (const i of [0, 1, 2, 0, 2, 3]) { const p = [a, b, c, d][i]; v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv ? uv[i][0] : 0, uv ? uv[i][1] : 0, f); } };
+    const z1 = DEPTH / 2, z0 = -DEPTH / 2;
+    for (let r = 0; r < GH; r++) for (let x = 0; x < GW; x++) {
+      if (!full(x, r)) continue;
+      const X0 = x - GW / 2, X1 = X0 + 1, Y1 = GH / 2 - r, Y0 = Y1 - 1;
+      const u0 = x / GW, u1 = (x + 1) / GW, v0 = r / GH, v1 = (r + 1) / GH;
+      quad([X0, Y0, z1], [X1, Y0, z1], [X1, Y1, z1], [X0, Y1, z1], [0, 0, 1], [[u0, v1], [u1, v1], [u1, v0], [u0, v0]], 1);
+      quad([X1, Y0, z0], [X0, Y0, z0], [X0, Y1, z0], [X1, Y1, z0], [0, 0, -1], null, 0);
+      if (!full(x - 1, r)) quad([X0, Y0, z0], [X0, Y0, z1], [X0, Y1, z1], [X0, Y1, z0], [-1, 0, 0], null, 0);
+      if (!full(x + 1, r)) quad([X1, Y0, z1], [X1, Y0, z0], [X1, Y1, z0], [X1, Y1, z1], [1, 0, 0], null, 0);
+      if (!full(x, r - 1)) quad([X0, Y1, z1], [X1, Y1, z1], [X1, Y1, z0], [X0, Y1, z0], [0, 1, 0], null, 0);
+      if (!full(x, r + 1)) quad([X0, Y0, z0], [X1, Y0, z0], [X1, Y0, z1], [X0, Y0, z1], [0, -1, 0], null, 0);
+    }
+    return new Float32Array(v);
+  }
+  let prog, tex, buf, count = 0, U = {};
+  function upload() {
+    const data = mesh();
+    count = data.length / 9;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  }
+  if (gl) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec3 aP; attribute vec3 aN; attribute vec2 aU; attribute float aF;' +
+      'uniform mat4 uM; uniform mat4 uV; varying vec3 vN; varying vec2 vU; varying float vF;' +
+      'void main() { vN = mat3(uM) * aN; vU = aU; vF = aF; gl_Position = uV * uM * vec4(aP, 1.0); }'));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'precision mediump float; uniform sampler2D uT; uniform vec3 uInk; uniform vec3 uL; uniform float uNight;' +
+      'varying vec3 vN; varying vec2 vU; varying float vF;' +
+      'void main() { vec3 n = normalize(vN); float l = max(dot(n, normalize(uL)), 0.0);' +
+      '  if (vF > 0.5) { gl_FragColor = vec4(texture2D(uT, vU).rgb, 1.0); return; }' +
+      '  float k = 0.55 + 0.75 * l + 0.18 * n.y; vec3 c = uInk * k; gl_FragColor = vec4(mix(c, uInk * 1.6, uNight * 0.15), 1.0); }'));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    [['aP', 3, 0], ['aN', 3, 3], ['aU', 2, 6], ['aF', 1, 8]].forEach(([name, n, off]) => {
+      const loc = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 36, off * 4);
+    });
+    for (const n of ['uM', 'uV', 'uT', 'uInk', 'uL', 'uNight']) U[n] = gl.getUniformLocation(prog, n);
+    tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+  }
+  const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
+  const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); };
+  const trans = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  const rotY = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
+  const rotX = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
+  const scale = (k) => new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1]);
+
+  // ---- picking a line: the name turns over to the new one, and everything below follows ----
+  let line = newest, flip = null;
+  function pick(id, how) {
+    const next = byId[id] || newest;
+    if (next === line && how !== 'first') return;
+    if (how === 'first' || still || !gl) { line = next; setWord(line); }
+    else flip = { to: next, t0: performance.now(), swapped: false };
+    line = next;
+    draw();
+    if (how === 'click') history.replaceState(null, '', next === newest ? location.pathname : '#' + next.id);
+  }
+  function drawPick() {
+    const box = $('pick');
+    box.replaceChildren(...order.map((l) => {
+      const on = l === line, k = kind(l);
+      const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), tabindex: on ? '0' : '-1', 'data-line': l.id },
+        h('b', { text: l.name }), h('small', { text: k === 'newest' ? 'Newest: on Helios' : k === 'next' ? 'Next: training soon' : l === trained[0] ? 'The first' : 'Earlier' }));
+      b.addEventListener('click', () => pick(l.id, 'click'));
+      return b;
+    }));
+  }
+  $('pick').addEventListener('keydown', (e) => {
+    const i = order.indexOf(line), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    pick(order[(i + d + order.length) % order.length].id, 'click');
+    const on = $('pick').querySelector('[aria-checked="true"]');
+    if (on) on.focus();
+  });
+  function draw() {
+    const k = kind(line);
+    drawPick();
+    $('title').textContent = 'Hyperion\'s models: the ' + line.name + ' line';
+    cv.setAttribute('aria-label', line.name.toUpperCase() + ', in 3D, with a landscape inside it');
+    document.title = line.name + ' · Hyperion\'s models';
+    const when = k === 'next' ? 'Training next, on ' + line.gpu + ': about ' + line.hours + ' hours.'
+      : 'Trained in ' + line.when + ' on ' + line.gpu + ', in ' + line.hours + ' hours.';
+    $('say').textContent = SAY[line.id] || (k === 'next' ? 'The next line.' : 'A line of Hyperion\'s models.');
+    $('when').textContent = when;
+    const go = $('go');
+    if (k === 'earlier') { go.textContent = 'Try ' + line.name + ' live'; go.href = '/hyperion/try'; }
+    else { go.textContent = k === 'newest' ? 'Get ' + line.name + ' on Helios' : 'Get ' + newest.name + ' on Helios meanwhile'; go.href = '#helios'; }
+    $('talents-h').textContent = k === 'next' ? 'What ' + line.name + ' will do' : 'What ' + line.name + ' can do';
+    $('talents-sub').textContent = k === 'next'
+      ? 'Not trained yet. Here\'s what each model is set to learn.' + (DATA.lts && DATA.lts.some((x) => x.of === line.id) ? ' Its first version will also be kept as-is for a year (' + DATA.lts.find((x) => x.of === line.id).name + '): the same files, so the same answers.' : '')
+      : 'Five models, each good at one thing. Phaethon is the one you talk to, and it calls the others when it needs them.';
+    $('talents').classList.toggle('ln-next', k === 'next');
+    $('cards').replaceChildren(...DATA.families.map((f) => {
+      const m = f.lines[line.id] || {};
+      return h('article', { class: 'ln-card', id: f.slug, style: '--c: ' + (COLOUR[f.slug] || '#7b8cff') },
+        h('h3', {}, h('i'), h('span', {}, f.name, h('small', { text: (m.name || '').slice(f.name.length) }))),
+        h('p', { class: 'ln-for', text: cap(f['for']) }),
+        m.new && m.new.length ? [h('h4', { text: k === 'next' ? 'What it will learn' : k === 'newest' ? 'New in ' + line.name : 'What it does in ' + line.name }),
+          h('ul', {}, m.new.map((x) => h('li', { text: x })))] : null,
+        m.size ? h('p', { class: 'ln-meta', text: 'Size: ' + m.size }) : null,
+        m.results ? h('p', { class: 'ln-meta', text: 'Measured: ' + m.results }) : null);
+    }));
+    $('note').textContent = k === 'newest' ? 'Helios runs ' + line.name + ', the newest line: there\'s nothing to choose. Talk to Phaethon and it uses Kepler, Hermes and Orion as it needs them.'
+      : k === 'next' ? line.name + ' isn\'t trained yet. Once it is, it comes to Helios; until then Helios runs ' + newest.name + '.'
+      : 'Helios runs ' + newest.name + ', the newest line, which does everything ' + line.name + ' did and more. To see ' + line.name + ' itself, try it live on this website.';
+  }
+
+  // ---- arriving: #nyx picks a line, #kepler shows that model's card ----
+  function arrive() {
+    const tag = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    if (byId[tag]) { pick(tag, line === byId[tag] ? 'first' : 'hash'); return; }
+    if (DATA.families.some((f) => f.slug === tag)) {
+      const card = $(tag);
+      if (card) { document.querySelectorAll('.ln-card.here').forEach((c) => c.classList.remove('here')); card.classList.add('here'); card.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); }
+    }
+  }
+  setWord(line);
+  draw();
+  addEventListener('hashchange', arrive);
+
+  // ---- scrolling: the name moves aside, the choice of lines comes in ----
+  const hero = $('hero'), side = $('side'), hint = $('hint'), shadow = document.querySelector('.ln-shadow');
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const narrow = () => innerWidth <= 860;
+  let prog01 = 0, eased = 0, px = 0, py = 0, tx = 0, ty = 0;
+  function onScroll() {
+    const r = hero.getBoundingClientRect();
+    prog01 = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
+  }
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('pointermove', (e) => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+  onScroll();
+  side.addEventListener('focusin', () => {         // reaching the choices by keyboard: bring them into view
+    if (!narrow() && eased < 0.45) scrollTo({ top: hero.offsetTop + (hero.offsetHeight - innerHeight) * 0.5, behavior: 'auto' });
+  });
+  if (location.hash) {                                  // a link to a line or a model: past the opening, straight to it
+    const tag = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    if (byId[tag]) { pick(tag, 'first'); if (!narrow()) { scrollTo(0, hero.offsetTop + (hero.offsetHeight - innerHeight) * 0.5); onScroll(); eased = prog01; } }
+    else setTimeout(arrive, 60);
+  }
+
+  // ---- every frame ----
+  let last = 0;
+  const t0 = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    const t = (now - t0) / 1000;
+    let turn = 0;
+    if (flip) {                                          // over to the new name: half a turn out, swap, half a turn in
+      const k = Math.min(1, (now - flip.t0) / 560);
+      if (k >= 0.5 && !flip.swapped) { flip.swapped = true; setWord(flip.to); }
+      turn = (k < 0.5 ? smooth(0, 0.5, k) : smooth(0.5, 1, k) - 1) * Math.PI / 2;
+      if (k >= 1) { flip = null; turn = 0; }
+    }
+    if (now - last > 33) { last = now; paintLand(t); if (gl) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, land); } }
+    eased += (prog01 - eased) * (still ? 1 : 0.12);
+    px += (tx - px) * 0.05; py += (ty - py) * 0.05;
+    const n = narrow(), move = n ? 0 : smooth(0.04, 0.4, eased), show = n ? 1 : smooth(0.12, 0.42, eased);
+    side.style.opacity = show.toFixed(3);
+    side.classList.toggle('off', !n && show < 0.05);
+    hint.style.opacity = (1 - smooth(0.0, 0.06, eased)).toFixed(2);
+    if (!gl) {
+      flat.width = 1200; flat.height = 300;
+      flatWord(flat.getContext('2d'), 1200, 300);
+      flat.style.transform = 'translate(calc(-50% - ' + (move * 24) + 'vw), -50%) scale(' + (1 - move * 0.45) + ')';
+      return;
+    }
+    const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const asp = W / H, fov = 0.5, dist = 46, viewH = 2 * dist * Math.tan(fov / 2), viewW = viewH * asp;
+    const fit = Math.min(1, (viewW * 0.72) / GW, (viewH * 0.56) / GH);           // the whole name, as big as fits
+    const aside = Math.min(1, (viewW * 0.46) / (GW * fit));                       // and moved aside, as big as fits the left
+    const k = fit * (1 - move * (1 - Math.min(0.86, aside)));
+    const sway = still ? 0 : Math.sin(t * 0.45) * 0.14, nod = still ? 0 : Math.sin(t * 0.33) * 0.05;
+    const ry = sway + px * 0.22 + move * 0.3 + turn, rx = -0.1 + nod + py * 0.14;
+    const x = -move * viewW * 0.23;
+    const M = mul(trans(x, 0, -dist), mul(rotY(ry), mul(rotX(rx), scale(k))));
+    gl.uniformMatrix4fv(U.uM, false, M);
+    gl.uniformMatrix4fv(U.uV, false, persp(fov, asp, 1, 200));
+    gl.uniform1i(U.uT, 0);
+    const dark = document.documentElement.getAttribute('data-look') === 'dark';
+    gl.uniform3fv(U.uInk, dark ? [0.2, 0.2, 0.25] : [0.11, 0.11, 0.13]);
+    gl.uniform3fv(U.uL, [-0.5, 0.8, 0.6]);
+    gl.uniform1f(U.uNight, dark ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    shadow.style.setProperty('--sx', (50 + (x / viewW) * 100) + '%');
+    shadow.style.setProperty('--sw', Math.min(70, (GW * k / viewW) * 80) + 'vw');
+    shadow.style.top = 'calc(50% + ' + ((GH / 2 * k + 0.6) / viewH * 100).toFixed(2) + '%)';
+  }
+  requestAnimationFrame(frame);
+
+  // ---- copying a command ----
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+    const text = $(b.dataset.copy).textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1600); },
+      () => { const r = document.createRange(); r.selectNodeContents($(b.dataset.copy)); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  }));
+})();
+</script>
+</body>
+</html>
