@@ -159,7 +159,7 @@ class Helios(unittest.TestCase):
         where, state, half = self.start()
         self.assertTrue(where.startswith('https://github.com/login/oauth/authorize?'))
         self.assertIn('client_id=gh_app', where)
-        self.assertIn('redirect_uri=http%3A%2F%2Fdjp7.pythonanywhere.com%2Fhelios%2Fgithub%2Fback', where)
+        self.assertIn('redirect_uri=https%3A%2F%2Fdjp7.pythonanywhere.com%2Fhelios%2Fgithub%2Fback', where)   # (https, though its WSGI says http)
         self.assertIn('scope=&', where + '&')                                    # nothing but who they are
         self.assertEqual(half, state)
         self.gh.people['ghcode'] = (4242, 'Dhruv')
@@ -235,6 +235,71 @@ class Helios(unittest.TestCase):
             self.assertIn('github.com', self.page('/helios/github', ip='10.7.7.7')[1]['Location'])
         self.assertEqual(self.page('/helios/github', ip='10.7.7.7')[1]['Location'], '/helios/app/?signin=busy')
         self.assertIn('github.com', self.page('/helios/github', ip='10.7.7.8')[1]['Location'])
+
+    def test_github_is_sent_back_to_the_https_address_and_the_token_swap_says_the_same(self):
+        self.gh.people['ghcode'] = (4242, 'Dhruv')
+        _, state, half = self.start()
+        self.back(state, half)
+        swap = [c for c in self.gh.calls if c['url'].endswith('/access_token')][-1]
+        self.assertEqual(swap['form']['redirect_uri'], 'https://djp7.pythonanywhere.com/helios/github/back')
+        code, hdrs = self.page('/helios/github', host='localhost:8000')                  # (not PythonAnywhere: as asked)
+        self.assertIn('redirect_uri=http%3A%2F%2Flocalhost%3A8000', hdrs['Location'])
+
+    # ── connecting a computer (helios login) ──
+    def link(self, ip='10.0.0.9'):
+        code, _, got = self.api('/helios/v1/link', {}, headers={'HTTP_X_HELIOS': ''}, ip=ip)
+        self.assertEqual(code, 200, got)
+        return got
+
+    def collect(self, ticket):
+        saved, self.cookie = self.cookie, ''
+        try:
+            return self.api('/helios/v1/link/' + ticket, headers={'HTTP_X_HELIOS': ''})
+        finally:
+            self.cookie = saved
+
+    def test_connecting_a_computer_hands_it_a_key_once(self):
+        got = self.link()
+        self.assertRegex(got['code'], r'^[A-Z2-9]{4}-[A-Z2-9]{4}$')
+        self.assertEqual(got['url'], 'https://djp7.pythonanywhere.com/helios/key?link=' + got['code'].replace('-', ''))
+        self.assertEqual(self.collect(got['ticket'])[0], 202)                                # nobody's pressed Connect yet
+        code, hdrs = self.page('/helios/key?link=' + got['code'].lower())
+        self.assertEqual(hdrs['Location'], '/helios/app#link=' + got['code'].replace('-', ''))
+        self.assertEqual(self.page('/helios/key?link=<script>')[1]['Location'], '/helios/app#key')
+        self.sign_in()
+        self.assertEqual(self.api('/helios/api/link', {'code': got['code'], 'ok': True})[0], 200)
+        code, _, out = self.collect(got['ticket'])
+        self.assertEqual(code, 200)
+        self.assertEqual(out['who'], '@Dhruv')
+        self.assertEqual(self.with_key(out['key'], '/helios/v1/me')[0], 200)               # it works
+        self.assertEqual(self.collect(got['ticket'])[0], 404)                                # and only once
+        for name in os.listdir(self.home):
+            if os.path.isfile(os.path.join(self.home, name)):
+                with open(os.path.join(self.home, name), encoding='utf-8') as f:
+                    self.assertNotIn(out['key'], f.read(), name)                           # never kept, only its hash
+        self.assertEqual(self.api('/helios/api/link', {'code': got['code'], 'ok': True})[0], 404)   # used
+
+    def test_connecting_can_be_cancelled_and_runs_out(self):
+        got = self.link()
+        self.sign_in()
+        self.assertEqual(self.api('/helios/api/link', {'code': got['code'], 'ok': False})[0], 200)
+        self.assertEqual(self.collect(got['ticket'])[0], 403)
+        got = self.link()
+        with mock.patch('time.time', return_value=__import__('time').time() + 11 * 60):
+            self.assertEqual(self.collect(got['ticket'])[0], 404)
+            self.assertEqual(self.api('/helios/api/link', {'code': got['code'], 'ok': True})[0], 404)
+        self.assertEqual(self.collect('not-a-ticket')[0], 404)
+        self.assertEqual(self.api('/helios/api/link', {'code': 'nonsense', 'ok': True})[0], 404)
+
+    def test_connecting_needs_the_signed_in_app_and_is_rate_limited(self):
+        got = self.link()
+        self.assertEqual(self.api('/helios/api/link', {'code': got['code'], 'ok': True})[0], 401)       # signed out
+        self.sign_in()
+        self.assertEqual(self.api('/helios/api/link', {'code': got['code'], 'ok': True}, headers={'HTTP_X_HELIOS': ''})[0], 403)
+        self.assertEqual(self.collect(got['ticket'])[0], 202)
+        for _ in range(site_helios.LINKS_PER_IP):
+            self.link(ip='10.6.6.6')
+        self.assertEqual(self.api('/helios/v1/link', {}, headers={'HTTP_X_HELIOS': ''}, ip='10.6.6.6')[0], 429)
 
     def test_the_old_email_sign_in_is_gone(self):
         for what in ('signin', 'verify', 'resend'):

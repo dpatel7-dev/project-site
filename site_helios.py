@@ -18,6 +18,13 @@ What the key opens is Helios's gateway, /helios/v1/ (and nothing else on the web
     POST /helios/v1/run                Kepler, Hermes and Orion: {"input": {"do": ...}}, 202-style the same way:
     GET  /helios/v1/status/<id>            {"id", "status", "output"} until COMPLETED
     POST /helios/v1/peachytime         wake a model before asking it ({"model": "all"})
+    POST /helios/v1/link               (no key yet) connect Helios on a computer: a code to show, and a ticket
+    GET  /helios/v1/link/<ticket>          ask here until the person pressed Connect: then the key, once
+
+Connecting a computer (what `helios login` does): the computer asks for a link and shows its code; the browser opens
+/helios/key?link=CODE, the person signs in with GitHub, checks the code matches, and presses Connect. The next time
+the computer asks with its ticket (which only it has), the website makes the account a new key (the old one stops)
+and hands it over, once. The key is never kept anywhere, only its hash, as always.
 An enterprise key works on the same addresses (the website passes it to its own gateway), so the app needs one
 address for both.
 
@@ -41,6 +48,7 @@ account only as a keyed hash of its number (to find it again when they sign in) 
   accounts.json   accounts: @name, key's start and hash, limit, made, last used, off or not
   sessions.json   signed-in browsers (hashes of their cookies), 30 days each
   github.json     sign-ins on their way to GitHub and back (hashed, 10 minutes each)
+  links.json      computers waiting to be connected (hashed codes and tickets, 10 minutes each)
   usage.json      requests per account per day, the website's per day, and the month's spending
   jobs.json       whose RunPod job is whose (so nobody can read another's), a day at a time
 """
@@ -77,6 +85,9 @@ STARTS_ALL = 1000            # sign-ins the website starts in an hour
 GITHUB = 'https://github.com'
 GITHUB_API = 'https://api.github.com'
 BACK = '/helios/github/back'  # where GitHub sends people back (the OAuth app's "Authorization callback URL")
+LINK_MINUTES = 10            # how long a computer waits to be connected
+LINKS_PER_IP = 12            # computers that can ask to be connected from one address in an hour
+LINK_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'     # (no 0/O, 1/I: it's read off a screen)
 BAD_KEYS = 30                # wrong keys from one address in an hour
 WAIT = 4                     # seconds a request waits for a model before it hands back a job to ask about (few workers here)
 RETRY = 5
@@ -427,11 +438,18 @@ def _cookie(environ):
 
 
 def _secure(environ):
-    return environ.get('wsgi.url_scheme') == 'https' or environ.get('HTTP_X_FORWARDED_PROTO') == 'https'
+    """Is this request over HTTPS? PythonAnywhere's WSGI says "http" even when it is, so its addresses count as HTTPS
+    (as in site_app.origin): GitHub has to be sent back to exactly the https:// address in its OAuth app."""
+    host = (environ.get('HTTP_HOST') or '').split(':')[0].lower()
+    return (environ.get('wsgi.url_scheme') == 'https' or environ.get('HTTP_X_FORWARDED_PROTO') == 'https'
+            or host.endswith('.pythonanywhere.com'))
 
 
 def here(environ):
     """This website's own address: the main one, or the backup's (it has its own accounts and keys)."""
+    public = os.environ.get('SITE_PUBLIC_URL', '').rstrip('/')
+    if public:
+        return public
     host = (environ.get('HTTP_HOST') or environ.get('SERVER_NAME') or '').strip().lower()
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,200}(:[0-9]{1,5})?', host):
         return MAIN
@@ -638,10 +656,81 @@ def me(environ, aid, a, cfg, now, how):
             'capabilities': {'files': 'attach', 'connectors': False}}
 
 
+# ── connecting a computer ──────────────────────────────────────────────────────────────────────────────────────
+def _code(text):
+    """A link code as typed or shown (abcd-2345, ABCD 2345...) -> 'ABCD2345', or ''."""
+    c = re.sub(r'[\s-]', '', str(text or '')).upper()
+    return c if re.fullmatch('[%s]{8}' % LINK_ALPHABET, c) else ''
+
+
+def link_start(ip, now):
+    """(code, ticket) for a computer to connect, or (None, (status, why))."""
+    if _count('links-ip.json', ip, now) >= LINKS_PER_IP:
+        return None, ('429 Too Many Requests', 'That\'s a lot of connecting. Try again in an hour.')
+    _count('links-ip.json', ip, now, add=True)
+    code = ''.join(secrets.choice(LINK_ALPHABET) for _ in range(8))
+    ticket = secrets.token_urlsafe(32)
+    with _locked():
+        links = {k: v for k, v in _read('links.json', {}).items() if v['until'] > now}
+        links[sha(code)] = {'ticket': sha(ticket), 'until': int(now + LINK_MINUTES * 60), 'state': 'waiting'}
+        _write('links.json', links)
+    return (code, ticket), None
+
+
+def link_answer(code, aid, ok, now):
+    """The signed-in person pressed Connect (ok) or Cancel for this code. None, or (status, why)."""
+    c = _code(code)
+    with _locked():
+        links = {k: v for k, v in _read('links.json', {}).items() if v['until'] > now}
+        L = links.get(sha(c)) if c else None
+        if L and L['state'] == 'waiting':
+            L.update(state='yes', acct=aid) if ok else L.update(state='no')
+        _write('links.json', links)
+    if not L or L.get('acct', aid) != aid:
+        return ('404 Not Found', 'That code ran out (or was used). On your computer, run helios login again.')
+    return None
+
+
+def link_collect(ticket, now):
+    """(status, answer) for a computer asking about its ticket. Once the person pressed Connect, the account's new
+    key is made right then and handed over (the old one stops); it's never kept anywhere, only its hash."""
+    t = str(ticket or '')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{20,64}', t):
+        return '404 Not Found', {'error': 'No link like that. Run helios login again.'}
+    with _locked():
+        links = {k: v for k, v in _read('links.json', {}).items() if v['until'] > now}
+        hit = next(((k, v) for k, v in links.items() if hmac.compare_digest(v['ticket'], sha(t))), None)
+        if hit and hit[1]['state'] != 'waiting':
+            links.pop(hit[0])
+        _write('links.json', links)
+    if not hit:
+        return '404 Not Found', {'error': 'That ran out. Run helios login again.'}
+    L = hit[1]
+    if L['state'] == 'waiting':
+        return '202 Accepted', {'status': 'waiting', 'retry': 2}
+    if L['state'] == 'no':
+        return '403 Forbidden', {'error': 'Cancelled in the browser.'}
+    a = _read('accounts.json', {}).get(L.get('acct'))
+    if not a or a.get('off'):
+        return '403 Forbidden', {'error': 'That Helios account is turned off.'}
+    key = make_key(L['acct'], now)
+    return ('200 OK', {'key': key, 'who': a.get('shown')}) if key else ('404 Not Found', {'error': 'No account like that.'})
+
+
 def gateway(environ, start_response, rest, method):
     cfg = config()
     now = time.time()
     ip = _ip(environ)
+    if rest == ['link'] and method == 'POST':                              # a computer, with no key yet
+        got, no = link_start(ip, now)
+        if no:
+            return _send(start_response, no[0], {'error': no[1]})
+        code, ticket = got
+        return _send(start_response, '200 OK', {'code': code[:4] + '-' + code[4:], 'ticket': ticket, 'minutes': LINK_MINUTES,
+                                                'url': here(environ) + '/helios/key?link=' + code})
+    if len(rest) == 2 and rest[0] == 'link' and method == 'GET':
+        st, out = link_collect(rest[1], now)
+        return _send(start_response, st, out)
     key = _bearer(environ)
     if key.startswith('aeg_'):                                            # an enterprise key: the website's own gateway for it
         return site_aegis.route(environ, start_response, '/aegis/v1/' + '/'.join(rest), method)
@@ -801,6 +890,12 @@ def account_api(environ, start_response, rest, method):
         line = login_line(environ)
         return _send(start_response, '200 OK', {'key': key, 'login': line, 'copy': copy_of(environ), 'site': here(environ),
                                                 'note': 'Shown once. On your computer: %s, then paste it.' % line})
+    if rest == ['link']:
+        ask = _json(environ) or {}
+        if a.get('off'):
+            return _send(start_response, '403 Forbidden', {'error': 'This Helios account has been turned off.'})
+        no = link_answer(ask.get('code'), aid, ask.get('ok') is True, now)
+        return _send(start_response, no[0], {'error': no[1]}) if no else _send(start_response, '200 OK', {'ok': True})
     if rest == ['signout']:
         end_session(h)
         return _send(start_response, '200 OK', {'ok': True}, [set_cookie(environ, '', days=0)])
@@ -852,7 +947,9 @@ def route(environ, start_response, path, method):
             print('helios: %s: %s' % (type(e).__name__, e), file=sys.stderr)
             return _back_to_app(start_response, 'failed', environ)
     if path in ('/helios/key', '/helios/key/'):
-        start_response('302 Found', [('Location', '/helios/app#key'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
+        q = urllib.parse.parse_qs(environ.get('QUERY_STRING') or '')
+        c = _code((q.get('link') or [''])[0])
+        start_response('302 Found', [('Location', '/helios/app#' + ('link=' + c if c else 'key')), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
         return [b'']
     if path in ('/helios/app', '/helios/app/') or path.startswith('/helios/app/'):
         if method not in ('GET', 'HEAD'):
