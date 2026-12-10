@@ -45,6 +45,24 @@
   .checks { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
   .checks label { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--ink); }
   .log { font: 500 .8rem/1.6 var(--mono); color: var(--muted); max-height: 320px; overflow: auto; }
+  .ent { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 14px; }
+  .ent.is-off { border-style: dashed; opacity: .8; }
+  .ent-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .ent-head b { font-size: 1.05rem; }
+  .ent-head .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .ent-head .acts button, .ent .mini { padding: 6px 9px; font-size: .8rem; }
+  .ent h3 { margin: 16px 0 4px; font-size: .78rem; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+  .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 4px 18px; }
+  .lines .line-name { color: var(--gold); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; margin-top: 4px; }
+  .lines label { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; color: var(--ink); }
+  .lines label small { display: block; color: var(--faint); }
+  .nums { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .nums > div { width: 190px; }
+  .saved { color: var(--ok); font-size: .82rem; min-height: 1.2em; }
+  select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #0d0c09; color: var(--ink); font: inherit; }
+  tr.edit td { background: #100e0a; }
+  .scroll { overflow-x: auto; max-width: 100%; }
+  @media (max-width: 560px) { .ent th:nth-child(2), .ent td:nth-child(2) { display: none; } main { padding: 24px 12px 60px; } .card { padding: 16px; } }
   .hidden { display: none; }
   .note { color: var(--faint); font-size: .85rem; }
 </style>
@@ -81,6 +99,26 @@
       <p class="sub">On demand: each one sleeps until someone sends a request. Waking Kimi K3 takes a few minutes.</p>
       <div class="grid" id="eps"></div>
       <p class="note" id="k3"></p>
+      <p class="note" id="nyxspend"></p>
+    </section>
+
+    <section class="card">
+      <h2>Enterprises</h2>
+      <p class="sub">A company, the models its keys open, and how much they can use. Tick or untick a model and every key the company has follows at once.</p>
+      <div id="ents"></div>
+      <div class="say" id="eksay" role="status"></div>
+      <div class="secret hidden" id="eout"></div>
+      <h3 class="note" style="margin-top:22px">Add an enterprise</h3>
+      <div class="grid">
+        <div><label for="ename">Company</label><input type="text" id="ename" maxlength="80" placeholder="Acme Robotics"></div>
+        <div><label for="edays">For how many days (empty: no end)</label><input type="number" id="edays" min="1" max="3650"></div>
+        <div><label for="eper">Requests a day, each key</label><input type="number" id="eper" min="1" value="500"></div>
+        <div><label for="eall">Requests a day, the whole company (empty: no limit)</label><input type="number" id="eall" min="1"></div>
+      </div>
+      <label>Models</label><div class="lines" id="emodels"></div>
+      <label for="enote">A note for yourself</label><input type="text" id="enote" maxlength="300">
+      <div class="row"><button class="main" id="eadd">Add the enterprise</button></div>
+      <div class="say" id="esay" role="status"></div>
     </section>
 
     <section class="card">
@@ -88,10 +126,12 @@
       <p class="sub">A claim link is best: they open it once and see their key; you never see it, and it only works for 48 hours.</p>
       <div class="grid">
         <div><label for="mname">Who</label><input type="text" id="mname" maxlength="80" placeholder="Name or company"></div>
+        <div><label for="morg">Enterprise</label><select id="morg"></select></div>
         <div><label for="mdays">For how many days (empty: no end)</label><input type="number" id="mdays" min="1" max="3650"></div>
         <div><label for="mper">Requests a day</label><input type="number" id="mper" min="1" value="500"></div>
       </div>
-      <label>Models</label><div class="checks" id="mmodels"></div>
+      <div id="mmodelsbox"><label>Models</label><div class="lines" id="mmodels"></div></div>
+      <p class="note hidden" id="morgnote">The key opens the enterprise's models, and they change when the enterprise's do.</p>
       <label for="mnote">A note for yourself</label><input type="text" id="mnote" maxlength="300">
       <div class="row"><button class="main" id="mlink">Make a claim link</button><button id="mkey">Make the key now (shown once)</button></div>
       <div class="say" id="msay" role="status"></div>
@@ -99,8 +139,9 @@
     </section>
 
     <section class="card">
-      <h2>People with access</h2>
-      <table><thead><tr><th>Who</th><th>Since</th><th>Today</th><th>Models</th><th>State</th><th></th></tr></thead><tbody id="members"></tbody></table>
+      <h2>Keys of their own</h2>
+      <p class="sub">Keys that aren't part of an enterprise. Each one has its own models.</p>
+      <div class="scroll"><table><thead><tr><th>Who</th><th>Since</th><th>Today</th><th>Models</th><th>State</th><th></th></tr></thead><tbody id="members"></tbody></table></div>
       <p class="note" id="claims"></p>
       <div class="secret hidden" id="rout"></div>
     </section>

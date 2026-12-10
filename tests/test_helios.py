@@ -39,13 +39,19 @@ class PretendRunPod:
             return 200, {'workers': {'idle': self.warm, 'initializing': 0}, 'jobs': {}}
         if url.endswith('/run'):
             self.jobs += 1
-            kind = 'chat' if 'messages' in body['input'] else body['input'].get('do', 'x')
+            inp = body['input']
+            if 'openai_route' in inp:                      # RunPod's vLLM worker: its OpenAI route, as a job
+                kind = 'wake' if inp['openai_input'].get('max_tokens') == 1 else 'vchat'
+            else:
+                kind = 'chat' if 'messages' in inp else inp.get('do', 'x')
             return 200, {'id': '%s-job-%04d' % (kind, self.jobs), 'status': 'IN_QUEUE'}
-        if '/status/chat-job-' in url:
+        if '/status/chat-job-' in url or '/status/vchat-job-' in url:
             st = self.chat.pop(0) if len(self.chat) > 1 else self.chat[0]
             out = {'id': url.rsplit('/', 1)[1], 'status': st, 'executionTime': 3600000, 'delayTime': 1000}
             if st == 'COMPLETED':
                 out['output'] = {'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': 'Hello from Phaethon-Nyx.'}}], 'model': 'x'}
+                if '/vchat-' in url:                       # (the vLLM worker hands back a list)
+                    out['output'] = [out['output']]
             return 200, out
         if '/status/' in url:
             return 200, {'id': url.rsplit('/', 1)[1], 'status': 'COMPLETED', 'executionTime': 2000, 'output': {'text': 'Planned by Orion.'}}
@@ -415,8 +421,49 @@ class Helios(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(got['choices'][0]['message']['content'], 'Hello from Phaethon-Nyx.')
         self.assertEqual(got['model'], 'phaethon-nyx')
-        self.assertEqual(self.api('/helios/v1/me')[2]['today'], 1)
+        self.assertEqual(self.api('/helios/v1/me')[2]['today'], 2)                             # (Phaethon-Nyx uses 2 credits)
         self.assertAlmostEqual(site_helios.spend(__import__('time').time()), 1.99, places=2)     # an hour of its GPU
+
+    def test_a_vllm_chat_is_a_queued_job_too(self):
+        site_helios._write('helios.json', dict(site_helios.config(), kinds={'phaethon': 'vllm', 'code': 'vllm'}, served={'phaethon-code-nyx': 'phaethon-code'}))
+        self.sign_in()
+        self.runpod.warm = 1                         # (RunPod says a worker is idle: it isn't trusted, and nothing is asked directly)
+        self.runpod.chat = ['IN_QUEUE', 'IN_PROGRESS', 'COMPLETED']
+        code, _, got = self.api('/helios/v1/chat/completions', {'model': 'phaethon-code-nyx', 'messages': [{'role': 'user', 'content': 'hi'}],
+                                                                  'max_tokens': 99999, 'secret_extra': 1})
+        self.assertEqual(code, 202, got)
+        self.assertFalse(any(u.endswith('/openai/v1/chat/completions') or u.endswith('/health') for m, u, b in self.runpod.calls))
+        sent = [b for m, u, b in self.runpod.calls if u.endswith('/run')][0]['input']
+        self.assertEqual(sent['openai_route'], '/v1/chat/completions')
+        self.assertEqual((sent['openai_input']['model'], sent['openai_input']['max_tokens'], sent['openai_input']['n']),
+                         ('phaethon-code', site_helios.MAX_TOKENS, 1))
+        self.assertNotIn('secret_extra', sent['openai_input'])
+        self.assertEqual(self.api('/helios/v1/chat/jobs/' + got['id'])[0], 202)       # still working: come back
+        code, _, got = self.api('/helios/v1/chat/jobs/' + got['id'])
+        self.assertEqual(code, 200, got)
+        self.assertEqual(got['choices'][0]['message']['content'], 'Hello from Phaethon-Nyx.')
+        self.assertEqual(got['model'], 'phaethon-code-nyx')
+        self.assertEqual(self.api('/helios/v1/me')[2]['today'], 5)                     # (the coder uses 5)
+        # it just answered, so it's awake: a wake now sends nothing
+        n = len(self.runpod.calls)
+        self.assertEqual(self.api('/helios/v1/peachytime', {'model': 'phaethon-code-nyx'})[2]['models']['phaethon-code-nyx']['state'], 'awake')
+        self.assertEqual(len(self.runpod.calls), n)
+        # asleep a while later: a one-token job wakes it (through the OpenAI route, as the worker wants)
+        w = site_helios._read('wakes.json', {})
+        w['code']['warm'] -= 3600
+        site_helios._write('wakes.json', w)
+        self.assertEqual(self.api('/helios/v1/peachytime', {'model': 'phaethon-code-nyx'})[2]['models']['phaethon-code-nyx']['state'], 'waking')
+        wake = [b for m, u, b in self.runpod.calls if u.endswith('/run')][-1]['input']
+        self.assertEqual((wake['openai_input']['max_tokens'], wake['openai_input']['model']), (1, 'phaethon-code'))
+
+    def test_a_failed_job_says_so_plainly(self):
+        self.sign_in()
+        self.runpod.chat = ['IN_QUEUE', 'FAILED']
+        code, _, got = self.api('/helios/v1/chat/completions', {'model': 'phaethon-nyx', 'messages': [{'role': 'user', 'content': 'hi'}]})
+        self.assertEqual(code, 202)
+        code, _, got = self.api('/helios/v1/chat/jobs/' + got['id'])
+        self.assertEqual(code, 502)
+        self.assertIn('failed', got['error'])
 
     def test_nobody_reads_anothers_jobs(self):
         self.sign_in()
@@ -428,14 +475,14 @@ class Helios(unittest.TestCase):
 
     def test_the_daily_limits_and_the_monthly_cap(self):
         self.sign_in()
-        site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 2, 'all_per_day': 1000, 'month_cap': 30}))
+        site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 4, 'all_per_day': 1000, 'month_cap': 30}))
         ask = {'model': 'phaethon-nyx', 'messages': [{'role': 'user', 'content': 'hi'}]}
         self.runpod.chat = ['COMPLETED']
         self.assertEqual(self.api('/helios/v1/chat/completions', ask)[0], 200)
         self.assertEqual(self.api('/helios/v1/chat/completions', ask)[0], 200)
         code, _, got = self.api('/helios/v1/chat/completions', ask)
         self.assertEqual((code, got['limit']), (429, 'you'))
-        site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 50, 'all_per_day': 2, 'month_cap': 30}))
+        site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 50, 'all_per_day': 4, 'month_cap': 30}))
         code, _, got = self.api('/helios/v1/chat/completions', ask)
         self.assertEqual((code, got['limit']), (429, 'everyone'))
         site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 50, 'all_per_day': 50, 'month_cap': 1.0}))
@@ -443,6 +490,26 @@ class Helios(unittest.TestCase):
         self.assertEqual((code, got['limit']), (503, 'month'))           # two hours of GPU already: over $1
         code, _, got = self.api('/helios/v1/peachytime', {'model': 'all'})
         self.assertEqual(got['models']['phaethon-nyx']['state'], 'skipped')
+
+    def test_bigger_models_use_more_credits(self):
+        self.sign_in()
+        site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 6, 'all_per_day': 1000, 'month_cap': 30}))
+        me = self.api('/helios/v1/me')[2]
+        self.assertEqual({m['id']: m['cost'] for m in me['models']}, {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1})
+        self.assertEqual((me['unit'], me['per_day']), ('credits', 6))
+        self.runpod.chat = ['COMPLETED']
+        code = {'model': 'phaethon-code-nyx', 'messages': [{'role': 'user', 'content': 'hi'}]}
+        self.assertEqual(self.api('/helios/v1/chat/completions', code)[0], 200)                  # 5 of 6
+        code, _, got = self.api('/helios/v1/chat/completions', dict(code, model='phaethon-nyx'))  # needs 2, 1 left
+        self.assertEqual((code, got['limit'], got['left'], got['cost']), (429, 'you', 1, 2))
+        self.assertIn('1 left', got['error'])
+        self.assertEqual(self.api('/helios/v1/run', {'input': {'do': 'tool', 'name': 'plan_jobs', 'args': {}}})[0], 200)   # 1: the last one
+        self.assertEqual(self.api('/helios/v1/me')[2]['today'], 6)
+        code, _, got = self.api('/helios/v1/run', {'input': {'do': 'tool', 'name': 'plan_jobs', 'args': {}}})
+        self.assertEqual((code, got['limit']), (429, 'you'))
+        # what each model uses can be changed (and 0 makes one free)
+        site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 6, 'all_per_day': 1000, 'month_cap': 30, 'costs': {'hyperion-nyx': 0}}))
+        self.assertEqual(self.api('/helios/v1/run', {'input': {'do': 'tool', 'name': 'plan_jobs', 'args': {}}})[0], 429)    # (nothing left at all)
 
     def test_runs_go_to_nyx_and_asking_for_the_tools_is_free(self):
         self.sign_in()
@@ -518,8 +585,23 @@ class Helios(unittest.TestCase):
         cfg = site_helios.config()
         self.assertEqual(cfg['endpoints'], {'phaethon': 'ephaeth', 'code': 'epcode', 'hyperion': 'ephyp'})
         self.assertEqual(cfg['kinds'], {'phaethon': 'llm', 'code': 'vllm'})
-        self.assertEqual(cfg['limits'], {'per_day': 120, 'all_per_day': 4000, 'month_cap': 25.0})
+        self.assertEqual(cfg['limits'], {'per_day': 120, 'all_per_day': 4000, 'month_cap': 25.0,
+                                         'costs': {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1}})
+        self.assertIn('Phaethon-Code-Nyx 5', out.getvalue())
         self.assertNotIn('rp_helios_key', out.getvalue())
+
+    def test_the_owner_gets_the_way_to_manage_enterprises(self):
+        self.sign_in()
+        self.assertIsNone(self.api('/helios/v1/me')[2]['manage'])
+        site_aegis._write('aegis.json', dict(site_aegis.config(), admin_path='desk-' + 'q' * 20))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(site_helios.main(['owner', '@nobody-here']), 1)
+            self.assertEqual(site_helios.main(['owner', '@Dhruv']), 0)
+        self.assertEqual(self.api('/helios/v1/me')[2]['manage'], '/aegis/desk-%s/' % ('q' * 20))
+        self.cookie = ''
+        self.sign_in('someone', 99)
+        self.assertIsNone(self.api('/helios/v1/me')[2]['manage'])                  # (only the owner)
 
     def test_turning_an_account_off(self):
         self.sign_in()

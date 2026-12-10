@@ -88,12 +88,42 @@ MODELS = {                   # what members can use, and where each one runs
     'hyperion-aegis': {'endpoint': 'hyperion', 'kind': 'run', 'name': 'Kepler-, Hermes- and Orion-Aegis', 'about': 'the quant, the pilots, the planner'},
 }
 ENDPOINTS = ('hyperion', 'phaethon', 'code')
+NYX = ('phaethon-nyx', 'phaethon-code-nyx', 'hyperion-nyx')   # Helios's own models (site_helios.py): an enterprise can have these too
 MAX_CHAT = 2 * 1024 * 1024   # bytes in one chat request
 MAX_RUN = 12 * 1024 * 1024   # bytes in one model request (with files)
 MAX_TOKENS = 32768
 DEFAULT_LIMITS = {'per_day': 500, 'models': sorted(MODELS)}
 KEY = re.compile(r'aeg_([a-z0-9]{8})_([A-Za-z0-9_-]{43})')
 WARM_STATES = ('idle', 'ready', 'running')
+AWAKE_FOR = 100              # seconds a vLLM worker stays up after its last job (the endpoints' idle time is 120 s)
+
+
+def _helios():
+    import site_helios                  # (here, not at the top: site_helios imports this file)
+    return site_helios
+
+
+def catalogue():
+    """Every model a key can be given: the Aegis ones, and Helios's Nyx ones (they run on Helios's endpoints)."""
+    out = {m: dict(v, line='aegis') for m, v in MODELS.items()}
+    H = _helios()
+    for m in NYX:
+        out[m] = dict(H.MODELS[m], line='nyx')
+    return out
+
+
+def chat_output(raw):
+    """A chat job's answer, OpenAI-style. RunPod's vLLM worker hands back a list ([{...}]) for an openai_route job;
+    serve/llm hands back the answer itself."""
+    if isinstance(raw, list):
+        raw = next((x for x in raw if isinstance(x, dict) and (x.get('choices') or x.get('error'))), None) or \
+            next((x for x in raw if isinstance(x, dict)), {})
+    return raw if isinstance(raw, dict) else {}
+
+
+def _why(out):
+    why = out.get('error')
+    return str((why.get('message') if isinstance(why, dict) else why) or 'no answer')[:300]
 
 
 # ── where things are kept ──────────────────────────────────────────────────────────────────────────────
@@ -498,19 +528,57 @@ def new_key():
     return prefix, 'aeg_%s_%s' % (prefix, secrets.token_urlsafe(32))
 
 
-def add_member(name, days=None, per_day=None, models=None, note=''):
-    """A new member and their key (returned once, kept only as a hash)."""
+def add_member(name, days=None, per_day=None, models=None, note='', org=None):
+    """A new member and their key (returned once, kept only as a hash). With an enterprise (org), the key opens
+    the enterprise's models, under its limits too."""
     prefix, key = new_key()
     now = int(time.time())
+    cat = catalogue()
+    org = org if org and org in _read('enterprises.json', {}) else None
     m = {'name': str(name)[:80] or 'someone', 'note': str(note)[:300], 'made': now, 'hash': sha(key),
          'until': now + int(days) * 86400 if days else None,
          'per_day': int(per_day or DEFAULT_LIMITS['per_day']),
-         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in MODELS}), 'off': False, 'used': None}
+         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in cat}), 'off': False, 'used': None, 'org': org}
     with _locked():
         members = _read('members.json', {})
         members[prefix] = m
         _write('members.json', members)
     return prefix, key
+
+
+# ── enterprises: a company, its models, its limits, and its keys ─────────────────────────────────────────
+def add_enterprise(name, days=None, per_day=None, all_per_day=None, models=None, note=''):
+    """A new enterprise (no keys yet). Its id."""
+    now = int(time.time())
+    cat = catalogue()
+    e = {'name': str(name)[:80] or 'a company', 'note': str(note)[:300], 'made': now,
+         'until': now + int(days) * 86400 if days else None,
+         'per_day': int(per_day or DEFAULT_LIMITS['per_day']), 'all_per_day': int(all_per_day) if all_per_day else None,
+         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in cat}), 'off': False}
+    with _locked():
+        es = _read('enterprises.json', {})
+        eid = 'e' + secrets.token_hex(4)
+        while eid in es:
+            eid = 'e' + secrets.token_hex(4)
+        es[eid] = e
+        _write('enterprises.json', es)
+    return eid
+
+
+def access(member):
+    """What a key opens now: its enterprise's models (and that enterprise's switch and end date, as well as its
+    own) if it has one; else its own models."""
+    org = _read('enterprises.json', {}).get(member.get('org') or '') if member.get('org') else None
+    cat = catalogue()
+    ends = [u for u in (member.get('until'), (org or {}).get('until')) if u]
+    return {'models': [m for m in (org or member).get('models', []) if m in cat], 'per_day': int(member.get('per_day') or DEFAULT_LIMITS['per_day']),
+            'org': org, 'org_id': member.get('org') if org else None, 'off': bool(member.get('off')), 'org_off': bool((org or {}).get('off')),
+            'until': min(ends) if ends else None}
+
+
+def org_today(eid, now=None):
+    """Requests today from all of an enterprise's keys together."""
+    return sum(used_today(p, now) for p, m in _read('members.json', {}).items() if m.get('org') == eid)
 
 
 def member_for(key):
@@ -601,7 +669,10 @@ def wake(cfg, which, hold=0, who='owner', now=None):
     kind = cfg.get('kinds', {}).get(which, 'k3') if which not in ('hyperion', 'quick') else 'vllm' if which == 'quick' else 'hyperion'
     hold = max(0, min(int(hold or 0), HOLD_MOST))
     if kind == 'vllm':
-        body = {'input': {'messages': [{'role': 'user', 'content': 'ok'}], 'max_tokens': 1}}
+        model = next((m for m, v in MODELS.items() if v['endpoint'] == which), '')
+        body = {'input': {'openai_route': '/v1/chat/completions',
+                          'openai_input': {'model': (cfg.get('quick_model') or 'phaethon-nyx') if which == 'quick' else _serving(cfg, model),
+                                           'max_tokens': 1, 'messages': [{'role': 'user', 'content': 'ok'}]}}}
     else:
         body = {'input': {'do': 'peachytime', 'hold': hold if kind == 'k3' else 0}}
     body['policy'] = {'executionTimeout': (hold + 3600) * 1000, 'ttl': (hold + 7200) * 1000}
@@ -611,7 +682,7 @@ def wake(cfg, which, hold=0, who='owner', now=None):
         _remember_job(jid, who, now, kind='wake', endpoint=which, hold=hold, billed=kind == 'k3')
         with _locked():
             w = _read('wakes.json', {})
-            w[which] = {'at': int(now), 'job': jid, 'hold': hold}
+            w[which] = dict(w.get(which) or {}, at=int(now), job=jid, hold=hold)
             _write('wakes.json', w)
     return jid
 
@@ -629,12 +700,10 @@ def peachytime(cfg, which, hold, who, now):
         if breaker(which):
             return 'skipped', 'Kimi K3 is paused after errors'
     last = _read('wakes.json', {}).get(which) or {}
+    if now - last.get('warm', 0) < AWAKE_FOR and (kind != 'k3' or not hold):       # (RunPod's health count isn't trusted:
+        return 'awake', 'it answered a moment ago'                                     #  it lists sleeping workers as idle)
     if now - last.get('at', 0) < AGAIN:
         return 'waking', 'a wake is already on its way'
-    h = health(cfg, which)
-    if not h.get('error') and h['warm'] and not h['starting']:
-        if kind != 'k3' or not hold:
-            return 'awake', 'it\'s awake'
     return ('woken', 'it\'s loading now') if wake(cfg, which, hold=hold if kind == 'k3' else 0, who=who, now=now) else ('skipped', 'RunPod didn\'t take it')
 
 
@@ -672,33 +741,46 @@ def api(environ, start_response, rest, method, cfg):
     if not member:
         _count('wrong-keys.json', ip, now, add=True)
         return _missing(start_response)                       # (a wrong key learns nothing, not even that this is Aegis)
-    if member.get('off'):
+    acc = access(member)
+    if acc['off']:
         return _send(start_response, '403 Forbidden', {'error': 'Your Aegis access has been turned off.'})
-    if member.get('until') and member['until'] < now:
+    if acc['org_off']:
+        return _send(start_response, '403 Forbidden', {'error': '%s\'s access has been turned off.' % acc['org']['name']})
+    if acc['until'] and acc['until'] < now:
         return _send(start_response, '403 Forbidden', {'error': 'Your Aegis access ran out. Ask for it again.'})
-    if not cfg.get('runpod_key'):
+    allowed = acc['models']
+    cat = catalogue()
+    if not cfg.get('runpod_key') and not any(m in NYX for m in allowed):
         return _send(start_response, '503 Service Unavailable', {'error': 'Aegis isn\'t ready yet.'})
-    allowed = [m for m in member.get('models', []) if m in MODELS]
 
     if rest == ['models'] and method == 'GET':
-        return _send(start_response, '200 OK', {'object': 'list', 'data': [{'id': m, 'object': 'model', 'owned_by': 'hyperion', 'name': MODELS[m]['name'],
-                                                                             'about': MODELS[m]['about']} for m in allowed],
-                                                'you': {'name': member['name'], 'today': used_today(prefix, now), 'per_day': member['per_day']}})
+        org = acc['org'] or {}
+        return _send(start_response, '200 OK', {'object': 'list', 'data': [{'id': m, 'object': 'model', 'owned_by': 'hyperion', 'name': cat[m]['name'],
+                                                                             'about': cat[m]['about'], 'kind': cat[m]['kind'], 'line': cat[m]['line']}
+                                                                            for m in allowed],
+                                                'you': {'name': member['name'], 'today': used_today(prefix, now), 'per_day': acc['per_day'],
+                                                        'until': acc['until'], 'enterprise': org.get('name'),
+                                                        'enterprise_today': org_today(acc['org_id'], now) if org else None,
+                                                        'enterprise_per_day': org.get('all_per_day')}})
 
     def gate(model):
         if model not in allowed:
             return _send(start_response, '403 Forbidden', {'error': 'You can use: %s.' % ', '.join(allowed)})
-        if used_today(prefix, now) >= member['per_day']:
-            return _send(start_response, '429 Too Many Requests', {'error': 'That\'s your %d for today. More tomorrow (UTC).' % member['per_day']})
+        if used_today(prefix, now) >= acc['per_day']:
+            return _send(start_response, '429 Too Many Requests', {'error': 'That\'s your %d for today. More tomorrow (UTC).' % acc['per_day']})
+        org = acc['org'] or {}
+        if org.get('all_per_day') and org_today(acc['org_id'], now) >= int(org['all_per_day']):
+            return _send(start_response, '429 Too Many Requests', {'error': 'That\'s all of %s\'s %d for today. More tomorrow (UTC).'
+                                                                   % (org['name'], int(org['all_per_day']))})
         return None
 
     if rest == ['chat', 'completions'] and method == 'POST':
         ask = _json(environ, MAX_CHAT)
         if ask is None:
             return _send(start_response, '400 Bad Request', {'error': 'A JSON body, at most 2 MB.'})
-        model = str(ask.get('model') or 'phaethon-aegis')
-        if model not in MODELS or MODELS[model]['kind'] != 'chat':
-            return _send(start_response, '400 Bad Request', {'error': 'model: one of %s.' % ', '.join(m for m in allowed if MODELS[m]['kind'] == 'chat')})
+        model = str(ask.get('model') or (allowed[0] if allowed else 'phaethon-aegis'))
+        if model not in cat or cat[model]['kind'] != 'chat':
+            return _send(start_response, '400 Bad Request', {'error': 'model: one of %s.' % ', '.join(m for m in allowed if cat[m]['kind'] == 'chat')})
         no = gate(model)
         if no:
             return no
@@ -707,71 +789,74 @@ def api(environ, start_response, rest, method, cfg):
         if not isinstance(ask.get('messages'), list) or not ask['messages'] or not all(isinstance(m, dict) for m in ask['messages']):
             return _send(start_response, '400 Bad Request', {'error': 'messages: a list like [{"role": "user", "content": "Hello"}].'})
         try:
-            max_tokens = max(1, min(int(ask.get('max_tokens') or 4096), MAX_TOKENS))
+            max_tokens = max(1, min(int(ask.get('max_tokens') or 4096), MAX_TOKENS if model not in NYX else 8192))
         except (TypeError, ValueError):
             return _send(start_response, '400 Bad Request', {'error': 'max_tokens: a whole number.'})
         fwd = {k: v for k, v in ask.items() if k in ('messages', 'tools', 'tool_choice', 'temperature', 'top_p', 'max_tokens', 'stop', 'seed',
                                                      'response_format', 'chat_template_kwargs', 'reasoning_effort')}
         fwd['max_tokens'] = max_tokens
+        if model in NYX:
+            return nyx_chat(start_response, prefix, model, fwd, now)
         which, ep, kind = chat_endpoint(cfg, model)
-        if not ep:
+        if not ep or not cfg.get('runpod_key'):
             return _send(start_response, '503 Service Unavailable', {'error': 'Aegis isn\'t ready yet.'})
         if kind == 'k3':
             return k3_chat(start_response, cfg, prefix, model, fwd, now, quick=bool(ask.get('quick', member.get('quick', True))))
-        h = health(cfg, which)                                    # (a vLLM endpoint: wake it, and come back)
-        if h.get('error'):
-            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis can\'t reach that model right now.'})
-        if not h['warm']:
-            if not h['starting'] and now - (_read('wakes.json', {}).get(which) or {}).get('at', 0) >= AGAIN:
-                wake(cfg, which, who=prefix, now=now)
-            return _send(start_response, '503 Service Unavailable', {'error': 'Aegis is waking up %s. The first time after a quiet spell takes a few minutes; '
-                                                                              'try again in a minute.' % MODELS[model]['name'], 'warming': True, 'retry': 60},
-                         [('Retry-After', '60')])
-        fwd['model'] = _serving(cfg, model)
-        fwd['n'] = 1
+        fwd['model'] = _serving(cfg, model)                       # (a vLLM endpoint: its OpenAI route, as a queued job, which waits
+        fwd['n'] = 1                                              #  through a wake-up; a direct call gave up after 100 seconds)
+        jid = _submit(cfg, ep, {'openai_route': '/v1/chat/completions', 'openai_input': fwd})
+        if not jid:
+            return _send(start_response, '502 Bad Gateway', {'error': 'Aegis couldn\'t reach %s. Try again in a minute.' % MODELS[model]['name']})
         _used(prefix, model, now)
-        code, out = runpod(cfg, 'POST', (API % ep) + '/openai/v1/chat/completions', fwd, timeout=280)
-        if code != 200:
-            return _send(start_response, '502 Bad Gateway', {'error': (out.get('error') if isinstance(out.get('error'), str) else 'The model didn\'t answer.')})
-        out['model'] = model
-        return _send(start_response, '200 OK', out)
+        _remember_job(jid, prefix, now, kind='chat', model=model, endpoint=which)
+        return k3_result(start_response, cfg, jid, {'model': model, 'endpoint': which}, now, wait=K3_WAIT)
 
     if rest == ['peachytime'] and method == 'POST':           # wake a model before asking it (Helios does this as a session opens)
         ask = _json(environ, 4096) or {}
-        want = str(ask.get('model') or 'phaethon-aegis')
-        models = [m for m in allowed if MODELS[m]['kind'] == 'chat'] if want == 'all' else [want]
+        want = str(ask.get('model') or (allowed[0] if allowed else 'phaethon-aegis'))
+        models = [m for m in allowed if cat[m]['kind'] == 'chat'] if want == 'all' else [want]
         if not models or any(m not in allowed for m in models):
             return _send(start_response, '403 Forbidden', {'error': 'You can use: %s.' % ', '.join(allowed)})
         try:
             hold = max(0, min(int(ask.get('hold', HOLD)), 900))
         except (TypeError, ValueError):
             return _send(start_response, '400 Bad Request', {'error': 'hold: seconds, up to 900.'})
-        seen, out = set(), {}
+        seen, out = {}, {}
         for m in models:
-            which = chat_endpoint(cfg, m)[0] if MODELS[m]['kind'] == 'chat' else 'hyperion'
-            if which in seen:
-                out[m] = out[[k for k in out if out[k]['endpoint'] == which][0]]
-                continue
-            seen.add(which)
-            state, why = peachytime(cfg, which, hold, prefix, now)
-            out[m] = {'endpoint': which, 'state': state, 'note': why}
-        return _send(start_response, '200 OK', {'models': {m: {'state': v['state'], 'note': v['note']} for m, v in out.items()},
-                                                'hold': hold})
+            if m in NYX:
+                which = 'nyx:' + cat[m]['endpoint']
+                if which not in seen:
+                    H = _helios()
+                    state = H.wake(H.config(), cat[m]['endpoint'], 'aeg:' + prefix, now)
+                    seen[which] = {'state': 'woken' if state == 'waking' else state, 'note': state}
+            else:
+                which = chat_endpoint(cfg, m)[0] if MODELS[m]['kind'] == 'chat' else 'hyperion'
+                if which not in seen:
+                    state, why = peachytime(cfg, which, hold, prefix, now)
+                    seen[which] = {'state': state, 'note': why}
+            out[m] = seen[which]
+        return _send(start_response, '200 OK', {'models': out, 'hold': hold})
 
     if len(rest) == 3 and rest[:2] == ['chat', 'jobs'] and method == 'GET':
         jid = rest[2]
         job = _read('jobs.json', {}).get(jid) if re.fullmatch(r'[A-Za-z0-9-]{8,80}', jid) else None
         if not job or job.get('who') != prefix or job.get('kind') != 'chat':
             return _missing(start_response)
+        if job.get('nyx'):
+            return nyx_result(start_response, jid, job, now, wait=0)
         return k3_result(start_response, cfg, jid, job, now, wait=0)
 
     if rest == ['run'] and method == 'POST':
         ask = _json(environ, MAX_RUN)
         if ask is None or not isinstance(ask.get('input'), dict):
             return _send(start_response, '400 Bad Request', {'error': 'A JSON body like {"input": {"do": "plan", ...}}, at most 12 MB.'})
-        no = gate('hyperion-aegis')
+        mine = 'hyperion-aegis' in allowed and cfg.get('runpod_key') and cfg.get('endpoints', {}).get('hyperion')
+        model = 'hyperion-aegis' if mine or 'hyperion-nyx' not in allowed else 'hyperion-nyx'
+        no = gate(model)
         if no:
             return no
+        if model == 'hyperion-nyx':
+            return nyx_run(start_response, prefix, ask['input'], now)
         inp = dict(ask['input'], line='aegis')
         if inp.get('version') is None and _approved(cfg, 'hyperion-aegis'):
             inp['version'] = _approved(cfg, 'hyperion-aegis')
@@ -785,13 +870,120 @@ def api(environ, start_response, rest, method, cfg):
 
     if len(rest) == 2 and rest[0] == 'status' and method == 'GET':
         jid = rest[1]
-        if not re.fullmatch(r'[A-Za-z0-9-]{8,80}', jid) or _read('jobs.json', {}).get(jid, {}).get('who') != prefix:
+        job = _read('jobs.json', {}).get(jid) if re.fullmatch(r'[A-Za-z0-9-]{8,80}', jid) else None
+        if not job or job.get('who') != prefix:
             return _missing(start_response)
+        if job.get('nyx'):
+            return nyx_result(start_response, jid, job, now, wait=0)
         code, out = runpod(cfg, 'GET', (API % cfg['endpoints']['hyperion']) + '/status/' + jid, timeout=30)
         if code != 200:
             return _send(start_response, '502 Bad Gateway', {'error': out.get('error') or 'RunPod didn\'t say.'})
         return _send(start_response, '200 OK', _job_view(out))
     return _missing(start_response)
+
+
+# ── the Nyx models, for enterprises: on Helios's own endpoints, counted here ─────────────────────────────────
+def _nyx_submit(model, inp):
+    """Queue a job on the Helios endpoint for a Nyx model. (job id, which endpoint), or (None, why)."""
+    H = _helios()
+    hcfg = H.config()
+    which = H.MODELS[model]['endpoint']
+    ep = hcfg.get('endpoints', {}).get(which)
+    if not hcfg.get('runpod_key') or not ep:
+        return None, '%s isn\'t set up on this website yet.' % H.MODELS[model]['name']
+    code, out = H.runpod(hcfg, 'POST', (API % ep) + '/run', {'input': inp, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}}, timeout=30)
+    if code not in (200, 201) or not out.get('id'):
+        return None, 'Couldn\'t reach %s. Try again in a minute.' % H.MODELS[model]['name']
+    return out['id'], which
+
+
+def nyx_chat(start_response, prefix, model, fwd, now):
+    H = _helios()
+    hcfg = H.config()
+    inp = fwd
+    if hcfg.get('kinds', {}).get(H.MODELS[model]['endpoint'], 'llm') == 'vllm':
+        inp = {'openai_route': '/v1/chat/completions', 'openai_input': dict(fwd, model=hcfg.get('served', {}).get(model) or model, n=1)}
+    jid, which = _nyx_submit(model, inp)
+    if not jid:
+        return _send(start_response, '503 Service Unavailable', {'error': which})
+    _used(prefix, model, now)
+    _remember_job(jid, prefix, now, kind='chat', model=model, endpoint=which, nyx=True)
+    return nyx_result(start_response, jid, {'kind': 'chat', 'model': model, 'endpoint': which}, now, wait=K3_WAIT)
+
+
+def nyx_run(start_response, prefix, inp, now):
+    H = _helios()
+    jid, which = _nyx_submit('hyperion-nyx', dict(inp, line='nyx'))
+    if not jid:
+        return _send(start_response, '503 Service Unavailable', {'error': which})
+    if str(inp.get('do')) not in H.NOT_COUNTED:
+        _used(prefix, 'hyperion-nyx', now)
+    _remember_job(jid, prefix, now, kind='run', model='hyperion-nyx', endpoint=which, nyx=True)
+    return nyx_result(start_response, jid, {'kind': 'run', 'model': 'hyperion-nyx', 'endpoint': which}, now, wait=K3_WAIT)
+
+
+def _nyx_charge(hcfg, jid, st, now):
+    """What an enterprise's Nyx job cost (an estimate, by Helios's rates), kept apart from Helios's free use."""
+    with _locked():
+        jobs = _read('jobs.json', {})
+        j = jobs.get(jid)
+        if not j or j.get('charged') is not None:
+            return
+        rate = float(_helios().limits(hcfg)['rates'].get(j.get('endpoint'), 1.0))
+        run, wait = float(st.get('executionTime') or 0) / 1000, float(st.get('delayTime') or 0) / 1000
+        j['charged'] = round((run + (wait if wait > 60 else 0)) / 3600 * rate, 5)
+        _write('jobs.json', jobs)
+        u = _read('usage.json', {})
+        sp = u.setdefault('_nyx', {})
+        sp[_month(now)] = round(sp.get(_month(now), 0.0) + j['charged'], 5)
+        _write('usage.json', u)
+
+
+def nyx_spend(now=None):
+    return float(_read('usage.json', {}).get('_nyx', {}).get(_month(now or time.time()), 0.0))
+
+
+def nyx_result(start_response, jid, job, now, wait=0):
+    """A Nyx job's answer when it's done (chat: OpenAI-style; run: RunPod-style); a 202 while it isn't."""
+    H = _helios()
+    hcfg = H.config()
+    ep = hcfg.get('endpoints', {}).get(job['endpoint'])
+    if not ep:
+        return _missing(start_response)
+    end = time.time() + wait
+    chat = job.get('kind') == 'chat'
+    while True:
+        code, st = H.runpod(hcfg, 'GET', (API % ep) + '/status/' + jid, timeout=20)
+        status = st.get('status') if code == 200 else None
+        if status in ('COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT'):
+            _nyx_charge(hcfg, jid, st, now)
+        if status == 'COMPLETED':
+            H._warm(job['endpoint'], time.time())
+        if status in ('COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT') and not chat:
+            return _send(start_response, '200 OK', _job_view(st))
+        if status == 'COMPLETED':
+            out = chat_output(st.get('output'))
+            if out.get('error') or not out.get('choices'):
+                return _send(start_response, '502 Bad Gateway', {'error': 'The model couldn\'t answer that: %s.' % _why(out)})
+            out['model'] = job.get('model')
+            out.pop('refresh_worker', None)
+            return _send(start_response, '200 OK', out)
+        if status in ('FAILED', 'CANCELLED', 'TIMED_OUT'):
+            return _send(start_response, '502 Bad Gateway', {'error': 'The model couldn\'t finish that (%s). Try again.' % status.lower().replace('_', ' ')})
+        if code == 404:
+            return _missing(start_response)
+        if code != 200 and code != 0:
+            return _send(start_response, '502 Bad Gateway', {'error': st.get('error') or 'RunPod said %d.' % code})
+        if time.time() >= end:
+            waking = status in (None, 'IN_QUEUE')
+            note = 'The model is waking up (a few minutes after a quiet spell).' if waking else 'Working on it.'
+            if chat:
+                body = {'id': jid, 'object': 'chat.completion.job', 'status': (status or 'IN_QUEUE').lower(), 'poll': '/aegis/v1/chat/jobs/' + jid}
+            else:
+                body = {'id': jid, 'status': status or 'IN_QUEUE', 'poll': '/aegis/v1/status/' + jid}
+            body.update(retry=K3_RETRY, warming=waking, note=note)
+            return _send(start_response, '202 Accepted', body, [('Retry-After', str(K3_RETRY))])
+        time.sleep(1.5)
 
 
 # ── Kimi K3 (serve/llm in hyperion-model-training): queued jobs, a breaker, a quick stand-in, a monthly cap ──────
@@ -926,32 +1118,46 @@ def k3_result(start_response, cfg, jid, job, now, wait=0):
     """The job's answer if it's done; else a 202 with where to come back to (nothing is lost meanwhile)."""
     which, model = job.get('endpoint') or 'phaethon', job.get('model') or 'phaethon-aegis'
     ep = cfg.get('endpoints', {}).get(which)
+    k3 = cfg.get('kinds', {}).get(which, 'k3') == 'k3'
+    name = 'Kimi K3' if k3 else MODELS.get(model, {}).get('name', 'The model')
     end = time.time() + wait
     while True:
         code, st = runpod(cfg, 'GET', (API % ep) + '/status/' + jid, timeout=20)
         status = st.get('status')
         if code == 200 and status == 'COMPLETED':
-            out = st.get('output') if isinstance(st.get('output'), dict) else {}
+            _warmed(which, time.time())
+            out = chat_output(st.get('output'))
             if out.get('error') or not out.get('choices'):
-                breaker(which, False)
-                return _send(start_response, '502 Bad Gateway', {'error': 'Kimi K3 couldn\'t answer that: %s. Try again.' % str(out.get('error') or 'no answer')[:300]})
-            _charge(cfg, jid, st, now)
-            breaker(which, True)
+                if k3:
+                    breaker(which, False)
+                return _send(start_response, '502 Bad Gateway', {'error': '%s couldn\'t answer that: %s. Try again.' % (name, _why(out))})
+            if k3:
+                _charge(cfg, jid, st, now)
+                breaker(which, True)
             out['model'] = model
             out.pop('refresh_worker', None)
             return _send(start_response, '200 OK', out)
         if code == 200 and status in ('FAILED', 'CANCELLED', 'TIMED_OUT'):
-            breaker(which, False)
-            return _send(start_response, '502 Bad Gateway', {'error': 'Kimi K3 couldn\'t finish that (%s). Try again.' % status.lower().replace('_', ' ')})
+            if k3:
+                breaker(which, False)
+            return _send(start_response, '502 Bad Gateway', {'error': '%s couldn\'t finish that (%s). Try again.' % (name, status.lower().replace('_', ' '))})
         if code == 404:
             return _missing(start_response)
         if time.time() >= end:
-            waking = status == 'IN_QUEUE'
+            waking = status in (None, 'IN_QUEUE')
             return _send(start_response, '202 Accepted', {'id': jid, 'object': 'chat.completion.job', 'status': (status or 'IN_QUEUE').lower(),
                                                           'poll': '/aegis/v1/chat/jobs/' + jid, 'retry': K3_RETRY, 'warming': waking,
-                                                          'note': 'Kimi K3 is waking up (a few minutes after a quiet spell).' if waking else 'Kimi K3 is working on it.'},
+                                                          'note': '%s is waking up (a few minutes after a quiet spell).' % name if waking else '%s is working on it.' % name},
                          [('Retry-After', str(K3_RETRY))])
         time.sleep(2)
+
+
+def _warmed(which, now):
+    """A job just finished on this endpoint: its worker is up for a while."""
+    with _locked():
+        w = _read('wakes.json', {})
+        w[which] = dict(w.get(which) or {}, warm=int(now))
+        _write('wakes.json', w)
 
 
 def _job_view(r):
@@ -1004,12 +1210,13 @@ def look_for_versions(cfg):
 
 
 # ── claim links ────────────────────────────────────────────────────────────────────────────────────────
-def make_claim(name, days=None, per_day=None, models=None, note=''):
+def make_claim(name, days=None, per_day=None, models=None, note='', org=None):
     token = secrets.token_urlsafe(32)
     now = int(time.time())
     with _locked():
         claims = {k: v for k, v in _read('claims.json', {}).items() if v['until'] > now}
-        claims[sha(token)] = {'name': str(name)[:80], 'days': days, 'per_day': per_day, 'models': models, 'note': str(note)[:300], 'until': now + CLAIM_FOR}
+        claims[sha(token)] = {'name': str(name)[:80], 'days': days, 'per_day': per_day, 'models': models, 'note': str(note)[:300], 'until': now + CLAIM_FOR,
+                              'org': org}
         _write('claims.json', claims)
     return token
 
@@ -1023,7 +1230,7 @@ def claim(token):
         _write('claims.json', claims)
     if not c:
         return None
-    prefix, key = add_member(c['name'], c['days'], c['per_day'], c['models'], c['note'])
+    prefix, key = add_member(c['name'], c['days'], c['per_day'], c['models'], c['note'], c.get('org'))
     return prefix, key, c['name']
 
 
@@ -1144,10 +1351,14 @@ def admin(environ, start_response, rest, method, cfg):
         members = _read('members.json', {})
         claims = _read('claims.json', {})
         versions = _read('versions.json', {})
+        es = _read('enterprises.json', {})
         return _send(start_response, '200 OK', {
             'members': [dict({k: v for k, v in m.items() if k != 'hash'}, id=p, today=used_today(p, now)) for p, m in sorted(members.items(), key=lambda x: -x[1]['made'])],
-            'claims': [{'name': c['name'], 'until': c['until']} for c in claims.values() if c['until'] > now],
-            'models': {k: dict(v, approved=_approved(cfg, k)) for k, v in MODELS.items()},
+            'enterprises': [dict(e, id=eid, today=org_today(eid, now), keys=len([1 for m in members.values() if m.get('org') == eid]))
+                            for eid, e in sorted(es.items(), key=lambda x: x[1]['name'].lower())],
+            'claims': [{'name': c['name'], 'until': c['until'], 'org': c.get('org')} for c in claims.values() if c['until'] > now],
+            'models': {k: dict(v, approved=_approved(cfg, k) if k in MODELS else None) for k, v in catalogue().items()},
+            'nyx': {'spend': round(nyx_spend(now), 2)},
             'endpoints': {k: bool(v) for k, v in cfg.get('endpoints', {}).items()},
             'passkeys': [{'id': p['id'][:10], 'name': p.get('name'), 'added': p.get('added'), 'used': p.get('used')} for p in cfg.get('passkeys', [])],
             'sessions': len([1 for v in cfg.get('sessions', {}).values() if v['until'] > now]),
@@ -1181,12 +1392,15 @@ def admin(environ, start_response, rest, method, cfg):
         if not name:
             return _send(start_response, '400 Bad Request', {'error': 'Who is it for?'})
         days, per_day, models = _limits(ask)
+        org = str(ask.get('org') or '') or None
+        if org and org not in _read('enterprises.json', {}):
+            return _missing(start_response)
         if ask.get('how') == 'key':
-            prefix, key = add_member(name, days, per_day, models, ask.get('note', ''))
-            audit('member added (key shown once)', ip, member=prefix, name=name)
+            prefix, key = add_member(name, days, per_day, models, ask.get('note', ''), org)
+            audit('member added (key shown once)', ip, member=prefix, name=name, enterprise=org or '-')
             return _send(start_response, '200 OK', {'key': key, 'id': prefix})
-        token = make_claim(name, days, per_day, models, ask.get('note', ''))
-        audit('claim link made', ip, name=name)
+        token = make_claim(name, days, per_day, models, ask.get('note', ''), org)
+        audit('claim link made', ip, name=name, enterprise=org or '-')
         return _send(start_response, '200 OK', {'link': '%s/aegis/claim#%s' % (cfg['origin'], token), 'hours': CLAIM_FOR // 3600})
     if len(rest) == 3 and rest[0] == 'members' and method == 'POST':
         prefix, what = rest[1], rest[2]
@@ -1203,6 +1417,13 @@ def admin(environ, start_response, rest, method, cfg):
             elif what == 'limits':
                 days, per_day, models = _limits(ask)
                 m.update(per_day=per_day, models=models, until=(int(now) + days * 86400) if days else None)
+            elif what == 'models':                                  # (a key of its own; an enterprise's keys follow the enterprise)
+                m['models'] = _models_of(ask)
+            elif what == 'enterprise':
+                org = str(ask.get('org') or '') or None
+                if org and org not in _read('enterprises.json', {}):
+                    return _missing(start_response)
+                m['org'] = org
             elif what == 'rotate':
                 p2, key = new_key()
                 members.pop(prefix)
@@ -1216,6 +1437,55 @@ def admin(environ, start_response, rest, method, cfg):
             _write('members.json', members)
         audit('member ' + what, ip, member=prefix, name=m['name'])
         return _send(start_response, '200 OK', out)
+    if rest == ['enterprises', 'add'] and method == 'POST':
+        name = str(ask.get('name') or '').strip()
+        if not name:
+            return _send(start_response, '400 Bad Request', {'error': 'What is the company called?'})
+        days, per_day, models = _limits(ask)
+        eid = add_enterprise(name, days, per_day, _count_or_none(ask.get('all_per_day')), models, ask.get('note', ''))
+        audit('enterprise added', ip, enterprise=eid, name=name, models=','.join(models))
+        return _send(start_response, '200 OK', {'id': eid})
+    if len(rest) == 3 and rest[0] == 'enterprises' and method == 'POST':
+        eid, what = rest[1], rest[2]
+        with _locked():
+            es = _read('enterprises.json', {})
+            e = es.get(eid)
+            if not e:
+                return _missing(start_response)
+            gone = 0
+            if what == 'off':
+                e['off'] = True
+            elif what == 'on':
+                e['off'] = False
+            elif what == 'models':
+                e['models'] = _models_of(ask)
+            elif what == 'limits':
+                keep = ask.get('days') == 'keep'
+                days, per_day, _ = _limits(dict(ask, days=None) if keep else ask)
+                e.update(per_day=per_day, all_per_day=_count_or_none(ask.get('all_per_day')),
+                         until=e.get('until') if keep else (int(now) + days * 86400) if days else None)
+                if ask.get('apply_per_day'):                         # (each of its keys gets the new daily number too)
+                    members = _read('members.json', {})
+                    for m in members.values():
+                        if m.get('org') == eid:
+                            m['per_day'] = per_day
+                    _write('members.json', members)
+            elif what == 'rename':
+                name = str(ask.get('name') or '').strip()
+                if not name:
+                    return _send(start_response, '400 Bad Request', {'error': 'What is the company called?'})
+                e['name'] = name[:80]
+            elif what == 'delete':                                   # the enterprise, and every key it has
+                es.pop(eid)
+                members = _read('members.json', {})
+                gone = len([p for p, m in members.items() if m.get('org') == eid])
+                _write('members.json', {p: m for p, m in members.items() if m.get('org') != eid})
+            else:
+                return _missing(start_response)
+            _write('enterprises.json', es)
+        audit('enterprise ' + what, ip, enterprise=eid, name=e['name'], **({'models': ','.join(e['models'])} if what == 'models' else
+                                                                         {'keys': gone} if what == 'delete' else {}))
+        return _send(start_response, '200 OK', {'ok': True, 'models': e.get('models'), 'keys_deleted': gone})
     if rest == ['versions', 'look'] and method == 'POST':
         found = look_for_versions(cfg)
         if 'error' in found:
@@ -1275,6 +1545,19 @@ def admin(environ, start_response, rest, method, cfg):
     return _missing(start_response)
 
 
+def _models_of(ask):
+    cat = catalogue()
+    return sorted({m for m in (ask.get('models') or []) if isinstance(m, str) and m in cat})
+
+
+def _count_or_none(x):
+    try:
+        n = int(x or 0)
+    except (TypeError, ValueError):
+        return None
+    return max(1, min(10000000, n)) if n > 0 else None
+
+
 def _limits(ask):
     try:
         days = int(ask.get('days') or 0) or None
@@ -1283,7 +1566,8 @@ def _limits(ask):
         days, per_day = None, DEFAULT_LIMITS['per_day']
     if days is not None:
         days = max(1, min(3650, days))
-    models = sorted({m for m in (ask.get('models') or DEFAULT_LIMITS['models']) if isinstance(m, str) and m in MODELS})
+    cat = catalogue()
+    models = sorted({m for m in (ask.get('models') or DEFAULT_LIMITS['models']) if isinstance(m, str) and m in cat})
     return days, per_day, models or DEFAULT_LIMITS['models']
 
 
