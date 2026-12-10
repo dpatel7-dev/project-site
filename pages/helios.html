@@ -59,7 +59,7 @@
     <ol class="steps3">
       <li><b>Open <span class="where">Terminal</span></b><p>Not sure how? <a href="/start">The picture guide shows you.</a></p></li>
       <li><b>Copy the line below, paste it in, press Enter</b><p>Press Copy, then click in <span class="where">Terminal</span> and paste. Already have pca? Pick helios there instead.</p></li>
-      <li><b>Type <code>helios login</code>, then <code>helios app</code></b><p>Login asks once for your free key (<a href="/helios/key">get one here</a> with your email). <code>helios app</code> opens the app in your browser; <code>helios</code> talks right in Terminal.</p></li>
+      <li><b>Type <code>helios login</code>, then <code>helios app</code></b><p>Login asks once for your free key (<a href="/helios/key">get one here</a>: sign in with GitHub). <code>helios app</code> opens the app in your browser; <code>helios</code> talks right in Terminal.</p></li>
     </ol>
     <div class="cmd"><code id="cmd">curl -fsSL {{origin}}/helios/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
     <p class="note"><b>Where the models run:</b> with a free key, on this website's Nyx models (100 requests a day). Or on your own endpoints on RunPod, with no daily limit, which only run (and only cost) while you're asking something: <code>helios setup</code>, and <a href="https://github.com/dpatel7-dev/hyperion-model-training/blob/main/serve/README.md">the steps to make them</a>. On your computer, the app can also read .csv files from the folder you start it in, and use your connectors.</p>
@@ -90,7 +90,7 @@
     <ul class="rules">
       <li>There's no smaller version: a person and a company get the same models with the same power.</li>
       <li>helios only reads the <code>.csv</code> files a request names, in the folder you started it in, and sends them only to your own endpoint. Your settings stay in <code>~/.helios</code>, readable by you only.</li>
-      <li>Read about each model: <a href="/hyperion/models/kepler">Kepler</a>, <a href="/hyperion/models/hermes">Hermes</a>, <a href="/hyperion/models/orion">Orion</a>, <a href="/hyperion/models/phaethon">Phaethon</a>, <a href="/hyperion/models/phaethon-code">Phaethon Code</a>, or watch them all in <a href="/hyperion/sim">the sim</a>.</li>
+      <li>What each model can do, line by line: <a href="/hyperion/models">Hyperion's models</a>. Or watch them all in <a href="/hyperion/sim">the sim</a>.</li>
     </ul>
   </section>
 

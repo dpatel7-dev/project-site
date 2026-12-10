@@ -116,7 +116,7 @@
 python3 sim.py all --api YOUR_ENDPOINT_ID</pre>
     </div>
   </section>
-  <footer class="wrap foot"><a href="/hyperion">Hyperion</a><a href="/hyperion/try">Try the models</a><a href="/hyperion/models/kepler">The models, one by one</a><a href="/">The front page</a></footer>
+  <footer class="wrap foot"><a href="/hyperion">Hyperion</a><a href="/hyperion/try">Try the models</a><a href="/hyperion/models">The models</a><a href="/">The front page</a></footer>
 </main>
 
 <script src="/hyperion/draw.js"></script>
@@ -125,7 +125,7 @@ python3 sim.py all --api YOUR_ENDPOINT_ID</pre>
   'use strict';
   var D = window.HDRAW, h = D.h, fmt = D.fmt, clock = D.clock, MODEL = D.MODEL, USUAL = D.USUAL, FAINT = D.FAINT;
   var COLOUR = { hermes: 'var(--sky)', orion: 'var(--violet)', kepler: 'var(--indigo)' };
-  var PAGE = { hermes: '/hyperion/models/hermes', orion: '/hyperion/models/orion', kepler: '/hyperion/models/kepler' };
+  var PAGE = { hermes: '/hyperion/models#hermes', orion: '/hyperion/models#orion', kepler: '/hyperion/models#kepler' };
   function $(id) { return document.getElementById(id); }
   var state = { situation: 'storm', line: 'primal', seed: 1 }, cat = null, can = {};
 

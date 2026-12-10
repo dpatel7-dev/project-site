@@ -2,8 +2,9 @@
 both use to reach the Hyperion models on Dhruv's RunPod endpoints.
 
 What a person does (no setup on their side):
-  1. Opens /helios/app (or /helios/key), types their email, and types the 6-digit code it sends them. That signs them
-     in (a cookie for /helios only) and makes their Helios account the first time.
+  1. Opens /helios/app (or /helios/key) and presses Sign in with GitHub. GitHub asks them once whether Helios may know
+     who they are (their public name only: no email, no repositories), and sends them back signed in (a cookie for
+     /helios only). Their Helios account is made the first time. No GitHub account yet? GitHub lets them make one.
   2. Talks to the models right there in the app; or presses "Make a key" and gets a key (hel_..., shown once) for the
      Helios app on their own computer: `helios login`, then paste it.
   Anyone can have one. Each account gets a number of requests a day, the whole website gets a number a day, and
@@ -24,21 +25,22 @@ Setting up, once, in a PythonAnywhere Bash console:
 
     cd ~/project-site
     python3 site_helios.py setup     your RunPod key and the Nyx endpoints, and the limits
+    python3 site_helios.py github    Sign in with GitHub: this website's GitHub OAuth app (its Client ID and secret)
     python3 site_helios.py show      what's set up (never the key), and how much was used
     python3 site_helios.py check     can this website reach RunPod, and do the endpoints answer?
-    python3 site_helios.py people    the accounts (masked addresses), newest first
-    python3 site_helios.py off ADDRESS-OR-KEY-START    turn an account off (on: turn it back on)
-    python3 site_helios.py limit ADDRESS-OR-KEY-START N    that account's requests a day
+    python3 site_helios.py people    the accounts (GitHub @names), newest first
+    python3 site_helios.py off @NAME-OR-KEY-START      turn an account off (on: turn it back on)
+    python3 site_helios.py limit @NAME-OR-KEY-START N  that account's requests a day
 
-The codes go out through the Forge's email (python3 site_forge.py mail sets it up).
+Sign in with GitHub needs nothing but a free GitHub OAuth app (no email, no phone): `github` says how. GitHub's own
+token is used once, to ask who signed in, and thrown away (GitHub is told to forget it too); it's never kept.
 
-Where things are kept: ~/site-data/helios/ (only you can read it; every file 0600). Addresses aren't kept: an
-account knows its address only as a keyed hash (to find it again when you sign in) and a masked form (d•••@gmail.com).
-A code waiting to be typed keeps the address for its 15 minutes, to resend it.
-  helios.json     the setup: RunPod key, endpoints, limits, the hashing secret
-  accounts.json   accounts: masked address, key's start and hash, limit, made, last used, off or not
+Where things are kept: ~/site-data/helios/ (only you can read it; every file 0600). An account knows its GitHub
+account only as a keyed hash of its number (to find it again when they sign in) and its public name (@name).
+  helios.json     the setup: RunPod key, endpoints, limits, the GitHub app, the hashing secret
+  accounts.json   accounts: @name, key's start and hash, limit, made, last used, off or not
   sessions.json   signed-in browsers (hashes of their cookies), 30 days each
-  pending.json    codes waiting to be typed (hashed)
+  github.json     sign-ins on their way to GitHub and back (hashed, 10 minutes each)
   usage.json      requests per account per day, the website's per day, and the month's spending
   jobs.json       whose RunPod job is whose (so nobody can read another's), a day at a time
 """
@@ -52,6 +54,9 @@ import re
 import secrets
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 try:
     import fcntl
@@ -59,21 +64,19 @@ except ImportError:
     fcntl = None
 
 import site_aegis
-import site_forge
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.join(HERE, 'apps', 'helios', 'app')     # the Helios app: the same files as `helios app` on a computer
 API = site_aegis.API
 COOKIE = 'helios'
 SESSION_DAYS = 30
-CODE_MINUTES = 15
-CODE_TRIES = 5
-RESENDS = 3
-RESEND_WAIT = 45
-CODES_PER_IP = 6             # codes asked for from one address in an hour
-CODES_PER_MAIL = 4           # codes sent to one email address in an hour
-CODES_ALL = 150              # codes the website sends in an hour (Gmail's daily limit stays far off)
-BAD_CODES = 20               # wrong codes from one address in an hour
+GH_COOKIE = 'helios_gh'      # the browser's half of a sign-in on its way to GitHub and back
+GH_MINUTES = 10              # how long that may take
+STARTS_PER_IP = 30           # sign-ins started from one address in an hour
+STARTS_ALL = 1000            # sign-ins the website starts in an hour
+GITHUB = 'https://github.com'
+GITHUB_API = 'https://api.github.com'
+BACK = '/helios/github/back'  # where GitHub sends people back (the OAuth app's "Authorization callback URL")
 BAD_KEYS = 30                # wrong keys from one address in an hour
 WAIT = 4                     # seconds a request waits for a model before it hands back a job to ask about (few workers here)
 RETRY = 5
@@ -94,11 +97,10 @@ MODELS = {
 ENDPOINTS = ('phaethon', 'code', 'hyperion')
 MAIN = 'https://djp7.pythonanywhere.com'    # the main website; a copy (the backup, DiceWebWorkaround) has its own keys
 KEY = re.compile(r'hel_([a-z0-9]{8})_([A-Za-z0-9_-]{43})')
-EMAIL = site_forge.EMAIL
 NOT_COUNTED = ('tools', 'peachytime', 'health', 'catalogue')     # what a run can ask for without using up a request
-FILE = re.compile(r'[a-z0-9][a-z0-9.-]{0,40}\.(js|css|svg|png|webmanifest)')
+FILE = re.compile(r'[a-z0-9][a-z0-9.-]{0,40}\.(js|css|svg|png|webmanifest|woff)')
 TYPES = {'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'svg': 'image/svg+xml', 'png': 'image/png',
-         'webmanifest': 'application/manifest+json', 'html': 'text/html; charset=utf-8'}
+         'webmanifest': 'application/manifest+json', 'woff': 'font/woff', 'html': 'text/html; charset=utf-8'}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; "
        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
@@ -166,15 +168,20 @@ def _secret():
         return cfg['secret']
 
 
-def mail_id(addr):
-    """An address, as the website keeps it: a keyed hash (it can find the account again, but can't read the address)."""
-    return hmac.new(_secret().encode('utf-8'), ('mail|' + addr.strip().lower()).encode('utf-8'), hashlib.sha256).hexdigest()
+def who_id(gid):
+    """A GitHub account, as the website keeps it: a keyed hash of its number (it finds the account again by it)."""
+    return hmac.new(_secret().encode('utf-8'), ('github|%d' % int(gid)).encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def github_app(cfg=None):
+    """The GitHub OAuth app's (client id, client secret), or (None, None) before `github` is run."""
+    gh = (cfg if cfg is not None else config()).get('github') or {}
+    return (gh.get('id'), gh.get('secret')) if gh.get('id') and gh.get('secret') else (None, None)
 
 
 sha = site_aegis.sha
 _ip = site_aegis._ip
 _body = site_aegis._body
-_mask = site_forge._mask
 HEADERS = [('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'same-origin'),
            ('X-Frame-Options', 'DENY')]
 
@@ -220,18 +227,23 @@ def new_key():
     return prefix, 'hel_%s_%s' % (prefix, secrets.token_urlsafe(32))
 
 
-def account_for_mail(addr, make=False, now=None):
-    """(account id, account) for an address; made the first time if make."""
-    mid = mail_id(addr)
+def account_for_github(gid, name, make=False, now=None):
+    """(account id, account) for a GitHub account (its number, and its @name, which can change); made the first time
+    if make."""
+    wid = who_id(gid)
+    shown = '@' + str(name or '?')[:39]
     with _locked():
         accts = _read('accounts.json', {})
         for aid, a in accts.items():
-            if hmac.compare_digest(a.get('mail', ''), mid):
+            if hmac.compare_digest(a.get('who', ''), wid):
+                if a.get('shown') != shown:                  # (they renamed themselves on GitHub)
+                    a['shown'] = shown
+                    _write('accounts.json', accts)
                 return aid, a
         if not make:
             return None, None
         aid = secrets.token_hex(8)
-        accts[aid] = {'mail': mid, 'shown': _mask(addr.strip().lower()), 'made': int(now or time.time()), 'prefix': None, 'hash': None,
+        accts[aid] = {'who': wid, 'shown': shown, 'made': int(now or time.time()), 'prefix': None, 'hash': None,
                       'key_made': None, 'per_day': None, 'off': False, 'used': None}
         _write('accounts.json', accts)
         return aid, accts[aid]
@@ -260,12 +272,16 @@ def account_for_key(key):
 
 
 def find(text):
-    """An account by its address or its key's start (for the console)."""
+    """An account by its GitHub name (@name) or its key's start (for the console)."""
     text = str(text or '').strip()
-    if '@' in text:
-        return account_for_mail(text)
+    accts = _read('accounts.json', {})
+    if text.startswith('@'):
+        for aid, a in accts.items():
+            if str(a.get('shown', '')).lower() == text.lower():
+                return aid, a
+        return None, None
     m = re.fullmatch(r'(?:hel_)?([a-z0-9]{8}).*', text)
-    for aid, a in _read('accounts.json', {}).items():
+    for aid, a in accts.items():
         if m and a.get('prefix') == m.group(1):
             return aid, a
     return None, None
@@ -284,84 +300,113 @@ def forget(aid):
         _write('usage.json', u)
 
 
-# ── sign-in: an email code, then a cookie ──────────────────────────────────────────────────────────────────────
-def _code_mail(addr, code):
-    return site_forge.send_mail(addr, 'Your Helios code: %s' % code,
-                                'Your code for Helios is:\n\n    %s\n\nType it where you asked for it. It works for %d minutes.\n\n'
-                                'If you didn\'t ask for this, ignore this email: nothing happens without the code.\n' % (code, CODE_MINUTES),
-                                sender='Helios')
+# ── sign-in: GitHub, then a cookie ─────────────────────────────────────────────────────────────────────────────
+def github(method, url, form=None, token=None, basic=None, body=None, timeout=20):
+    """(status, answer) from GitHub. Never shows the app's secret or a person's token, even in errors."""
+    headers = {'Accept': 'application/json', 'User-Agent': 'helios-website', 'X-GitHub-Api-Version': '2022-11-28'}
+    data = None
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode('utf-8')
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    elif body is not None:
+        data = json.dumps(body).encode('utf-8')
+        headers['Content-Type'] = 'application/json'
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    elif basic:
+        headers['Authorization'] = 'Basic ' + __import__('base64').b64encode(('%s:%s' % basic).encode('utf-8')).decode('ascii')
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read(1024 * 1024)
+            return r.status, (json.loads(raw.decode('utf-8')) if raw.strip() else {})
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read(65536).decode('utf-8') or '{}')
+        except ValueError:
+            return e.code, {}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print('helios: GitHub: %s' % getattr(e, 'reason', e), file=sys.stderr)
+        return 0, {}
 
 
-def ask_code(addr, ip, now):
-    """Send a sign-in code. (pending id, None) or (None, (status, why))."""
-    addr = str(addr or '').strip()
-    if not EMAIL.fullmatch(addr) or len(addr) > 254:
-        return None, ('400 Bad Request', 'That doesn\'t look like an email address.')
-    if not site_forge.mail_on():
-        return None, ('503 Service Unavailable', 'Sign-in by email isn\'t set up on this website yet.')
-    if _count('codes-ip.json', ip, now) >= CODES_PER_IP or _count('codes-all.json', 'all', now) >= CODES_ALL:
-        return None, ('429 Too Many Requests', 'Too many codes asked for just now. Try again in an hour.')
-    mk = mail_id(addr)[:24]
-    if _count('codes-mail.json', mk, now) >= CODES_PER_MAIL:
-        return None, ('429 Too Many Requests', 'That address has had a few codes already. Look for them, or try again in an hour.')
-    code = '%06d' % secrets.randbelow(10 ** 6)
-    pid = secrets.token_urlsafe(12)
+def _redirect(start_response, where, cookies=()):
+    start_response('302 Found', [('Location', where), ('Content-Length', '0')] + HEADERS + list(cookies))
+    return [b'']
+
+
+def _gh_cookie(environ, value, minutes=GH_MINUTES):
+    return ('Set-Cookie', '%s=%s; Path=/helios/github; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (GH_COOKIE, value, minutes * 60,
+                                                                                               '; Secure' if _secure(environ) else ''))
+
+
+def _back_to_app(start_response, why, environ, cookies=()):
+    """Back to the app, saying why the sign-in didn't happen (the app explains it)."""
+    return _redirect(start_response, '/helios/app/?signin=' + why, [_gh_cookie(environ, '', 0)] + list(cookies))
+
+
+def github_start(environ, start_response, now):
+    """/helios/github: off to GitHub to sign in, with a one-time state that only this browser has the other half of."""
+    cid, _ = github_app()
+    if not cid:
+        return _back_to_app(start_response, 'unset', environ)
+    ip = _ip(environ)
+    if _count('starts-ip.json', ip, now) >= STARTS_PER_IP or _count('starts-all.json', 'all', now) >= STARTS_ALL:
+        return _back_to_app(start_response, 'busy', environ)
+    _count('starts-ip.json', ip, now, add=True)
+    _count('starts-all.json', 'all', now, add=True)
+    q = urllib.parse.parse_qs(environ.get('QUERY_STRING') or '')
+    nxt = 'key' if (q.get('next') or [''])[0] == 'key' else 'app'
+    state = secrets.token_urlsafe(24)
     with _locked():
-        pend = {k: v for k, v in _read('pending.json', {}).items() if v['until'] > now}
-        pend[pid] = {'mail': addr, 'code': sha(pid + '|' + code), 'until': int(now + CODE_MINUTES * 60), 'tries': 0, 'sends': 1, 'sent': int(now)}
-        _write('pending.json', pend)
-    for name, key in (('codes-ip.json', ip), ('codes-all.json', 'all'), ('codes-mail.json', mk)):
-        _count(name, key, now, add=True)
-    if not _code_mail(addr, code):
-        with _locked():
-            pend = _read('pending.json', {})
-            pend.pop(pid, None)
-            _write('pending.json', pend)
-        return None, ('502 Bad Gateway', 'The email didn\'t go out. Try again in a minute.')
-    return pid, None
+        pend = {k: v for k, v in _read('github.json', {}).items() if v['until'] > now}
+        pend[sha(state)] = {'until': int(now + GH_MINUTES * 60), 'next': nxt}
+        _write('github.json', pend)
+    where = GITHUB + '/login/oauth/authorize?' + urllib.parse.urlencode({
+        'client_id': cid, 'redirect_uri': here(environ) + BACK, 'state': state, 'allow_signup': 'true', 'scope': ''})
+    return _redirect(start_response, where, [_gh_cookie(environ, state)])
 
 
-def resend(pid, ip, now):
+def github_back(environ, start_response, now):
+    """/helios/github/back: GitHub sends them here. Same browser, same state, then ask GitHub who it is, and sign in."""
+    q = urllib.parse.parse_qs(environ.get('QUERY_STRING') or '')
+    one = lambda k: (q.get(k) or [''])[0]
+    if one('error'):                                                    # they pressed Cancel on GitHub
+        return _back_to_app(start_response, 'cancelled', environ)
+    state, code = one('state'), one('code')
+    mine = ''
+    for part in (environ.get('HTTP_COOKIE') or '').split(';'):
+        k, _, v = part.strip().partition('=')
+        if k == GH_COOKIE:
+            mine = v
+    if not state or not code or len(code) > 200 or not mine or not hmac.compare_digest(mine, state):
+        return _back_to_app(start_response, 'expired', environ)
     with _locked():
-        pend = _read('pending.json', {})
-        p = pend.get(str(pid))
-        if not p or p['until'] < now:
-            return ('404 Not Found', 'That sign-in ran out. Start again.')
-        if p['sends'] > RESENDS:
-            return ('429 Too Many Requests', 'That\'s all the codes for this sign-in. Start again in a while.')
-        if now - p['sent'] < RESEND_WAIT:
-            return ('429 Too Many Requests', 'Give the first one a moment (%d seconds).' % (RESEND_WAIT - (now - p['sent'])))
-        code = '%06d' % secrets.randbelow(10 ** 6)
-        p.update(code=sha(pid + '|' + code), sends=p['sends'] + 1, sent=int(now), until=int(now + CODE_MINUTES * 60), tries=0)
-        _write('pending.json', pend)
-        addr = p['mail']
-    if _count('codes-all.json', 'all', now) >= CODES_ALL:
-        return ('429 Too Many Requests', 'Too many codes asked for just now. Try again in an hour.')
-    _count('codes-all.json', 'all', now, add=True)
-    return None if _code_mail(addr, code) else ('502 Bad Gateway', 'The email didn\'t go out. Try again in a minute.')
-
-
-def check_code(pid, code, ip, now):
-    """(address, None) when the code is right (the pending sign-in is used up), else (None, (status, why))."""
-    if _count('bad-codes.json', ip, now) >= BAD_CODES:
-        return None, ('429 Too Many Requests', 'Too many wrong codes. Try again in an hour.')
-    code = re.sub(r'\D', '', str(code or ''))
-    with _locked():
-        pend = _read('pending.json', {})
-        p = pend.get(str(pid))
-        if not p or p['until'] < now:
-            return None, ('404 Not Found', 'That code ran out. Ask for a new one.')
-        if len(code) == 6 and hmac.compare_digest(p['code'], sha(str(pid) + '|' + code)):
-            pend.pop(pid)
-            _write('pending.json', pend)
-            return p['mail'], None
-        p['tries'] += 1
-        if p['tries'] >= CODE_TRIES:
-            pend.pop(pid)
-        _write('pending.json', pend)
-        left = CODE_TRIES - p['tries']
-    _count('bad-codes.json', ip, now, add=True)
-    return None, ('403 Forbidden', 'That\'s not the code.' + (' %d more tries.' % left if left > 0 else ' Ask for a new one.'))
+        pend = _read('github.json', {})
+        p = pend.pop(sha(state), None)
+        _write('github.json', {k: v for k, v in pend.items() if v['until'] > now})
+    if not p or p['until'] < now:
+        return _back_to_app(start_response, 'expired', environ)
+    cid, csec = github_app()
+    if not cid:
+        return _back_to_app(start_response, 'unset', environ)
+    st, tok = github('POST', GITHUB + '/login/oauth/access_token',
+                     form={'client_id': cid, 'client_secret': csec, 'code': code, 'redirect_uri': here(environ) + BACK})
+    token = tok.get('access_token') if st == 200 else None
+    if not token:
+        print('helios: GitHub didn\'t give a token (%s %s)' % (st, tok.get('error', '')), file=sys.stderr)
+        return _back_to_app(start_response, 'failed', environ)
+    try:
+        st, me = github('GET', GITHUB_API + '/user', token=token)
+    finally:                                                            # used once: GitHub forgets it too
+        github('DELETE', GITHUB_API + '/applications/%s/token' % urllib.parse.quote(cid), basic=(cid, csec), body={'access_token': token})
+    if st != 200 or not isinstance(me.get('id'), int) or not re.fullmatch(r'[A-Za-z0-9-]{1,39}', str(me.get('login') or '')):
+        return _back_to_app(start_response, 'failed', environ)
+    aid, a = account_for_github(me['id'], me['login'], make=True, now=now)
+    if a.get('off'):
+        return _back_to_app(start_response, 'off', environ)
+    return _redirect(start_response, '/helios/app/' + ('#key' if p.get('next') == 'key' else ''),
+                     [_gh_cookie(environ, '', 0), set_cookie(environ, new_session(aid, now))])
 
 
 def new_session(aid, now):
@@ -612,7 +657,7 @@ def gateway(environ, start_response, rest, method):
     else:
         aid, a, _ = session_account(environ, now)
         if not a:
-            return _send(start_response, '401 Unauthorized', {'error': 'Sign in first.', 'signin': True})
+            return _send(start_response, '401 Unauthorized', {'error': 'Sign in first.', 'signin': True, 'github': bool(github_app()[0])})
         how = 'session'
     if a.get('off'):
         return _send(start_response, '403 Forbidden', {'error': 'This Helios account has been turned off.'})
@@ -739,30 +784,10 @@ def gateway(environ, start_response, rest, method):
 # ── signing in, and keys (the app's and the key page's own requests) ───────────────────────────────────────────
 def account_api(environ, start_response, rest, method):
     now = time.time()
-    ip = _ip(environ)
     if method != 'POST':
         return _send(start_response, '405 Method Not Allowed', {'error': 'POST'})
     if not _app_call(environ):
         return _send(start_response, '403 Forbidden', {'error': 'Only the Helios page can do that.'})
-    ask = _json(environ) or {}
-    if rest == ['signin']:
-        pid, no = ask_code(ask.get('email'), ip, now)
-        if no:
-            return _send(start_response, no[0], {'error': no[1]})
-        return _send(start_response, '200 OK', {'id': pid, 'minutes': CODE_MINUTES})
-    if rest == ['resend']:
-        no = resend(ask.get('id'), ip, now)
-        return _send(start_response, no[0], {'error': no[1]}) if no else _send(start_response, '200 OK', {'sent': True})
-    if rest == ['verify']:
-        addr, no = check_code(ask.get('id'), ask.get('code'), ip, now)
-        if no:
-            return _send(start_response, no[0], {'error': no[1]})
-        _, before = account_for_mail(addr)
-        aid, a = account_for_mail(addr, make=True, now=now)
-        if a.get('off'):
-            return _send(start_response, '403 Forbidden', {'error': 'This Helios account has been turned off.'})
-        return _send(start_response, '200 OK', {'ok': True, 'new': before is None, 'shown': a['shown']},
-                     [set_cookie(environ, new_session(aid, now))])
     aid, a, h = session_account(environ, now)
     if not a:
         return _send(start_response, '401 Unauthorized', {'error': 'Sign in first.', 'signin': True})
@@ -818,6 +843,14 @@ def route(environ, start_response, path, method):
     except (OSError, KeyError, ValueError, TypeError) as e:
         print('helios: %s: %s' % (type(e).__name__, e), file=sys.stderr)
         return _send(start_response, '500 Internal Server Error', {'error': 'Something went wrong on the website.'})
+    if path in ('/helios/github', '/helios/github/', BACK):
+        if method not in ('GET', 'HEAD'):
+            return _send(start_response, '405 Method Not Allowed', {'error': 'GET'})
+        try:
+            return (github_back if path == BACK else github_start)(environ, start_response, time.time())
+        except (OSError, KeyError, ValueError, TypeError) as e:
+            print('helios: %s: %s' % (type(e).__name__, e), file=sys.stderr)
+            return _back_to_app(start_response, 'failed', environ)
     if path in ('/helios/key', '/helios/key/'):
         start_response('302 Found', [('Location', '/helios/app#key'), ('Content-Length', '0'), ('Cache-Control', 'no-store')])
         return [b'']
@@ -869,8 +902,68 @@ def setup():
     _write('helios.json', cfg)
     _secret()
     print('\nSaved. Reload the web app on PythonAnywhere\'s Web tab, then try /helios/app.')
-    if not site_forge.mail_on():
-        print('Sign-in codes go out by email: set that up with  python3 site_forge.py mail')
+    if not github_app(cfg)[0]:
+        print('People sign in with GitHub: set that up next with  python3 site_helios.py github')
+
+
+def _this_site():
+    """This website's address, from the console: PythonAnywhere's username is the website's name."""
+    try:
+        user = getpass.getuser()
+    except (KeyError, OSError):
+        user = ''
+    return 'https://%s.pythonanywhere.com' % user if re.fullmatch(r'[a-z0-9][a-z0-9-]*', user or '') else MAIN
+
+
+def github_check(cid, csec):
+    """Does GitHub know this app and its secret? (A made-up code: GitHub says the code is wrong, or the app is.)"""
+    st, got = github('POST', GITHUB + '/login/oauth/access_token', form={'client_id': cid, 'client_secret': csec, 'code': 'not-a-real-code'})
+    if st == 0:
+        return 'can\'t reach github.com from here'
+    err = got.get('error', '')
+    if err == 'incorrect_client_credentials':
+        return 'GitHub doesn\'t know that Client ID and secret together'
+    return None if err in ('bad_verification_code', 'redirect_uri_mismatch') else 'GitHub said %s %s' % (st, err)
+
+
+def github_setup():
+    cfg = config()
+    gh = cfg.get('github') or {}
+    site = _ask('This website\'s address', gh.get('site') or _this_site()).rstrip('/')
+    if not re.fullmatch(r'https://[a-z0-9.-]+', site):
+        print('That isn\'t a website address (like https://djp7.pythonanywhere.com). Nothing changed.')
+        return 1
+    print('''
+Sign in with GitHub, once. Everything is on GitHub's website (no phone, no email):
+
+  1. Open  https://github.com/settings/applications/new
+     (or: your picture, top right > Settings > Developer settings, at the bottom > OAuth Apps > New OAuth App)
+  2. Fill in:
+       Application name             Helios
+       Homepage URL                 %(site)s/helios
+       Authorization callback URL   %(site)s%(back)s
+     Leave "Enable Device Flow" off, and press  Register application.
+  3. Copy the Client ID. Then press  Generate a new client secret  and copy that too (GitHub shows it once).
+''' % {'site': site, 'back': BACK})
+    cid = _ask('Client ID', gh.get('id', ''))
+    if not re.fullmatch(r'[A-Za-z0-9._-]{4,64}', cid or ''):
+        print('That doesn\'t look like a Client ID. Nothing changed.')
+        return 1
+    csec = getpass.getpass('Client secret (nothing shows while you paste; Enter keeps the old one): ').strip() or gh.get('secret', '')
+    if not re.fullmatch(r'[A-Za-z0-9_]{20,128}', csec or ''):
+        print('That doesn\'t look like a client secret. Nothing changed.')
+        return 1
+    why = github_check(cid, csec)
+    if why and 'reach' not in why:
+        print('%s. Check both (a new secret is fine), then run this again. Nothing changed.' % why)
+        return 1
+    cfg = config()
+    cfg['github'] = {'id': cid, 'secret': csec, 'site': site}
+    _write('helios.json', cfg)
+    _secret()
+    print('\nSaved%s. Reload the web app on PythonAnywhere\'s Web tab, then open %s/helios/app and press Sign in with GitHub.'
+          % (' (couldn\'t check it with GitHub from here: %s)' % why if why else ', and GitHub knows it', site))
+    return 0
 
 
 def show():
@@ -882,7 +975,9 @@ def show():
     for which in ENDPOINTS:
         print('  %-9s %s%s' % (which, cfg.get('endpoints', {}).get(which) or '(none)',
                                ' (%s)' % cfg.get('kinds', {}).get(which, 'llm') if which != 'hyperion' and cfg.get('endpoints', {}).get(which) else ''))
-    print('Email for codes: %s' % ('on' if site_forge.mail_on() else 'off (python3 site_forge.py mail)'))
+    gh = cfg.get('github') or {}
+    print('Sign in with GitHub: %s' % ('on, coming back to %s%s' % (gh.get('site') or '(this website)', BACK) if github_app(cfg)[0]
+                                      else 'off (python3 site_helios.py github)'))
     print('Accounts: %d (%d with a key)' % (len(accts), sum(1 for a in accts.values() if a.get('prefix'))))
     print('Today: %d of %d requests. This month: $%.2f of $%.2f.' % (all_today(now), lim['all_per_day'], spend(now), lim['month_cap']))
     print('Each account: %d a day.' % lim['per_day'])
@@ -894,6 +989,10 @@ def check():
         print('Not set up: python3 site_helios.py setup')
         return 1
     bad = 0
+    cid, csec = github_app(cfg)
+    why = github_check(cid, csec) if cid else 'not set up (python3 site_helios.py github)'
+    bad += 1 if why else 0
+    print('%-9s  %s' % ('github', why or 'ok: GitHub knows this website\'s app'))
     for which in ENDPOINTS:
         if not cfg.get('endpoints', {}).get(which):
             continue
@@ -923,6 +1022,8 @@ def main(argv):
     cmd = argv[0]
     if cmd == 'setup':
         setup()
+    elif cmd == 'github':
+        return github_setup()
     elif cmd == 'show':
         show()
     elif cmd == 'check':
@@ -932,7 +1033,7 @@ def main(argv):
     elif cmd in ('off', 'on', 'limit') and len(argv) >= 2:
         aid, a = find(argv[1])
         if not a:
-            print('No account like that (an email address, or the start of its key).')
+            print('No account like that (its GitHub @name, or the start of its key).')
             return 1
         with _locked():
             accts = _read('accounts.json', {})

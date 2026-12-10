@@ -1,9 +1,9 @@
-"""Helios on the website: email sign-in, keys (made once, kept as hashes), the app's files, and the gateway to the
-Nyx models on RunPod, with each account's daily limit, everyone's, and the monthly spending cap.
+"""Helios on the website: Sign in with GitHub, keys (made once, kept as hashes), the app's files, and the gateway to
+the Nyx models on RunPod, with each account's daily limit, everyone's, and the monthly spending cap.
 
     python3 -m unittest discover tests
 
-RunPod and the email are pretend (nothing leaves this computer).
+RunPod and GitHub are pretend (nothing leaves this computer).
 """
 import contextlib
 import io
@@ -20,7 +20,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_site import call  # noqa: E402  (sets up the site's folders for testing, then imports it)
 
 import site_aegis  # noqa: E402
-import site_forge  # noqa: E402
 import site_helios  # noqa: E402
 
 APP = {'HTTP_X_HELIOS': 'app'}
@@ -53,21 +52,49 @@ class PretendRunPod:
         return 404, {'error': 'no'}
 
 
+class PretendGitHub:
+    """Answers like GitHub's OAuth for the website's app (id gh_app, secret gh_secret), and remembers what it was asked.
+    people: the code GitHub hands back -> the GitHub account that pressed Authorize."""
+
+    def __init__(self):
+        self.calls, self.people, self.tokens, self.down = [], {}, {}, False
+
+    def __call__(self, method, url, form=None, token=None, basic=None, body=None, timeout=20):
+        self.calls.append({'method': method, 'url': url, 'form': form, 'token': token, 'basic': basic, 'body': body})
+        if self.down:
+            return 0, {}
+        if url.endswith('/login/oauth/access_token'):
+            if (form or {}).get('client_id') != 'gh_app' or form.get('client_secret') != 'gh_secret':
+                return 200, {'error': 'incorrect_client_credentials'}
+            who = self.people.pop(form.get('code'), None)
+            if not who:
+                return 200, {'error': 'bad_verification_code'}
+            tok = 'gho_' + 'T' * 36 + str(len(self.tokens))
+            self.tokens[tok] = who
+            return 200, {'access_token': tok, 'token_type': 'bearer', 'scope': ''}
+        if url.endswith('/user'):
+            who = self.tokens.get(token)
+            return (200, {'id': who[0], 'login': who[1], 'email': 'secret@example.com'}) if who else (401, {})
+        if method == 'DELETE' and '/applications/gh_app/token' in url:
+            self.tokens.pop((body or {}).get('access_token'), None)
+            return 204, {}
+        return 404, {}
+
+
 class Helios(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix='helios-test-')
         self.env = mock.patch.dict(os.environ, {'HELIOS_HOME': self.home, 'AEGIS_HOME': os.path.join(self.home, 'aegis')})
         self.env.start()
         self.runpod = PretendRunPod()
-        self.patches = [mock.patch.object(site_aegis, 'runpod', self.runpod), mock.patch.object(site_forge, 'mail_on', lambda: True),
-                        mock.patch.object(site_forge, 'send_mail', self.mail), mock.patch.object(site_helios, 'WAIT', 0),
-                        mock.patch('time.sleep', lambda s: None)]
+        self.gh = PretendGitHub()
+        self.patches = [mock.patch.object(site_aegis, 'runpod', self.runpod), mock.patch.object(site_helios, 'github', self.gh),
+                        mock.patch.object(site_helios, 'WAIT', 0), mock.patch('time.sleep', lambda s: None)]
         for p in self.patches:
             p.start()
-        self.sent = []
         self.cookie = ''
         site_helios._write('helios.json', {'runpod_key': 'rp_helios_key', 'endpoints': {'phaethon': 'eppha', 'code': 'epcode', 'hyperion': 'ephyp'},
-                                           'kinds': {'phaethon': 'llm', 'code': 'llm'}})
+                                           'kinds': {'phaethon': 'llm', 'code': 'llm'}, 'github': {'id': 'gh_app', 'secret': 'gh_secret'}})
 
     def tearDown(self):
         for p in self.patches:
@@ -76,10 +103,6 @@ class Helios(unittest.TestCase):
         shutil.rmtree(self.home, ignore_errors=True)
 
     # ── helpers ──
-    def mail(self, to, subject, text, sender=None):
-        self.sent.append({'to': to, 'subject': subject, 'text': text, 'sender': sender})
-        return True
-
     def api(self, path, body=None, method=None, headers=None, ip='10.0.0.1'):
         h = dict(APP, REMOTE_ADDR=ip)
         if self.cookie:
@@ -89,14 +112,35 @@ class Helios(unittest.TestCase):
         code, hdrs, out = call(path, method or ('POST' if body is not None else 'GET'), data, headers=h)
         return code, hdrs, json.loads(out or b'{}')
 
-    def sign_in(self, addr='Dhruv@Example.com', ip='10.0.0.1'):
-        code, _, got = self.api('/helios/api/signin', {'email': addr}, ip=ip)
-        self.assertEqual(code, 200, got)
-        digits = re.search(r'\b(\d{6})\b', self.sent[-1]['text']).group(1)
-        code, hdrs, got = self.api('/helios/api/verify', {'id': got['id'], 'code': digits}, ip=ip)
-        self.assertEqual(code, 200, got)
-        self.cookie = re.search(r'helios=([^;]+)', hdrs['Set-Cookie']).group(1)
-        return got
+    def page(self, path, cookie='', ip='10.0.0.1', host=None):
+        """A browser going to an address (not the app's own request): (status, headers)."""
+        h = {'REMOTE_ADDR': ip, 'HTTP_COOKIE': cookie}
+        code, hdrs, _ = call(path, 'GET', b'', **({'host': host} if host else {}), headers=h)
+        return code, hdrs
+
+    def start(self, nxt='', ip='10.0.0.1'):
+        """Press Sign in with GitHub: (where it goes, the state it carries, this browser's half)."""
+        code, hdrs = self.page('/helios/github' + ('?next=' + nxt if nxt else ''), ip=ip)
+        self.assertEqual(code, 302)
+        state = re.search(r'[?&]state=([^&]+)', hdrs['Location'])
+        half = re.search(r'helios_gh=([^;]*)', hdrs.get('Set-Cookie', ''))
+        return hdrs['Location'], state.group(1) if state else None, half.group(1) if half else None
+
+    def back(self, state, half, code='ghcode', ip='10.0.0.1', extra=''):
+        """GitHub sends the browser back: (status, where to, the Helios cookie or None)."""
+        q = 'code=%s&state=%s%s' % (code, state, extra)
+        st, hdrs = self.page(site_helios.BACK + '?' + q, cookie='helios_gh=%s' % half if half else '', ip=ip)
+        got = re.search(r'(?:^|, )helios=([^;]+)', hdrs.get('Set-Cookie', ''))
+        return st, hdrs.get('Location'), got.group(1) if got and got.group(1) else None
+
+    def sign_in(self, login='Dhruv', gid=4242, ip='10.0.0.1', nxt=''):
+        self.gh.people['ghcode'] = (gid, login)
+        _, state, half = self.start(nxt, ip=ip)
+        st, where, cookie = self.back(state, half, ip=ip)
+        self.assertEqual(st, 302)
+        self.assertTrue(cookie, where)
+        self.cookie = cookie
+        return where
 
     def key(self):
         code, _, got = self.api('/helios/api/key', {})
@@ -110,61 +154,127 @@ class Helios(unittest.TestCase):
         finally:
             self.cookie = saved
 
-    # ── signing in ──
-    def test_a_code_by_email_signs_you_in_and_makes_the_account_once(self):
-        got = self.sign_in()
-        self.assertTrue(got['new'])
-        self.assertEqual(got['shown'], 'd•••@example.com')
-        self.assertEqual(self.sent[0]['sender'], 'Helios')
-        self.assertIn('Your Helios code', self.sent[0]['subject'])
-        got = self.sign_in('dhruv@example.com ')                       # (the same address, however it's typed)
-        self.assertFalse(got['new'])
+    # ── signing in with GitHub ──
+    def test_github_signs_you_in_and_makes_the_account_once(self):
+        where, state, half = self.start()
+        self.assertTrue(where.startswith('https://github.com/login/oauth/authorize?'))
+        self.assertIn('client_id=gh_app', where)
+        self.assertIn('redirect_uri=http%3A%2F%2Fdjp7.pythonanywhere.com%2Fhelios%2Fgithub%2Fback', where)
+        self.assertIn('scope=&', where + '&')                                    # nothing but who they are
+        self.assertEqual(half, state)
+        self.gh.people['ghcode'] = (4242, 'Dhruv')
+        st, back, cookie = self.back(state, half)
+        self.assertEqual((st, back), (302, '/helios/app/'))
+        self.cookie = cookie
+        me = self.api('/helios/v1/me')[2]
+        self.assertEqual(me['who']['shown'], '@Dhruv')
+        self.sign_in('Dhruv', 4242)                                              # again: the same account
         self.assertEqual(len(site_helios._read('accounts.json', {})), 1)
+        self.sign_in('someone', 7)                                                # another GitHub account: another
+        self.assertEqual(len(site_helios._read('accounts.json', {})), 2)
 
-    def test_the_address_itself_is_not_kept(self):
-        self.sign_in()
+    def test_renaming_on_github_keeps_the_account(self):
+        self.sign_in('Dhruv', 4242)
+        k = self.key()
+        self.sign_in('dhruv-renamed', 4242)
+        self.assertEqual(self.api('/helios/v1/me')[2]['who']['shown'], '@dhruv-renamed')
+        self.assertEqual(self.with_key(k, '/helios/v1/me')[0], 200)
+
+    def test_githubs_token_and_number_are_never_kept(self):
+        self.sign_in('Dhruv', 4242)
+        tokens = [c['token'] for c in self.gh.calls if c['token']]
+        self.assertTrue(tokens)
+        revoked = [c for c in self.gh.calls if c['method'] == 'DELETE']
+        self.assertEqual([c['body']['access_token'] for c in revoked], tokens)    # used once, and GitHub forgets it
+        self.assertEqual(revoked[0]['basic'], ('gh_app', 'gh_secret'))
+        self.assertEqual(self.gh.tokens, {})
         for name in os.listdir(self.home):
-            if os.path.isfile(os.path.join(self.home, name)):
+            if os.path.isfile(os.path.join(self.home, name)) and name != 'helios.json':
                 with open(os.path.join(self.home, name), encoding='utf-8', errors='replace') as f:
-                    self.assertNotIn('dhruv', f.read().lower(), name)            # (only the masked d•••@example.com)
-        self.assertEqual(site_helios._read('pending.json', {}), {})     # (the code was used: nothing waiting)
+                    text = f.read()
+                self.assertNotIn('gho_', text, name)
+                self.assertNotIn('4242', text, name)
+                self.assertNotIn('secret@example.com', text, name)
+        self.assertEqual(site_helios._read('github.json', {}), {})                 # (nothing left waiting)
 
-    def test_wrong_codes_run_out(self):
-        code, _, got = self.api('/helios/api/signin', {'email': 'a@b.co'})
-        pid = got['id']
-        for left in (4, 3, 2, 1):
-            code, _, bad = self.api('/helios/api/verify', {'id': pid, 'code': '000000' if '000000' not in self.sent[-1]['text'] else '111111'})
-            self.assertEqual(code, 403)
-            self.assertIn('%d more' % left, bad['error'])
-        self.api('/helios/api/verify', {'id': pid, 'code': '000001'})
-        digits = re.search(r'\b(\d{6})\b', self.sent[-1]['text']).group(1)
-        code, _, got = self.api('/helios/api/verify', {'id': pid, 'code': digits})
-        self.assertEqual(code, 404)                                     # five wrong tries: that sign-in is gone
+    def test_coming_back_needs_the_same_browser_and_a_fresh_state(self):
+        self.gh.people['ghcode'] = (4242, 'Dhruv')
+        _, state, half = self.start()
+        self.assertEqual(self.back(state, None)[1], '/helios/app/?signin=expired')                 # another browser
+        self.assertEqual(self.back(state, ('y' if half[0] == 'x' else 'x') + half[1:])[1], '/helios/app/?signin=expired')   # someone else's
+        self.assertEqual(self.back('made-up', 'made-up')[1], '/helios/app/?signin=expired')       # a state it never gave
+        st, where, cookie = self.back(state, half)
+        self.assertEqual(where, '/helios/app/')
+        self.gh.people['ghcode'] = (4242, 'Dhruv')
+        self.assertEqual(self.back(state, half)[1:], ('/helios/app/?signin=expired', None))       # each one works once
+        _, state, half = self.start()
+        with mock.patch('time.time', return_value=__import__('time').time() + 11 * 60):
+            self.assertEqual(self.back(state, half)[1], '/helios/app/?signin=expired')            # ten minutes at most
 
-    def test_codes_are_rate_limited(self):
-        for _ in range(site_helios.CODES_PER_MAIL):
-            self.assertEqual(self.api('/helios/api/signin', {'email': 'same@b.co'}, ip='10.9.9.%d' % len(self.sent))[0], 200)
-        code, _, got = self.api('/helios/api/signin', {'email': 'same@b.co'}, ip='10.9.8.1')
-        self.assertEqual(code, 429)
-        for i in range(site_helios.CODES_PER_IP):
-            self.api('/helios/api/signin', {'email': 'p%d@b.co' % i}, ip='10.7.7.7')
-        self.assertEqual(self.api('/helios/api/signin', {'email': 'q@b.co'}, ip='10.7.7.7')[0], 429)
+    def test_cancel_on_github_and_github_being_down(self):
+        _, state, half = self.start()
+        self.assertEqual(self.back(state, half, extra='&error=access_denied')[1], '/helios/app/?signin=cancelled')
+        _, state, half = self.start()
+        self.assertEqual(self.back(state, half, code='wrong')[1], '/helios/app/?signin=failed')    # GitHub didn't know the code
+        _, state, half = self.start()
+        self.gh.down = True
+        self.assertEqual(self.back(state, half)[1:], ('/helios/app/?signin=failed', None))
 
-    def test_only_the_app_can_sign_in_or_use_the_cookie(self):
-        code, _, _ = self.api('/helios/api/signin', {'email': 'a@b.co'}, headers={'HTTP_X_HELIOS': ''})
-        self.assertEqual(code, 403)
-        code, _, _ = self.api('/helios/api/signin', {'email': 'a@b.co'}, headers={'HTTP_ORIGIN': 'https://evil.example'})
-        self.assertEqual(code, 403)
+    def test_a_sign_in_from_the_key_page_comes_back_to_the_key(self):
+        self.assertEqual(self.sign_in(nxt='key'), '/helios/app/#key')
+        self.assertEqual(self.page('/helios/key')[1]['Location'], '/helios/app#key')
+
+    def test_not_set_up_yet(self):
+        site_helios._write('helios.json', dict(site_helios.config(), github={}))
+        self.assertEqual(self.page('/helios/github')[1]['Location'], '/helios/app/?signin=unset')
+        code, _, got = self.api('/helios/v1/me')
+        self.assertEqual((code, got['signin'], got['github']), (401, True, False))
+
+    def test_sign_ins_are_rate_limited(self):
+        for _ in range(site_helios.STARTS_PER_IP):
+            self.assertIn('github.com', self.page('/helios/github', ip='10.7.7.7')[1]['Location'])
+        self.assertEqual(self.page('/helios/github', ip='10.7.7.7')[1]['Location'], '/helios/app/?signin=busy')
+        self.assertIn('github.com', self.page('/helios/github', ip='10.7.7.8')[1]['Location'])
+
+    def test_the_old_email_sign_in_is_gone(self):
+        for what in ('signin', 'verify', 'resend'):
+            self.assertEqual(self.api('/helios/api/' + what, {'email': 'a@b.co'})[0], 401)
+
+    def test_only_the_app_can_use_the_cookie(self):
         self.sign_in()
         self.assertEqual(self.api('/helios/v1/me')[0], 200)
         self.assertEqual(self.api('/helios/v1/me', headers={'HTTP_X_HELIOS': ''})[0], 401)       # another website's request
         self.assertEqual(self.api('/helios/v1/me', headers={'HTTP_ORIGIN': 'https://evil.example'})[0], 401)
+        self.assertEqual(self.api('/helios/api/key', {}, headers={'HTTP_X_HELIOS': ''})[0], 403)
 
-    def test_bad_addresses_and_no_email(self):
-        self.assertEqual(self.api('/helios/api/signin', {'email': 'not an address'})[0], 400)
-        with mock.patch.object(site_forge, 'mail_on', lambda: False):
-            code, _, got = self.api('/helios/api/signin', {'email': 'a@b.co'})
-        self.assertEqual(code, 503)
+    def test_a_turned_off_account_cant_sign_in(self):
+        self.sign_in('Dhruv', 4242)
+        with contextlib.redirect_stdout(io.StringIO()):
+            site_helios.main(['off', '@dhruv'])
+        self.gh.people['ghcode'] = (4242, 'Dhruv')
+        _, state, half = self.start()
+        self.assertEqual(self.back(state, half)[1], '/helios/app/?signin=off')
+
+    def test_github_setup_checks_the_app_and_never_prints_the_secret(self):
+        out = io.StringIO()
+        answers = iter(['https://djp7.pythonanywhere.com', 'gh_app'])
+        with mock.patch('builtins.input', side_effect=lambda *a: next(answers, '')), \
+                mock.patch('getpass.getpass', return_value='wrong_secret_wrong_secret'), contextlib.redirect_stdout(out):
+            self.assertEqual(site_helios.main(['github']), 1)                    # GitHub doesn't know that pair
+        answers = iter(['https://djp7.pythonanywhere.com', 'gh_app'])
+        with mock.patch('builtins.input', side_effect=lambda *a: next(answers, '')), \
+                mock.patch('getpass.getpass', return_value='gh_secret'), contextlib.redirect_stdout(out):
+            site_helios._write('helios.json', dict(site_helios.config(), github={}))
+            self.assertEqual(site_helios.main(['github']), 1)                    # (too short to be a secret)
+        answers = iter(['https://djp7.pythonanywhere.com', 'gh_app'])
+        with mock.patch('builtins.input', side_effect=lambda *a: next(answers, '')), \
+                mock.patch('getpass.getpass', return_value='gh_secret_' + 'a' * 30), contextlib.redirect_stdout(out), \
+                mock.patch.object(site_helios, 'github_check', lambda c, s: None):
+            self.assertEqual(site_helios.main(['github']), 0)
+            site_helios.main(['show'])
+        self.assertEqual(site_helios.config()['github'], {'id': 'gh_app', 'secret': 'gh_secret_' + 'a' * 30, 'site': 'https://djp7.pythonanywhere.com'})
+        self.assertIn('https://djp7.pythonanywhere.com/helios/github/back', out.getvalue())
+        self.assertNotIn('gh_secret', out.getvalue())
 
     # ── keys ──
     def test_a_key_is_shown_once_kept_as_a_hash_and_replaced_by_the_next(self):
@@ -248,7 +358,7 @@ class Helios(unittest.TestCase):
         _, _, got = self.api('/helios/v1/chat/completions', {'model': 'phaethon-nyx', 'messages': [{'role': 'user', 'content': 'hi'}]})
         jid = got['id']
         self.cookie = ''
-        self.sign_in('someone@else.org')
+        self.sign_in('someone', 99)
         self.assertEqual(self.api('/helios/v1/chat/jobs/' + jid)[0], 404)
 
     def test_the_daily_limits_and_the_monthly_cap(self):
@@ -300,7 +410,7 @@ class Helios(unittest.TestCase):
         self.assertEqual(code, 404)
 
     def test_not_set_up(self):
-        site_helios._write('helios.json', {})
+        site_helios._write('helios.json', {'github': {'id': 'gh_app', 'secret': 'gh_secret'}})
         self.sign_in()
         code, _, me = self.api('/helios/v1/me')
         self.assertEqual((code, me['open'], me['models']), (200, False, []))
@@ -313,10 +423,12 @@ class Helios(unittest.TestCase):
         self.assertIn('<html lang="en" data-host="web">', body.decode())
         self.assertIn("script-src 'self'", hdrs['Content-Security-Policy'])
         self.assertEqual(hdrs['X-Frame-Options'], 'DENY')
-        for name in ('app.js', 'app.css', 'space.js', 'md.js', 'sol.svg'):
+        for name in ('app.js', 'app.css', 'space.js', 'word.js', 'md.js', 'sol.svg', 'pixelify.woff'):
             code, hdrs, body = call('/helios/app/' + name)
             self.assertEqual(code, 200, name)
             self.assertTrue(body)
+        self.assertEqual(call('/helios/app/pixelify.woff')[1]['Content-Type'], 'font/woff')     # the website's pixel type, with the app
+        self.assertEqual(call('/helios/app/PixelifySans-OFL.txt')[0], 404)
         self.assertEqual(call('/helios/app/../site_helios.py')[0], 404)
         self.assertEqual(call('/helios/app/%2e%2e%2fsite_app.py')[0], 404)
         code, hdrs, _ = call('/helios/key')
@@ -324,6 +436,8 @@ class Helios(unittest.TestCase):
 
     def test_the_app_never_names_the_enterprise_line(self):
         for name in os.listdir(site_helios.APP_DIR):
+            if name.endswith('.woff'):
+                continue                                                         # (the font: not words)
             with open(os.path.join(site_helios.APP_DIR, name), encoding='utf-8') as f:
                 self.assertNotIn('aegis', f.read().lower().replace('/aegis/v1', ''), name)
 
@@ -346,11 +460,11 @@ class Helios(unittest.TestCase):
         self.sign_in()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(site_helios.main(['off', 'dhruv@example.com']), 0)
+            self.assertEqual(site_helios.main(['off', '@dhruv']), 0)
         self.assertEqual(self.api('/helios/v1/me')[0], 403)
         with contextlib.redirect_stdout(out):
-            site_helios.main(['on', 'dhruv@example.com'])
-            site_helios.main(['limit', 'dhruv@example.com', '7'])
+            site_helios.main(['on', '@Dhruv'])
+            site_helios.main(['limit', '@dhruv', '7'])
         self.assertEqual(self.api('/helios/v1/me')[2]['per_day'], 7)
 
 
