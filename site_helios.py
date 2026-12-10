@@ -98,9 +98,9 @@ ENDPOINTS = ('phaethon', 'code', 'hyperion')
 MAIN = 'https://djp7.pythonanywhere.com'    # the main website; a copy (the backup, DiceWebWorkaround) has its own keys
 KEY = re.compile(r'hel_([a-z0-9]{8})_([A-Za-z0-9_-]{43})')
 NOT_COUNTED = ('tools', 'peachytime', 'health', 'catalogue')     # what a run can ask for without using up a request
-FILE = re.compile(r'[a-z0-9][a-z0-9.-]{0,40}\.(js|css|svg|png|webmanifest)')
+FILE = re.compile(r'[a-z0-9][a-z0-9.-]{0,40}\.(js|css|svg|png|webmanifest|woff)')
 TYPES = {'js': 'text/javascript; charset=utf-8', 'css': 'text/css; charset=utf-8', 'svg': 'image/svg+xml', 'png': 'image/png',
-         'webmanifest': 'application/manifest+json', 'html': 'text/html; charset=utf-8'}
+         'webmanifest': 'application/manifest+json', 'woff': 'font/woff', 'html': 'text/html; charset=utf-8'}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; "
        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 

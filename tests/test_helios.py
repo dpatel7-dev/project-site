@@ -423,10 +423,12 @@ class Helios(unittest.TestCase):
         self.assertIn('<html lang="en" data-host="web">', body.decode())
         self.assertIn("script-src 'self'", hdrs['Content-Security-Policy'])
         self.assertEqual(hdrs['X-Frame-Options'], 'DENY')
-        for name in ('app.js', 'app.css', 'space.js', 'md.js', 'sol.svg'):
+        for name in ('app.js', 'app.css', 'space.js', 'word.js', 'md.js', 'sol.svg', 'pixelify.woff'):
             code, hdrs, body = call('/helios/app/' + name)
             self.assertEqual(code, 200, name)
             self.assertTrue(body)
+        self.assertEqual(call('/helios/app/pixelify.woff')[1]['Content-Type'], 'font/woff')     # the website's pixel type, with the app
+        self.assertEqual(call('/helios/app/PixelifySans-OFL.txt')[0], 404)
         self.assertEqual(call('/helios/app/../site_helios.py')[0], 404)
         self.assertEqual(call('/helios/app/%2e%2e%2fsite_app.py')[0], 404)
         code, hdrs, _ = call('/helios/key')
@@ -434,6 +436,8 @@ class Helios(unittest.TestCase):
 
     def test_the_app_never_names_the_enterprise_line(self):
         for name in os.listdir(site_helios.APP_DIR):
+            if name.endswith('.woff'):
+                continue                                                         # (the font: not words)
             with open(os.path.join(site_helios.APP_DIR, name), encoding='utf-8') as f:
                 self.assertNotIn('aegis', f.read().lower().replace('/aegis/v1', ''), name)
 
