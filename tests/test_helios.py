@@ -182,6 +182,22 @@ class Helios(unittest.TestCase):
         code, _, me = self.api('/helios/v1/me')
         self.assertEqual(me['key']['start'], k2[:13] + '…')
 
+    def test_a_key_made_on_the_backup_says_the_whole_login_line(self):
+        self.sign_in()
+        self.assertEqual(self.api('/helios/api/key', {})[2]['login'], 'helios login')                 # the main website: just that
+        self.assertEqual(self.api('/helios/v1/me')[2]['copy'], 'main')
+        backup = {'HTTP_HOST': 'dhruvbackup.pythonanywhere.com', 'HTTP_X_FORWARDED_PROTO': 'https', 'djp7.copy': 'backup'}
+        code, _, got = self.api('/helios/api/key', {}, headers=backup)
+        self.assertEqual(code, 200, got)
+        self.assertEqual((got['login'], got['copy'], got['site']),
+                         ('helios login https://dhruvbackup.pythonanywhere.com', 'backup', 'https://dhruvbackup.pythonanywhere.com'))
+        self.assertIn('helios login https://dhruvbackup.pythonanywhere.com', got['note'])
+        me = self.api('/helios/v1/me', headers=backup)[2]
+        self.assertEqual((me['copy'], me['login'], me['site']), ('backup', got['login'], got['site']))
+        # a made-up Host can't put anything odd in the line
+        odd = dict(backup, HTTP_HOST='evil.example/<script>')
+        self.assertEqual(self.api('/helios/api/key', {}, headers=odd)[2]['login'], 'helios login')
+
     def test_wrong_keys_are_counted(self):
         bad = 'hel_abcdefgh_' + 'x' * 43
         for _ in range(site_helios.BAD_KEYS):
