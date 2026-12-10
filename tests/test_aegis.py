@@ -93,6 +93,8 @@ class PretendRunPod:
         self.k3_jobs = 0
         self.wake_status = {'status': 'IN_PROGRESS'}   # what a wake job says when it's looked at
         self.wakes = 0
+        self.vllm = []                      # what vLLM jobs say, in turn (then COMPLETED)
+        self.vllm_jobs = 0
 
     def __call__(self, cfg, method, url, body=None, timeout=60):
         assert cfg['runpod_key'] == 'rp_secret_key'
@@ -103,6 +105,16 @@ class PretendRunPod:
                 {'model': 'not-a-model', 'version': 'x-v1'}, {'model': 'phaethon-aegis', 'version': '../bad'}]}}
         if url.endswith('/health'):
             return 200, {'workers': {'idle': self.warm, 'initializing': self.starting}, 'jobs': {}}
+        if url.endswith('/run') and 'openai_route' in body['input'] and body['input']['openai_input'].get('max_tokens') != 1:
+            self.vllm_jobs += 1                                       # a chat job for RunPod's vLLM worker (its OpenAI route)
+            return 200, {'id': 'vllm-job-%04d' % self.vllm_jobs, 'status': 'IN_QUEUE'}
+        if '/status/vllm-job-' in url:
+            st = self.vllm.pop(0) if self.vllm else 'COMPLETED'
+            out = {'id': url.rsplit('/', 1)[1], 'status': st, 'executionTime': 2000, 'delayTime': 90000}
+            if st == 'COMPLETED':                                     # (the vLLM worker answers an openai_route job with a list)
+                out['output'] = [{'id': 'c1', 'object': 'chat.completion',
+                                  'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': 'Hello from the big one.'}, 'finish_reason': 'stop'}]}]
+            return 200, out
         if url.endswith('/run') and 'messages' in body['input']:     # a chat job for Kimi K3's worker
             if self.k3 and self.k3[0] == 'unreachable':
                 return 0, {'error': 'Couldn\'t reach RunPod'}
@@ -434,32 +446,36 @@ class Aegis(unittest.TestCase):
         c['kinds'] = {'phaethon': 'vllm', 'code': 'vllm'}
         site_aegis._write('aegis.json', c)
 
-    def test_gateway_wakes_then_answers(self):
+    def vllm_sent(self):
+        """The last vLLM chat job's OpenAI request, as it went to RunPod."""
+        return [c for c in self.runpod.calls if c[1].endswith('/run') and 'openai_route' in (c[2] or {}).get('input', {})][-1][2]['input']
+
+    def test_gateway_queues_then_answers(self):
         self.set_up_admin()
         self.sign_in()
         self.vllm()
         key, mid = self.member(per_day=4, models=['phaethon-aegis', 'phaethon-code-aegis', 'hyperion-aegis'])
         ask = {'model': 'phaethon-aegis', 'messages': [{'role': 'user', 'content': 'hi'}], 'max_tokens': 10 ** 9, 'n': 5, 'secret_extra': 1}
-        # asleep: it's woken, and told to come back
+        # asleep: the request goes in as a job (it waits through the wake-up), and the answer comes back to the job's address
+        self.runpod.vllm = ['IN_QUEUE'] * 8
         code, h, d = self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)
-        self.assertEqual(code, 503)
+        self.assertEqual(code, 202, d)
         self.assertTrue(d['warming'])
-        self.assertEqual(h['Retry-After'], '60')
-        self.assertIn(('POST', site_aegis.API % 'ephaeth1' + '/run'), [c[:2] for c in self.runpod.calls])
-        # waking up: not woken twice
-        n = len(self.runpod.calls)
-        self.assertEqual(self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)[0], 503)
-        self.assertFalse(any(c[1].endswith('/run') for c in self.runpod.calls[n:]))
-        # awake: passed on, with only what's allowed
-        self.runpod.warm = 1
-        code, h, d = self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)
+        self.assertEqual(d['poll'], '/aegis/v1/chat/jobs/' + d['id'])
+        self.assertFalse(any(c[1].endswith('/openai/v1/chat/completions') for c in self.runpod.calls))   # (no direct call: it gave up at 100 s)
+        sent = self.vllm_sent()
+        self.assertEqual(sent['openai_route'], '/v1/chat/completions')
+        self.assertEqual((sent['openai_input']['max_tokens'], sent['openai_input']['n'], sent['openai_input']['model']), (site_aegis.MAX_TOKENS, 1, 'phaethon-aegis'))
+        self.assertNotIn('secret_extra', sent['openai_input'])
+        self.runpod.vllm = []
+        code, _, d = self.get('/aegis/v1/chat/jobs/' + d['id'], cookie='', auth=key)
+        d = json.loads(d)
         self.assertEqual(code, 200, d)
         self.assertEqual(d['choices'][0]['message']['content'], 'Hello from the big one.')
         self.assertEqual(d['model'], 'phaethon-aegis')
-        method, url, body = self.runpod.calls[-1]
-        self.assertEqual(url, site_aegis.API % 'ephaeth1' + '/openai/v1/chat/completions')
-        self.assertEqual((body['max_tokens'], body['n']), (site_aegis.MAX_TOKENS, 1))
-        self.assertNotIn('secret_extra', body)
+        # someone else's job: nothing
+        other, _ = self.member(name='Someone Else')
+        self.assertEqual(self.get('/aegis/v1/chat/jobs/vllm-job-0001', cookie='', auth=other)[0], 404)
         # bad requests
         for bad, why in (({'model': 'gpt-5', 'messages': ask['messages']}, 400), ({'model': 'phaethon-aegis'}, 400),
                          ({'model': 'phaethon-aegis', 'messages': ask['messages'], 'max_tokens': 'lots'}, 400),
@@ -472,15 +488,133 @@ class Aegis(unittest.TestCase):
         self.assertEqual(d['output']['got']['line'], 'aegis')                    # always the Aegis line
         jid = d['id']
         self.assertEqual(self.get('/aegis/v1/status/' + jid, cookie='', auth=key)[0], 200)
-        other, _ = self.member(name='Someone Else')
         self.assertEqual(self.get('/aegis/v1/status/' + jid, cookie='', auth=other)[0], 404)
         self.assertEqual(self.get('/aegis/v1/status/../../x', cookie='', auth=key)[0], 404)
         # the daily limit is 4: two used above (bad requests don't count), two more, then no
         code, _, d = self.post('/aegis/v1/chat/completions', dict(ask, model='phaethon-code-aegis'), cookie='', origin=None, x=False, auth=key)
         self.assertEqual(code, 200, d)
-        self.assertEqual(self.runpod.calls[-1][1], site_aegis.API % 'epcode01' + '/openai/v1/chat/completions')
+        self.assertEqual([c for c in self.runpod.calls if c[1].endswith('/run')][-1][1], site_aegis.API % 'epcode01' + '/run')
         self.assertEqual(self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)[0], 200)
         self.assertEqual(self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)[0], 429)
+
+    def test_a_failed_vllm_job_says_so(self):
+        self.set_up_admin()
+        self.sign_in()
+        self.vllm()
+        key, _ = self.member()
+        self.runpod.vllm = ['FAILED']
+        code, _, d = self.post('/aegis/v1/chat/completions', {'model': 'phaethon-aegis', 'messages': [{'role': 'user', 'content': 'hi'}]},
+                               cookie='', origin=None, x=False, auth=key)
+        self.assertEqual(code, 502, d)
+        self.assertIn('failed', d['error'])
+
+    def nyx_site(self):
+        """Helios on the same website, with its Nyx endpoints (the enterprise's Nyx models run there)."""
+        hh = os.path.join(self.home, 'helios')
+        patch = mock.patch.dict(os.environ, {'HELIOS_HOME': hh})
+        patch.start()
+        self.addCleanup(patch.stop)
+        import site_helios
+        site_helios._write('helios.json', {'runpod_key': 'rp_secret_key', 'endpoints': {'phaethon': 'hpha', 'code': 'hcode', 'hyperion': 'hhyp'},
+                                           'kinds': {'phaethon': 'vllm', 'code': 'vllm'}})
+        return site_helios
+
+    def models_for(self, key):
+        code, _, d = self.get('/aegis/v1/models', cookie='', auth=key)
+        return code, (json.loads(d) if code == 200 else None)
+
+    def test_an_enterprise_chooses_which_models_its_keys_open(self):
+        self.set_up_admin()
+        self.sign_in()
+        H = self.nyx_site()
+        code, _, d = self.post(self.a('enterprises/add'), {'name': 'Acme Robotics', 'models': ['phaethon-nyx', 'phaethon-aegis', 'gpt-5'],
+                                                         'per_day': 10, 'all_per_day': 3})
+        self.assertEqual(code, 200, d)
+        eid = d['id']
+        self.assertEqual(self.post(self.a('enterprises/add'), {'name': ' '})[0], 400)
+        ana, _ = self.member(name='Ana', org=eid)
+        ben, _ = self.member(name='Ben', org=eid)
+        self.assertEqual(self.post(self.a('members/add'), {'name': 'Cy', 'how': 'key', 'org': 'enope'})[0], 404)
+        code, got = self.models_for(ana)
+        self.assertEqual([m['id'] for m in got['data']], ['phaethon-aegis', 'phaethon-nyx'])              # (and never a made-up one)
+        self.assertEqual({m['line'] for m in got['data']}, {'aegis', 'nyx'})
+        self.assertEqual((got['you']['enterprise'], got['you']['enterprise_per_day'], got['you']['per_day']), ('Acme Robotics', 3, 500))
+        # the owner changes the enterprise's models: every key of it follows at once
+        code, _, d = self.post(self.a('enterprises/%s/models' % eid), {'models': ['phaethon-nyx', 'hyperion-nyx', 'nope']})
+        self.assertEqual((code, d['models']), (200, ['hyperion-nyx', 'phaethon-nyx']))
+        self.assertEqual([m['id'] for m in self.models_for(ben)[1]['data']], ['hyperion-nyx', 'phaethon-nyx'])
+        ask = {'model': 'phaethon-aegis', 'messages': [{'role': 'user', 'content': 'hi'}]}
+        self.assertEqual(self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=ana)[0], 403)
+        # a Nyx model: a queued job on Helios's own endpoint, answered here
+        self.runpod.vllm = ['IN_QUEUE']
+        with mock.patch.object(site_aegis, 'K3_WAIT', 0):
+            code, _, d = self.post('/aegis/v1/chat/completions', dict(ask, model='phaethon-nyx'), cookie='', origin=None, x=False, auth=ana)
+        self.assertEqual(code, 202, d)
+        sent = [c for c in self.runpod.calls if c[1].endswith('/run')][-1]
+        self.assertEqual(sent[1], site_aegis.API % 'hpha' + '/run')
+        self.assertEqual(sent[2]['input']['openai_input']['model'], 'phaethon-nyx')
+        self.assertEqual(self.get('/aegis/v1/chat/jobs/' + d['id'], cookie='', auth=ben)[0], 404)     # (Ana's, not Ben's)
+        code, _, got = self.get('/aegis/v1/chat/jobs/' + d['id'], cookie='', auth=ana)
+        got = json.loads(got)
+        self.assertEqual((code, got['choices'][0]['message']['content'], got['model']), (200, 'Hello from the big one.', 'phaethon-nyx'))
+        self.assertEqual(H.used_today(next(iter(H._read('accounts.json', {})), 'x'), time.time()), 0)   # (not Helios's free use)
+        self.assertGreater(site_aegis.nyx_spend(), 0)
+        # waking a Nyx model goes to Helios's endpoint too
+        code, _, d = self.post('/aegis/v1/peachytime', {'model': 'phaethon-nyx'}, cookie='', origin=None, x=False, auth=ben)
+        self.assertEqual((code, d['models']['phaethon-nyx']['state']), (200, 'awake'))                  # (it just answered)
+        # the whole enterprise's 3 a day: Ana used 1, Ben 2, then nobody
+        self.assertEqual(self.post('/aegis/v1/chat/completions', dict(ask, model='phaethon-nyx'), cookie='', origin=None, x=False, auth=ben)[0], 200)
+        self.assertEqual(self.post('/aegis/v1/chat/completions', dict(ask, model='phaethon-nyx'), cookie='', origin=None, x=False, auth=ben)[0], 200)
+        code, _, d = self.post('/aegis/v1/chat/completions', dict(ask, model='phaethon-nyx'), cookie='', origin=None, x=False, auth=ana)
+        self.assertEqual(code, 429)
+        self.assertIn('Acme Robotics', d['error'])
+        state = json.loads(self.get(self.a('state'))[2])
+        e = state['enterprises'][0]
+        self.assertEqual((e['name'], e['keys'], e['today'], e['models']), ('Acme Robotics', 2, 3, ['hyperion-nyx', 'phaethon-nyx']))
+        self.assertIn('phaethon-nyx', state['models'])
+        # more a day, for the enterprise and each key (the end date stays)
+        code, _, d = self.post(self.a('enterprises/%s/limits' % eid), {'per_day': 40, 'all_per_day': 100, 'days': 'keep', 'apply_per_day': True})
+        self.assertEqual(code, 200, d)
+        self.assertEqual(self.models_for(ana)[1]['you']['per_day'], 40)
+        # the Nyx runs (Kepler, Hermes and Orion) go to Helios's endpoint, on the Nyx line
+        with mock.patch.object(site_aegis, 'K3_WAIT', 0):
+            code, _, d = self.post('/aegis/v1/run', {'input': {'do': 'plan', 'line': 'aegis'}}, cookie='', origin=None, x=False, auth=ana)
+        self.assertIn(code, (200, 202), d)
+        sent = [c for c in self.runpod.calls if c[1].endswith('/run')][-1]
+        self.assertEqual((sent[1], sent[2]['input']['line']), (site_aegis.API % 'hhyp' + '/run', 'nyx'))
+        # off, on, and gone (with its keys)
+        self.post(self.a('enterprises/%s/off' % eid), {})
+        code, _, d = self.post('/aegis/v1/chat/completions', dict(ask, model='phaethon-nyx'), cookie='', origin=None, x=False, auth=ana)
+        self.assertEqual(code, 403)
+        self.assertIn('Acme Robotics', d['error'])
+        self.post(self.a('enterprises/%s/on' % eid), {})
+        self.assertEqual(self.models_for(ana)[0], 200)
+        code, _, d = self.post(self.a('enterprises/%s/delete' % eid), {})
+        self.assertEqual((code, d['keys_deleted']), (200, 2))
+        self.assertEqual(self.models_for(ana)[0], 404)
+        self.assertEqual(self.post(self.a('enterprises/%s/off' % eid), {})[0], 404)
+        whats = [a['what'] for a in site_aegis.audit_tail()]
+        self.assertIn('enterprise models', whats)
+        self.assertIn('enterprise delete', whats)
+
+    def test_a_key_can_move_into_an_enterprise_and_change_its_own_models(self):
+        self.set_up_admin()
+        self.sign_in()
+        self.nyx_site()
+        key, mid = self.member(models=['phaethon-aegis'])
+        self.assertEqual(self.post(self.a('members/%s/models' % mid), {'models': ['phaethon-code-aegis', 'phaethon-code-nyx']})[0], 200)
+        self.assertEqual([m['id'] for m in self.models_for(key)[1]['data']], ['phaethon-code-aegis', 'phaethon-code-nyx'])
+        eid = self.post(self.a('enterprises/add'), {'name': 'Globex', 'models': ['hyperion-aegis']})[2]['id']
+        self.assertEqual(self.post(self.a('members/%s/enterprise' % mid), {'org': eid})[0], 200)
+        self.assertEqual([m['id'] for m in self.models_for(key)[1]['data']], ['hyperion-aegis'])
+        self.assertEqual(self.post(self.a('members/%s/enterprise' % mid), {'org': 'enope'})[0], 404)
+        self.assertEqual(self.post(self.a('members/%s/enterprise' % mid), {'org': None})[0], 200)       # (on its own again)
+        self.assertEqual([m['id'] for m in self.models_for(key)[1]['data']], ['phaethon-code-aegis', 'phaethon-code-nyx'])
+        # a claim link for an enterprise makes one of its keys
+        code, _, d = self.post(self.a('members/add'), {'name': 'Dana', 'org': eid})
+        token = d['link'].split('#', 1)[1]
+        key2 = self.post('/aegis/claim', {'token': token}, cookie='')[2]['key']
+        self.assertEqual([m['id'] for m in self.models_for(key2)[1]['data']], ['hyperion-aegis'])
 
     def test_new_versions_wait_for_approval(self):
         self.set_up_admin()
@@ -492,11 +626,11 @@ class Aegis(unittest.TestCase):
                                                             'scores': {'tools': 0.91}}]})
         ask = {'model': 'phaethon-aegis', 'messages': [{'role': 'user', 'content': 'hi'}]}
         self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)
-        self.assertEqual(self.runpod.calls[-1][2]['model'], 'phaethon-aegis')     # not used before you say so
+        self.assertEqual(self.vllm_sent()['openai_input']['model'], 'phaethon-aegis')     # not used before you say so
         self.assertEqual(self.post(self.a('versions/decide'), {'model': 'phaethon-aegis', 'version': 'made-up', 'approve': True})[0], 404)
         self.assertEqual(self.post(self.a('versions/decide'), {'model': 'phaethon-aegis', 'version': 'phaethon-aegis-v2', 'approve': True})[0], 200)
         self.post('/aegis/v1/chat/completions', ask, cookie='', origin=None, x=False, auth=key)
-        self.assertEqual(self.runpod.calls[-1][2]['model'], 'phaethon-aegis-v2')
+        self.assertEqual(self.vllm_sent()['openai_input']['model'], 'phaethon-aegis-v2')
         self.assertIn('approved phaethon-aegis phaethon-aegis-v2', [a['what'] for a in site_aegis.audit_tail()])
 
     def test_looking_for_new_versions(self):

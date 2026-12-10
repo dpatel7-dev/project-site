@@ -7,7 +7,8 @@ What a person does (no setup on their side):
      /helios only). Their Helios account is made the first time. No GitHub account yet? GitHub lets them make one.
   2. Talks to the models right there in the app; or presses "Make a key" and gets a key (hel_..., shown once) for the
      Helios app on their own computer: `helios login`, then paste it.
-  Anyone can have one. Each account gets a number of requests a day, the whole website gets a number a day, and
+  Anyone can have one. Each account gets free credits a day (a request uses more of them on a bigger model:
+  Phaethon-Code-Nyx 5, Phaethon-Nyx 2, Kepler, Hermes and Orion 1), the whole website gets a number a day, and
   there's a monthly spending cap, so a crowd can't run up Dhruv's RunPod bill.
 
 What the key opens is Helios's gateway, /helios/v1/ (and nothing else on the website):
@@ -37,7 +38,8 @@ Setting up, once, in a PythonAnywhere Bash console:
     python3 site_helios.py check     can this website reach RunPod, and do the endpoints answer?
     python3 site_helios.py people    the accounts (GitHub @names), newest first
     python3 site_helios.py off @NAME-OR-KEY-START      turn an account off (on: turn it back on)
-    python3 site_helios.py limit @NAME-OR-KEY-START N  that account's requests a day
+    python3 site_helios.py limit @NAME-OR-KEY-START N  that account's free credits a day
+    python3 site_helios.py owner @YOUR-GITHUB-NAME     you: Helios's Details then has "Manage enterprises" (the admin page)
 
 Sign in with GitHub needs nothing but a free GitHub OAuth app (no email, no phone): `github` says how. GitHub's own
 token is used once, to ask who signed in, and thrown away (GitHub is told to forget it too); it's never kept.
@@ -49,7 +51,7 @@ account only as a keyed hash of its number (to find it again when they sign in) 
   sessions.json   signed-in browsers (hashes of their cookies), 30 days each
   github.json     sign-ins on their way to GitHub and back (hashed, 10 minutes each)
   links.json      computers waiting to be connected (hashed codes and tickets, 10 minutes each)
-  usage.json      requests per account per day, the website's per day, and the month's spending
+  usage.json      credits used per account per day, the website's per day, and the month's spending
   jobs.json       whose RunPod job is whose (so nobody can read another's), a day at a time
 """
 import contextlib
@@ -92,11 +94,13 @@ BAD_KEYS = 30                # wrong keys from one address in an hour
 WAIT = 4                     # seconds a request waits for a model before it hands back a job to ask about (few workers here)
 RETRY = 5
 AGAIN = 90                   # seconds before the same endpoint is woken again
+AWAKE_FOR = 100              # seconds a worker stays up after its last job (the endpoints' idle time is 120 s; a little less, to be sure)
 MAX_CHAT = 1024 * 1024
 MAX_RUN = 4 * 1024 * 1024
 MAX_TOKENS = 4096
 DEFAULTS = {'per_day': 100, 'all_per_day': 3000, 'month_cap': 30.0,
-            'rates': {'phaethon': 1.99, 'code': 3.99, 'hyperion': 0.30}}   # dollars an hour while each endpoint works
+            'rates': {'phaethon': 1.99, 'code': 3.99, 'hyperion': 0.30},    # dollars an hour while each endpoint works
+            'costs': {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1}}   # free credits each request uses up
 MODELS = {
     'phaethon-nyx': {'endpoint': 'phaethon', 'kind': 'chat', 'name': 'Phaethon-Nyx', 'line': 'nyx',
                      'about': 'Talks, and uses Kepler, Hermes and Orion as tools.'},
@@ -166,7 +170,16 @@ def limits(cfg=None):
     cfg = cfg if cfg is not None else config()
     got = dict(DEFAULTS, **{k: v for k, v in (cfg.get('limits') or {}).items() if v is not None})
     got['rates'] = dict(DEFAULTS['rates'], **((cfg.get('limits') or {}).get('rates') or {}))
+    got['costs'] = dict(DEFAULTS['costs'], **((cfg.get('limits') or {}).get('costs') or {}))
     return got
+
+
+def cost(lim, model):
+    """The free credits one request to this model uses up (a bigger model on a bigger GPU uses more)."""
+    try:
+        return max(0, int(lim['costs'].get(model, 1)))
+    except (TypeError, ValueError):
+        return 1
 
 
 def _secret():
@@ -516,14 +529,15 @@ def spend(now):
     return float(_read('usage.json', {}).get('_spend', {}).get(_month(now), 0.0))
 
 
-def _use(aid, now):
+def _use(aid, now, n=1):
+    """Count n credits for the account (and for everyone together)."""
     day = _day(now)
     old = _day(now - 60 * 86400)
     with _locked():
         u = _read('usage.json', {})
         for k in (aid, '_all'):
             mine = {d: n for d, n in u.get(k, {}).items() if d >= old}
-            mine[day] = mine.get(day, 0) + 1
+            mine[day] = mine.get(day, 0) + n
             u[k] = mine
         _write('usage.json', u)
         accts = _read('accounts.json', {})
@@ -568,19 +582,25 @@ def health(cfg, which):
 
 
 def wake(cfg, which, aid, now):
-    """Start a worker ahead (peachytime, no holding: it stays only as long as the endpoint's own idle time)."""
+    """Start a worker ahead (peachytime): 'awake' if one answered lately, 'waking' if a wake is on its way, else a
+    one-token job goes in to start one. (RunPod's health count isn't trusted here: it lists "idle" and "ready"
+    workers that are really asleep, so a model that looked awake never got woken.)"""
     ep = cfg.get('endpoints', {}).get(which)
     if not ep:
         return 'not set up'
     last = _read('wakes.json', {}).get(which) or {}
+    if now - last.get('warm', 0) < AWAKE_FOR:
+        return 'awake'
     if now - last.get('at', 0) < AGAIN:
         return 'waking'
-    h = health(cfg, which)
-    if not h.get('error') and h['warm']:
-        return 'awake'
     kind = cfg.get('kinds', {}).get(which, 'llm') if which != 'hyperion' else 'hyperion'
-    body = ({'input': {'messages': [{'role': 'user', 'content': 'ok'}], 'max_tokens': 1}} if kind == 'vllm'
-            else {'input': {'do': 'peachytime', 'hold': 0}})
+    if kind == 'vllm':
+        model = next((m for m, v in MODELS.items() if v['endpoint'] == which), '')
+        body = {'input': {'openai_route': '/v1/chat/completions',
+                          'openai_input': {'model': cfg.get('served', {}).get(model) or model, 'max_tokens': 1,
+                                           'messages': [{'role': 'user', 'content': 'ok'}]}}}
+    else:
+        body = {'input': {'do': 'peachytime', 'hold': 0}}
     body['policy'] = {'executionTimeout': 1800000, 'ttl': 3600000}
     code, out = runpod(cfg, 'POST', (API % ep) + '/run', body, timeout=20)
     if code not in (200, 201) or not out.get('id'):
@@ -588,9 +608,20 @@ def wake(cfg, which, aid, now):
     _remember(out['id'], aid, now, kind='wake', endpoint=which)
     with _locked():
         w = _read('wakes.json', {})
-        w[which] = {'at': int(now), 'job': out['id']}
+        w[which] = dict(w.get(which) or {}, at=int(now), job=out['id'])
         _write('wakes.json', w)
     return 'waking'
+
+
+def _warm(which, now):
+    """A job just finished on this endpoint: its worker is up for a while."""
+    with _locked():
+        w = _read('wakes.json', {})
+        w[which] = dict(w.get(which) or {}, warm=int(now))
+        _write('wakes.json', w)
+
+
+chat_output = site_aegis.chat_output
 
 
 def _job_answer(start_response, cfg, jid, job, now, wait=0):
@@ -602,11 +633,15 @@ def _job_answer(start_response, cfg, jid, job, now, wait=0):
         status = st.get('status') if code == 200 else None
         if status in ('COMPLETED', 'FAILED', 'CANCELLED', 'TIMED_OUT'):
             _charge(cfg, jid, st, now)
+        if status == 'COMPLETED':
+            _warm(job['endpoint'], time.time())
         if job.get('kind') == 'chat':
             if status == 'COMPLETED':
-                out = st.get('output') if isinstance(st.get('output'), dict) else {}
+                out = chat_output(st.get('output'))
                 if out.get('error') or not out.get('choices'):
-                    return _send(start_response, '502 Bad Gateway', {'error': 'The model couldn\'t answer that: %s.' % str(out.get('error') or 'no answer')[:300]})
+                    why = out.get('error')
+                    why = why.get('message') if isinstance(why, dict) else why
+                    return _send(start_response, '502 Bad Gateway', {'error': 'The model couldn\'t answer that: %s.' % str(why or 'no answer')[:300]})
                 out['model'] = job.get('model')
                 out.pop('refresh_worker', None)
                 return _send(start_response, '200 OK', out)
@@ -642,8 +677,15 @@ def _models_for(cfg):
 
 
 def _model_list(cfg):
+    lim = limits(cfg)
     return [{'id': m, 'object': 'model', 'owned_by': 'hyperion', 'name': MODELS[m]['name'], 'kind': MODELS[m]['kind'],
-             'line': MODELS[m]['line'], 'about': MODELS[m]['about']} for m in _models_for(cfg)]
+             'line': MODELS[m]['line'], 'about': MODELS[m]['about'], 'cost': cost(lim, m)} for m in _models_for(cfg)]
+
+
+def _manage_url(cfg):
+    """The owner's way to the enterprise admin page (it still asks for the password and the passkey)."""
+    path = site_aegis.config().get('admin_path')
+    return '/%s/%s/' % (site_aegis.PREFIX.strip('/'), path) if path else None
 
 
 def me(environ, aid, a, cfg, now, how):
@@ -651,8 +693,9 @@ def me(environ, aid, a, cfg, now, how):
     return {'host': 'web', 'how': how, 'who': {'shown': a.get('shown'), 'made': a.get('made')},
             'site': here(environ), 'copy': copy_of(environ), 'login': login_line(environ),
             'key': {'start': 'hel_%s_…' % a['prefix'], 'made': a.get('key_made')} if a.get('prefix') else None,
-            'today': used_today(aid, now), 'per_day': int(a.get('per_day') or lim['per_day']),
+            'today': used_today(aid, now), 'per_day': int(a.get('per_day') or lim['per_day']), 'unit': 'credits',
             'open': bool(cfg.get('runpod_key') and _models_for(cfg)), 'models': _model_list(cfg),
+            'manage': _manage_url(cfg) if aid and aid == cfg.get('owner') else None,
             'capabilities': {'files': 'attach', 'connectors': False}}
 
 
@@ -764,9 +807,14 @@ def gateway(environ, start_response, rest, method):
             return _send(start_response, '404 Not Found', {'error': 'No model called %s here. These are: %s.' % (model, ', '.join(_models_for(cfg)))})
         if not counted:
             return None
-        if used_today(aid, now) >= int(a.get('per_day') or lim['per_day']):
-            return _send(start_response, '429 Too Many Requests', {'error': 'That\'s your %d requests for today. More tomorrow (midnight UTC).'
-                                                                   % int(a.get('per_day') or lim['per_day']), 'limit': 'you'})
+        per_day, need = int(a.get('per_day') or lim['per_day']), cost(lim, model)
+        left = per_day - used_today(aid, now)
+        if left < max(1, need):
+            lighter = [MODELS[m]['name'] for m in _models_for(cfg) if MODELS[m]['kind'] == MODELS[model]['kind'] and 0 < cost(lim, m) <= left]
+            why = ('%s uses %d credits a request and you have %d left today.%s More come at midnight UTC.'
+                   % (MODELS[model]['name'], need, left, (' %s can still answer.' % ' or '.join(lighter)) if lighter else '')) if left > 0 else \
+                'That\'s your %d credits for today. More tomorrow (midnight UTC).' % per_day
+            return _send(start_response, '429 Too Many Requests', {'error': why, 'limit': 'you', 'left': max(0, left), 'cost': need})
         if all_today(now) >= int(lim['all_per_day']):
             return _send(start_response, '429 Too Many Requests', {'error': 'Helios is very busy today: the free requests are used up. More tomorrow (midnight UTC).',
                                                                    'limit': 'everyone'})
@@ -799,26 +847,14 @@ def gateway(environ, start_response, rest, method):
         fwd['max_tokens'] = most
         which = MODELS[model]['endpoint']
         ep = cfg['endpoints'][which]
-        if cfg.get('kinds', {}).get(which, 'llm') == 'vllm':              # RunPod's own vLLM worker: wake it, and come back
-            h = health(cfg, which)
-            if h.get('error'):
-                return _send(start_response, '503 Service Unavailable', {'error': 'Helios can\'t reach that model right now.'})
-            if not h['warm']:
-                if not h['starting']:
-                    wake(cfg, which, aid, now)
-                return _send(start_response, '503 Service Unavailable', {'error': '%s is waking up: a few minutes after a quiet spell.' % MODELS[model]['name'],
-                                                                         'warming': True, 'retry': 30}, [('Retry-After', '30')])
-            fwd.update(model=cfg.get('served', {}).get(model) or model, n=1)
-            _use(aid, now)
-            code, out = runpod(cfg, 'POST', (API % ep) + '/openai/v1/chat/completions', fwd, timeout=110)
-            if code != 200:
-                return _send(start_response, '502 Bad Gateway', {'error': out.get('error') if isinstance(out.get('error'), str) else 'The model didn\'t answer.'})
-            out['model'] = model
-            return _send(start_response, '200 OK', out)
-        code, out = runpod(cfg, 'POST', (API % ep) + '/run', {'input': fwd, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}}, timeout=30)
+        inp = fwd
+        if cfg.get('kinds', {}).get(which, 'llm') == 'vllm':              # RunPod's own vLLM worker: its OpenAI route, as a queued job
+            fwd.update(model=cfg.get('served', {}).get(model) or model, n=1)   # (a job waits through a wake-up; a direct call gave up after 100 s)
+            inp = {'openai_route': '/v1/chat/completions', 'openai_input': fwd}
+        code, out = runpod(cfg, 'POST', (API % ep) + '/run', {'input': inp, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}}, timeout=30)
         if code not in (200, 201) or not out.get('id'):
             return _send(start_response, '502 Bad Gateway', {'error': 'Helios couldn\'t reach %s. Try again in a minute.' % MODELS[model]['name']})
-        _use(aid, now)
+        _use(aid, now, cost(lim, model))
         _remember(out['id'], aid, now, kind='chat', model=model, endpoint=which)
         return _job_answer(start_response, cfg, out['id'], {'kind': 'chat', 'model': model, 'endpoint': which}, now, wait=WAIT)
 
@@ -842,7 +878,7 @@ def gateway(environ, start_response, rest, method):
         if code not in (200, 201) or not out.get('id'):
             return _send(start_response, '502 Bad Gateway', {'error': 'Helios couldn\'t reach Kepler, Hermes and Orion. Try again in a minute.'})
         if not free:
-            _use(aid, now)
+            _use(aid, now, cost(lim, 'hyperion-nyx'))
         _remember(out['id'], aid, now, kind='run', endpoint='hyperion')
         return _job_answer(start_response, cfg, out['id'], {'kind': 'run', 'endpoint': 'hyperion'}, now, wait=WAIT)
 
@@ -992,10 +1028,14 @@ def setup():
             kinds[which] = 'vllm' if _ask('  Is it RunPod\'s own vLLM worker, or serve/llm from hyperion-model-training? (vllm/llm)',
                                          kinds.get(which, 'llm')).lower().startswith('v') else 'llm'
     lim = cfg.setdefault('limits', {})
-    for k, what in (('per_day', 'requests a day for each account'), ('all_per_day', 'requests a day for everyone together'),
+    for k, what in (('per_day', 'free credits a day for each account'), ('all_per_day', 'free credits a day for everyone together'),
                     ('month_cap', 'dollars a month at most (then it waits for the 1st)')):
         got = _ask(what, lim.get(k, DEFAULTS[k]))
         lim[k] = float(got) if k == 'month_cap' else int(float(got))
+    costs = lim.setdefault('costs', {})
+    for m in MODELS:
+        got = _ask('  credits one request to %s uses' % MODELS[m]['name'], costs.get(m, DEFAULTS['costs'][m]))
+        costs[m] = max(0, int(float(got)))
     _write('helios.json', cfg)
     _secret()
     print('\nSaved. Reload the web app on PythonAnywhere\'s Web tab, then try /helios/app.')
@@ -1076,8 +1116,8 @@ def show():
     print('Sign in with GitHub: %s' % ('on, coming back to %s%s' % (gh.get('site') or '(this website)', BACK) if github_app(cfg)[0]
                                       else 'off (python3 site_helios.py github)'))
     print('Accounts: %d (%d with a key)' % (len(accts), sum(1 for a in accts.values() if a.get('prefix'))))
-    print('Today: %d of %d requests. This month: $%.2f of $%.2f.' % (all_today(now), lim['all_per_day'], spend(now), lim['month_cap']))
-    print('Each account: %d a day.' % lim['per_day'])
+    print('Today: %d of %d credits. This month: $%.2f of $%.2f.' % (all_today(now), lim['all_per_day'], spend(now), lim['month_cap']))
+    print('Each account: %d credits a day. A request uses: %s.' % (lim['per_day'], ', '.join('%s %d' % (MODELS[m]['name'], cost(lim, m)) for m in MODELS)))
 
 
 def check():
@@ -1127,6 +1167,16 @@ def main(argv):
         return check()
     elif cmd == 'people':
         people()
+    elif cmd == 'owner' and len(argv) >= 2:
+        aid, a = find(argv[1])
+        if not a:
+            print('No account like that. Sign in to Helios on the website with GitHub first, then try again.')
+            return 1
+        with _locked():
+            cfg = config()
+            cfg['owner'] = aid
+            _write('helios.json', cfg)
+        print('%s is the owner now: Helios shows "Manage enterprises" in Details when you\'re signed in as them.' % a['shown'])
     elif cmd in ('off', 'on', 'limit') and len(argv) >= 2:
         aid, a = find(argv[1])
         if not a:
