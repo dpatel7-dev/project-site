@@ -92,6 +92,7 @@ MODELS = {
                      'about': 'The exact calculator and trader, the pilots, the planner.'},
 }
 ENDPOINTS = ('phaethon', 'code', 'hyperion')
+MAIN = 'https://djp7.pythonanywhere.com'    # the main website; a copy (the backup, DiceWebWorkaround) has its own keys
 KEY = re.compile(r'hel_([a-z0-9]{8})_([A-Za-z0-9_-]{43})')
 EMAIL = site_forge.EMAIL
 NOT_COUNTED = ('tools', 'peachytime', 'health', 'catalogue')     # what a run can ask for without using up a request
@@ -384,6 +385,26 @@ def _secure(environ):
     return environ.get('wsgi.url_scheme') == 'https' or environ.get('HTTP_X_FORWARDED_PROTO') == 'https'
 
 
+def here(environ):
+    """This website's own address: the main one, or the backup's (it has its own accounts and keys)."""
+    host = (environ.get('HTTP_HOST') or environ.get('SERVER_NAME') or '').strip().lower()
+    if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,200}(:[0-9]{1,5})?', host):
+        return MAIN
+    return ('https://' if _secure(environ) else 'http://') + host
+
+
+def copy_of(environ):
+    """'backup' on the backup website (its workaround.py says so), else 'main'."""
+    return 'backup' if environ.get('djp7.copy') == 'backup' else 'main'
+
+
+def login_line(environ):
+    """What to type on a computer for a key made here: the backup's key works on the backup only, so Helios needs
+    its address too."""
+    site = here(environ)
+    return 'helios login' if site == MAIN or copy_of(environ) == 'main' else 'helios login ' + site
+
+
 def set_cookie(environ, token, days=SESSION_DAYS):
     return ('Set-Cookie', '%s=%s; Path=/helios; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (COOKIE, token, days * 86400, '; Secure' if _secure(environ) else ''))
 
@@ -565,6 +586,7 @@ def _model_list(cfg):
 def me(environ, aid, a, cfg, now, how):
     lim = limits(cfg)
     return {'host': 'web', 'how': how, 'who': {'shown': a.get('shown'), 'made': a.get('made')},
+            'site': here(environ), 'copy': copy_of(environ), 'login': login_line(environ),
             'key': {'start': 'hel_%s_…' % a['prefix'], 'made': a.get('key_made')} if a.get('prefix') else None,
             'today': used_today(aid, now), 'per_day': int(a.get('per_day') or lim['per_day']),
             'open': bool(cfg.get('runpod_key') and _models_for(cfg)), 'models': _model_list(cfg),
@@ -751,7 +773,9 @@ def account_api(environ, start_response, rest, method):
             return _send(start_response, '429 Too Many Requests', {'error': 'That\'s a lot of new keys. Try again in an hour.'})
         _count('keys-made.json', aid, now, add=True)
         key = make_key(aid, now)
-        return _send(start_response, '200 OK', {'key': key, 'note': 'Shown once. On your computer: helios login, then paste it.'})
+        line = login_line(environ)
+        return _send(start_response, '200 OK', {'key': key, 'login': line, 'copy': copy_of(environ), 'site': here(environ),
+                                                'note': 'Shown once. On your computer: %s, then paste it.' % line})
     if rest == ['signout']:
         end_session(h)
         return _send(start_response, '200 OK', {'ok': True}, [set_cookie(environ, '', days=0)])
