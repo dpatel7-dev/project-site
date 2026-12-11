@@ -16,6 +16,17 @@
   #word { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #wordflat { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(80vw, 900px); image-rendering: pixelated; display: none; }
   .nogl #word { display: none; } .nogl #wordflat { display: block; }
+  /* Lambda: no word, but its mark (a λ etched into a chip), moved and tilted the way the word would be */
+  .ln-emblem { position: absolute; left: 50%; top: 50%; width: min(64vh, 52vw, 560px); aspect-ratio: 1; transform: translate(-50%, -50%);
+    filter: drop-shadow(0 26px 30px rgba(0, 0, 0, .28)); will-change: transform; }
+  .ln-emblem svg { width: 100%; height: 100%; display: block; }
+  .ln-art.emblem #word, .ln-art.emblem #wordflat { visibility: hidden; }
+  .lm .lm-run { animation: lm-run 2.6s linear infinite; }
+  @keyframes lm-run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .lm .lm-run { animation: none; opacity: 0; } }
+  .ln-pick button b { display: inline-flex; align-items: center; gap: .35em; }
+  .ln-glyph { width: .78em; height: .9em; fill: currentColor; flex: none; }
+  @media (max-width: 860px) { .ln-emblem { width: min(46vh, 78vw); } }
   .ln-shadow { position: absolute; left: var(--sx, 50%); top: calc(50% + min(19vh, 12vw)); width: var(--sw, 40vw); height: 3vh; transform: translateX(-50%);
     background: radial-gradient(closest-side, rgba(17, 17, 19, .15), transparent); pointer-events: none; }
   :root[data-look=dark] .ln-shadow { background: radial-gradient(closest-side, rgba(0, 0, 0, .5), transparent); }
@@ -103,6 +114,7 @@
       <div class="ln-art">
         <canvas id="word" role="img" aria-label="NYX, in 3D, with a landscape inside it"></canvas>
         <canvas id="wordflat" aria-hidden="true"></canvas>
+        <div class="ln-emblem" id="emblem" role="img" aria-label="The Lambda line's mark: a λ etched into a chip" hidden></div>
         <div class="ln-shadow" aria-hidden="true"></div>
       </div>
       <div class="ln-hint" id="hint" aria-hidden="true">Scroll</div>
@@ -174,11 +186,12 @@
   const newest = trained[trained.length - 1];
   const order = trained.slice().reverse().concat(DATA.lines.filter((l) => l.status !== 'trained'));
   const byId = Object.fromEntries(DATA.lines.map((l) => [l.id, l]));
-  const kind = (l) => (l.status !== 'trained' ? 'next' : l === newest ? 'newest' : 'earlier');
+  const kind = (l) => (l.status === 'later' ? 'later' : l.status !== 'trained' ? 'next' : l === newest ? 'newest' : 'earlier');
   const SAY = {     // a few words each; a line with none gets them from its numbers
     nyx: 'Bigger, trained for longer, with new skills: charging cars and running buildings for Hermes, re-planning for Orion, several markets for Kepler.',
     primal: 'The first line: every model small enough for the chip, every weight kept in int8, the way Hyperion keeps it.',
     aether: 'Builds off Nyx: the same sizes, starting from everything Nyx learned and learning more.',
+    lambda: 'A later line, trained in a batch of its own. Its plans are still being made.',
   };
   const WORLD = { nyx: { world: 'mountains', night: true }, primal: { world: 'forest' }, aether: { world: 'meadow' } };
   const COLOUR = { kepler: '#6b6bf0', hermes: '#2f9be0', orion: '#8f5ee6', phaethon: '#e04e7f', 'phaethon-code': '#55a632' };
@@ -196,6 +209,128 @@
     return rows;
   }
 
+  // ---- Lambda's mark: no word in 3D, but a λ etched into a chip like the one the models run on ----
+  // Everything is worked out here: the package and its pins, the die with its pads and bond wires, and the λ as
+  // three copper buses of traces ending in vias. A few traces carry a moving glint (still, with reduced motion).
+  function band(P, Q, w, base) {          // a stroke from P to Q, w wide; cut flat at the bottom if base is given
+    const dx = Q[0] - P[0], dy = Q[1] - P[1], L = Math.hypot(dx, dy), d = [dx / L, dy / L], n = [-d[1] * w / 2, d[0] * w / 2];
+    const a = [P[0] + n[0], P[1] + n[1]], b = [P[0] - n[0], P[1] - n[1]];
+    const end = (p) => { const s = base == null ? L : (base - p[1]) / d[1]; return [p[0] + d[0] * s, p[1] + d[1] * s]; };
+    return { pts: [a, b, end(b), end(a)], d, n: [n[0] * 2 / w, n[1] * 2 / w], P, L: base == null ? L : (base - P[1]) / d[1], w };
+  }
+  const BASE = 288;
+  const LAMBDA = (() => {
+    const A = [152, 122], B = [264, BASE], t = 0.46, J = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+    return { hook: band([120, 110], [160, 126], 22), leg: band(J, [140, BASE], 30, BASE), long: band(A, B, 34, BASE) };
+  })();
+  const pts = (p) => p.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
+
+  function lambdaMark() {
+    const o = [];
+    const S = 400, P0 = 36, P1 = 364, D0 = 80, D1 = 320;
+    o.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + S + ' ' + S + '" class="lm">');
+    o.push('<defs>' +
+      '<linearGradient id="lm-pin" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e3ded3"/><stop offset=".5" stop-color="#a7a194"/><stop offset="1" stop-color="#6f6a60"/></linearGradient>' +
+      '<linearGradient id="lm-pkg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#26252b"/><stop offset=".55" stop-color="#141418"/><stop offset="1" stop-color="#0b0b0e"/></linearGradient>' +
+      '<linearGradient id="lm-die" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#2b2733"/><stop offset="1" stop-color="#17151c"/></linearGradient>' +
+      '<linearGradient id="lm-bus" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#3b2416"/><stop offset="1" stop-color="#241409"/></linearGradient>' +
+      '<linearGradient id="lm-sheen" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".09"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
+      '<radialGradient id="lm-pad"><stop offset="0" stop-color="#ffe3a1"/><stop offset="1" stop-color="#b98a35"/></radialGradient>' +
+      '<filter id="lm-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>' +
+      '<pattern id="lm-grid" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M8 0H0V8" fill="none" stroke="#ffffff" stroke-opacity=".045" stroke-width=".6"/></pattern>');
+    for (const [k, b] of Object.entries(LAMBDA)) o.push('<clipPath id="lm-c-' + k + '"><polygon points="' + pts(b.pts) + '"/></clipPath>');
+    o.push('</defs>');
+
+    // the package, its pins (18 a side), and pin 1's dimple
+    const N = 18, pitch = (P1 - P0 - 60) / (N - 1);
+    for (let i = 0; i < N; i++) {
+      const c = P0 + 30 + i * pitch;
+      o.push('<rect x="' + (c - 3.6).toFixed(1) + '" y="' + (P0 - 19) + '" width="7.2" height="22" rx="1.6" fill="url(#lm-pin)"/>');
+      o.push('<rect x="' + (c - 3.6).toFixed(1) + '" y="' + (P1 - 3) + '" width="7.2" height="22" rx="1.6" fill="url(#lm-pin)"/>');
+      o.push('<rect y="' + (c - 3.6).toFixed(1) + '" x="' + (P0 - 19) + '" height="7.2" width="22" rx="1.6" fill="url(#lm-pin)"/>');
+      o.push('<rect y="' + (c - 3.6).toFixed(1) + '" x="' + (P1 - 3) + '" height="7.2" width="22" rx="1.6" fill="url(#lm-pin)"/>');
+    }
+    o.push('<rect x="' + P0 + '" y="' + P0 + '" width="' + (P1 - P0) + '" height="' + (P1 - P0) + '" rx="22" fill="url(#lm-pkg)"/>');
+    o.push('<rect x="' + (P0 + 4) + '" y="' + (P0 + 4) + '" width="' + (P1 - P0 - 8) + '" height="' + (P1 - P0 - 8) + '" rx="19" fill="none" stroke="#34333b" stroke-width="1"/>');
+    o.push('<circle cx="' + (P0 + 22) + '" cy="' + (P0 + 22) + '" r="6" fill="#0c0c0f" stroke="#2f2e35" stroke-width="1"/>');
+
+    // decoupling capacitors on the package, by the die's corners
+    for (const [x, y, v] of [[D0 - 22, D0 - 8, 0], [D0 - 8, D0 - 22, 1], [D1 + 8, D0 - 22, 1], [D1 + 22, D0 - 8, 0],
+                             [D0 - 22, D1 + 8, 0], [D0 - 8, D1 + 22, 1], [D1 + 8, D1 + 22, 1], [D1 + 22, D1 + 8, 0]]) {
+      const w = v ? 6 : 12, hh = v ? 12 : 6;
+      o.push('<rect x="' + (x - w / 2) + '" y="' + (y - hh / 2) + '" width="' + w + '" height="' + hh + '" rx="1" fill="#6b4a2b"/>' +
+        (v ? '<rect x="' + (x - 3) + '" y="' + (y - 6) + '" width="6" height="3" fill="#cfcac0"/><rect x="' + (x - 3) + '" y="' + (y + 3) + '" width="6" height="3" fill="#cfcac0"/>'
+           : '<rect x="' + (x - 6) + '" y="' + (y - 3) + '" width="3" height="6" fill="#cfcac0"/><rect x="' + (x + 3) + '" y="' + (y - 3) + '" width="3" height="6" fill="#cfcac0"/>'));
+    }
+
+    // the die: a grid, a seal ring, fiducials in the corners
+    o.push('<rect x="' + D0 + '" y="' + D0 + '" width="' + (D1 - D0) + '" height="' + (D1 - D0) + '" rx="9" fill="url(#lm-die)"/>');
+    o.push('<rect x="' + D0 + '" y="' + D0 + '" width="' + (D1 - D0) + '" height="' + (D1 - D0) + '" rx="9" fill="url(#lm-grid)"/>');
+    o.push('<rect x="' + (D0 + 3) + '" y="' + (D0 + 3) + '" width="' + (D1 - D0 - 6) + '" height="' + (D1 - D0 - 6) + '" rx="7" fill="none" stroke="#4a4552" stroke-width=".8"/>');
+    o.push('<rect x="' + (D0 + 6) + '" y="' + (D0 + 6) + '" width="' + (D1 - D0 - 12) + '" height="' + (D1 - D0 - 12) + '" rx="5" fill="none" stroke="#3a3641" stroke-width=".5" stroke-dasharray="2 2"/>');
+    for (const [x, y] of [[D0 + 20, D0 + 20], [D1 - 20, D0 + 20], [D0 + 20, D1 - 20], [D1 - 20, D1 - 20]]) {
+      o.push('<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="none" stroke="#6d6577" stroke-width=".7"/><circle cx="' + x + '" cy="' + y + '" r="2" fill="#8a8095"/>' +
+        '<path d="M' + (x - 9) + ' ' + y + 'H' + (x + 9) + 'M' + x + ' ' + (y - 9) + 'V' + (y + 9) + '" stroke="#5b5464" stroke-width=".5"/>');
+    }
+
+    // bond pads round the die's edge, each wired to its pin
+    const M = 14, pp = (D1 - D0 - 64) / (M - 1);
+    for (let i = 0; i < M; i++) {
+      const c = D0 + 32 + i * pp, pin = P0 + 30 + Math.round(i * (N - 1) / (M - 1)) * pitch;
+      const pads = [[c, D0 + 12, pin, P0 + 6], [c, D1 - 12, pin, P1 - 6], [D0 + 12, c, P0 + 6, pin], [D1 - 12, c, P1 - 6, pin]];
+      for (const [x, y, tx, ty] of pads) {
+        const mx = (x + tx) / 2 + (y === tx ? 0 : (ty - y) * 0.06), my = (y + ty) / 2 + (x - tx) * 0.06;
+        o.push('<path d="M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'Q' + mx.toFixed(1) + ' ' + my.toFixed(1) + ' ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + '" fill="none" stroke="#d8c28e" stroke-opacity=".75" stroke-width=".7"/>');
+        o.push('<rect x="' + (x - 3.4).toFixed(1) + '" y="' + (y - 3.4).toFixed(1) + '" width="6.8" height="6.8" rx="1" fill="url(#lm-pad)"/>');
+      }
+    }
+
+    // the λ: a warm glow underneath, then each bus of traces, outlined, with vias where the traces end
+    o.push('<g filter="url(#lm-glow)" opacity=".55">');
+    for (const b of Object.values(LAMBDA)) o.push('<polygon points="' + pts(b.pts) + '" fill="#ff8a2a"/>');
+    o.push('</g>');
+    const pulse = [];
+    for (const [k, b] of [['leg', LAMBDA.leg], ['hook', LAMBDA.hook], ['long', LAMBDA.long]]) {
+      o.push('<polygon points="' + pts(b.pts) + '" fill="url(#lm-bus)"/>');
+      o.push('<g clip-path="url(#lm-c-' + k + ')">');
+      const lanes = Math.floor((b.w - 6) / 4.3);
+      for (let j = 0; j < lanes; j++) {
+        const off = -((lanes - 1) * 4.3) / 2 + j * 4.3;
+        const s = [b.P[0] + b.n[0] * off - b.d[0] * 20, b.P[1] + b.n[1] * off - b.d[1] * 20];
+        const e = [s[0] + b.d[0] * (b.L + 60), s[1] + b.d[1] * (b.L + 60)];
+        const line = 'M' + s[0].toFixed(1) + ' ' + s[1].toFixed(1) + 'L' + e[0].toFixed(1) + ' ' + e[1].toFixed(1);
+        o.push('<path d="' + line + '" stroke="' + (j % 2 ? '#c66f2b' : '#e8923f') + '" stroke-width="1.8" stroke-linecap="round"/>');
+        if ((j + (k === 'long' ? 1 : 0)) % 3 === 0) pulse.push([line, k, j]);
+        // vias: at the foot (on the baseline), or near the top end
+        const at = k === 'hook' ? [b.P[0] + b.n[0] * off + b.d[0] * 5, b.P[1] + b.n[1] * off + b.d[1] * 5]
+          : [b.P[0] + b.n[0] * off + b.d[0] * (b.L - 5), b.P[1] + b.n[1] * off + b.d[1] * (b.L - 5)];
+        o.push('<circle cx="' + at[0].toFixed(1) + '" cy="' + at[1].toFixed(1) + '" r="2.1" fill="#f4bd6b"/><circle cx="' + at[0].toFixed(1) + '" cy="' + at[1].toFixed(1) + '" r=".85" fill="#1d1a20"/>');
+      }
+      for (const [line, kk, j] of pulse.filter((x) => x[1] === k)) {
+        o.push('<path class="lm-run" style="animation-delay:-' + ((j * 0.37 + (kk === 'leg' ? 0.9 : kk === 'hook' ? 1.7 : 0)) % 2.6).toFixed(2) + 's" d="' + line + '" stroke="#fff3d6" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="4 96"/>');
+      }
+      o.push('</g>');
+      o.push('<polygon points="' + pts(b.pts) + '" fill="none" stroke="#ffb75e" stroke-width="1.3" stroke-linejoin="round"/>');
+    }
+    // where the short leg meets the long one: a cluster of contacts
+    const J = LAMBDA.leg.P;
+    for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) {
+      o.push('<rect x="' + (J[0] + i * 5 - 1.4).toFixed(1) + '" y="' + (J[1] + j * 5 - 1.4).toFixed(1) + '" width="2.8" height="2.8" fill="#ffd28a" opacity=".85"/>');
+    }
+
+    // the marking, and a sheen over the whole package
+    o.push('<text x="' + (P0 + 40) + '" y="' + (P1 - 16) + '" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="8.5" letter-spacing="1.6" fill="#6a6872">HYPERION LAMBDA</text>');
+    o.push('<text x="' + (P1 - 40) + '" y="' + (P1 - 16) + '" text-anchor="end" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="8.5" letter-spacing="1.6" fill="#6a6872">LX-01</text>');
+    o.push('<rect x="' + P0 + '" y="' + P0 + '" width="' + (P1 - P0) + '" height="' + (P1 - P0) + '" rx="22" fill="url(#lm-sheen)" pointer-events="none"/>');
+    o.push('</svg>');
+    return o.join('');
+  }
+
+  // the same λ, small, in the line's button
+  function lambdaGlyph() {
+    return '<svg class="ln-glyph" viewBox="112 100 168 196" aria-hidden="true">' + Object.values(LAMBDA).map((b) => '<polygon points="' + pts(b.pts) + '"/>').join('') + '</svg>';
+  }
+
   // ---- the landscape inside the letters: one of DiceOS's worlds, the line's own ----
   const G = window.DiceGfx;
   const land = document.createElement('canvas');
@@ -203,7 +338,14 @@
   let grid = [], GW = 0, GH = 15, PX = 12, scape = null;
   const full = (x, r) => r >= 0 && r < GH && x >= 0 && x < GW && grid[r][x] === '#';
   const ink = () => (document.documentElement.getAttribute('data-look') === 'dark' ? [232, 232, 240] : [17, 17, 19]);
+  const art = document.querySelector('.ln-art'), emblem = $('emblem');
+  let marked = false;
   function setWord(line) {
+    marked = line.icon === 'lambda';
+    art.classList.toggle('emblem', marked);
+    emblem.hidden = !marked;
+    cv.setAttribute('aria-hidden', String(marked));
+    if (marked && !emblem.firstChild) emblem.innerHTML = lambdaMark();      // (made here, from numbers: nothing from outside)
     grid = wordGrid(line.name);
     GW = grid[0].length;
     PX = Math.max(6, Math.min(12, Math.floor(640 / GW)));      // a long name: smaller pixels, so the landscape stays quick
@@ -313,7 +455,8 @@
     box.replaceChildren(...order.map((l) => {
       const on = l === line, k = kind(l);
       const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), tabindex: on ? '0' : '-1', 'data-line': l.id },
-        h('b', { text: l.name }), h('small', { text: k === 'newest' ? 'Newest: on Helios' : k === 'next' ? 'Next: training soon' : l === trained[0] ? 'The first' : 'Earlier' }));
+        h('b', { text: l.name }), h('small', { text: k === 'newest' ? 'Newest: on Helios' : k === 'next' ? 'Next: training soon' : k === 'later' ? 'Later: a batch of its own' : l === trained[0] ? 'The first' : 'Earlier' }));
+      if (l.icon === 'lambda') b.querySelector('b').insertAdjacentHTML('afterbegin', lambdaGlyph());
       b.addEventListener('click', () => pick(l.id, 'click'));
       return b;
     }));
@@ -330,32 +473,35 @@
     const k = kind(line);
     drawPick();
     $('title').textContent = 'Hyperion\'s models: the ' + line.name + ' line';
-    cv.setAttribute('aria-label', line.name.toUpperCase() + ', in 3D, with a landscape inside it');
+    if (!marked) cv.setAttribute('aria-label', line.name.toUpperCase() + ', in 3D, with a landscape inside it');
     document.title = line.name + ' · Hyperion\'s models';
-    const when = k === 'next' ? 'Training next, on ' + line.gpu + ': about ' + line.hours + ' hours.'
+    const when = k === 'later' ? 'Not trained yet: it trains later, in a batch of its own.'
+      : k === 'next' ? 'Training next, on ' + line.gpu + ': about ' + line.hours + ' hours.'
       : 'Trained in ' + line.when + ' on ' + line.gpu + ', in ' + line.hours + ' hours.';
-    $('say').textContent = SAY[line.id] || (k === 'next' ? 'The next line.' : 'A line of Hyperion\'s models.');
+    $('say').textContent = SAY[line.id] || (k === 'next' ? 'The next line.' : k === 'later' ? 'A later line.' : 'A line of Hyperion\'s models.');
     $('when').textContent = when;
     const go = $('go');
     if (k === 'earlier') { go.textContent = 'Try ' + line.name + ' live'; go.href = '/hyperion/try'; }
     else { go.textContent = k === 'newest' ? 'Get ' + line.name + ' on Helios' : 'Get ' + newest.name + ' on Helios meanwhile'; go.href = '#helios'; }
-    $('talents-h').textContent = k === 'next' ? 'What ' + line.name + ' will do' : 'What ' + line.name + ' can do';
-    $('talents-sub').textContent = k === 'next'
+    const ahead = k === 'next' || k === 'later';
+    $('talents-h').textContent = ahead ? 'What ' + line.name + ' will do' : 'What ' + line.name + ' can do';
+    $('talents-sub').textContent = k === 'later' ? 'Not trained yet, and what each model will learn is still being planned. These are its five.'
+      : k === 'next'
       ? 'Not trained yet. Here\'s what each model is set to learn.' + (DATA.lts && DATA.lts.some((x) => x.of === line.id) ? ' Its first version will also be kept as-is for a year (' + DATA.lts.find((x) => x.of === line.id).name + '): the same files, so the same answers.' : '')
       : 'Five models, each good at one thing. Phaethon is the one you talk to, and it calls the others when it needs them.';
-    $('talents').classList.toggle('ln-next', k === 'next');
+    $('talents').classList.toggle('ln-next', ahead);
     $('cards').replaceChildren(...DATA.families.map((f) => {
       const m = f.lines[line.id] || {};
       return h('article', { class: 'ln-card', id: f.slug, style: '--c: ' + (COLOUR[f.slug] || '#7b8cff') },
         h('h3', {}, h('i'), h('span', {}, f.name, h('small', { text: (m.name || '').slice(f.name.length) }))),
         h('p', { class: 'ln-for', text: cap(f['for']) }),
-        m.new && m.new.length ? [h('h4', { text: k === 'next' ? 'What it will learn' : k === 'newest' ? 'New in ' + line.name : 'What it does in ' + line.name }),
+        m.new && m.new.length ? [h('h4', { text: ahead ? 'What it will learn' : k === 'newest' ? 'New in ' + line.name : 'What it does in ' + line.name }),
           h('ul', {}, m.new.map((x) => h('li', { text: x })))] : null,
         m.size ? h('p', { class: 'ln-meta', text: 'Size: ' + m.size }) : null,
         m.results ? h('p', { class: 'ln-meta', text: 'Measured: ' + m.results }) : null);
     }));
     $('note').textContent = k === 'newest' ? 'Helios runs ' + line.name + ', the newest line: there\'s nothing to choose. Talk to Phaethon and it uses Kepler, Hermes and Orion as it needs them.'
-      : k === 'next' ? line.name + ' isn\'t trained yet. Once it is, it comes to Helios; until then Helios runs ' + newest.name + '.'
+      : ahead ? line.name + ' isn\'t trained yet. Once it is, it comes to Helios; until then Helios runs ' + newest.name + '.'
       : 'Helios runs ' + newest.name + ', the newest line, which does everything ' + line.name + ' did and more. To see ' + line.name + ' itself, try it live on this website.';
   }
 
@@ -414,6 +560,15 @@
     side.style.opacity = show.toFixed(3);
     side.classList.toggle('off', !n && show < 0.05);
     hint.style.opacity = (1 - smooth(0.0, 0.06, eased)).toFixed(2);
+    if (marked) {                                         // Lambda's mark: aside as the choices come in, a slow sway, the flip
+      const r = (still ? 0 : Math.sin(t * 0.45) * 7) + px * 10 + move * 14 + turn * 57.3, x2 = (still ? 0 : Math.sin(t * 0.33) * 3) - py * 7;
+      emblem.style.transform = 'translate(calc(-50% - ' + (move * 23).toFixed(2) + 'vw), -50%) perspective(1400px) rotateY(' + r.toFixed(2) + 'deg) rotateX(' + x2.toFixed(2) +
+        'deg) scale(' + (1 - move * 0.3).toFixed(3) + ')';
+      shadow.style.setProperty('--sx', (50 - move * 23) + '%');
+      shadow.style.setProperty('--sw', (34 * (1 - move * 0.3)).toFixed(1) + 'vw');
+      if (gl) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+      return;
+    }
     if (!gl) {
       flat.width = 1200; flat.height = 300;
       flatWord(flat.getContext('2d'), 1200, 300);

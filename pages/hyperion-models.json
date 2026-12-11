@@ -25,6 +25,15 @@
    "status": "next",
    "hours": "10-14",
    "builds_off": "nyx"
+  },
+  {
+   "id": "lambda",
+   "name": "Lambda",
+   "when": "later",
+   "gpu": "to be decided",
+   "status": "later",
+   "hours": null,
+   "icon": "lambda"
   }
  ],
  "families": [
@@ -71,6 +80,14 @@
       "Starts from everything Kepler-Nyx learned, and learns two-thirds as long again",
       "Its trader practises on 64 markets at once (Nyx: 48)"
      ],
+     "results": null,
+     "trained": false
+    },
+    "lambda": {
+     "name": "Kepler-Lambda",
+     "id": "kepler-lambda",
+     "size": null,
+     "new": [],
      "results": null,
      "trained": false
     }
@@ -121,6 +138,14 @@
      ],
      "results": null,
      "trained": false
+    },
+    "lambda": {
+     "name": "Hermes-Lambda",
+     "id": "hermes-lambda",
+     "size": null,
+     "new": [],
+     "results": null,
+     "trained": false
     }
    }
   },
@@ -167,6 +192,14 @@
       "Starts from Orion-Nyx, then learns on company days of up to 40 people and 250 jobs",
       "Routes of up to 30 stops"
      ],
+     "results": null,
+     "trained": false
+    },
+    "lambda": {
+     "name": "Orion-Lambda",
+     "id": "orion-lambda",
+     "size": null,
+     "new": [],
      "results": null,
      "trained": false
     }
@@ -216,6 +249,14 @@
      ],
      "results": null,
      "trained": false
+    },
+    "lambda": {
+     "name": "Phaethon-Lambda",
+     "id": "phaethon-lambda",
+     "size": null,
+     "new": [],
+     "results": null,
+     "trained": false
     }
    }
   },
@@ -260,6 +301,14 @@
       "Starts from what Phaethon-Code-Nyx learned",
       "Three tries at each of 974 tasks, and learns from the new fixes that passed"
      ],
+     "results": null,
+     "trained": false
+    },
+    "lambda": {
+     "name": "Phaethon-Code-Lambda",
+     "id": "phaethon-code-lambda",
+     "size": null,
+     "new": [],
      "results": null,
      "trained": false
     }
