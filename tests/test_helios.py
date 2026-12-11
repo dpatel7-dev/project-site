@@ -424,6 +424,17 @@ class Helios(unittest.TestCase):
         self.assertEqual(self.api('/helios/v1/me')[2]['today'], 2)                             # (Phaethon-Nyx uses 2 credits)
         self.assertAlmostEqual(site_helios.spend(__import__('time').time()), 1.99, places=2)     # an hour of its GPU
 
+    def test_a_thinking_chat_gets_room_to_answer(self):
+        # with 1,500 words, Phaethon Code thought the whole time and came back blank (December 11)
+        site_helios._write('helios.json', dict(site_helios.config(), kinds={'phaethon': 'vllm', 'code': 'vllm'}, served={'phaethon-code-nyx': 'phaethon-code'}))
+        self.sign_in()
+        self.runpod.chat = ['IN_QUEUE']
+        self.api('/helios/v1/chat/completions', {'model': 'phaethon-code-nyx', 'messages': [{'role': 'user', 'content': 'hi'}],
+                                                 'max_tokens': 99999, 'chat_template_kwargs': {'enable_thinking': True}})
+        sent = [b for m, u, b in self.runpod.calls if u.endswith('/run')][-1]['input']['openai_input']
+        self.assertEqual(sent['max_tokens'], site_helios.MAX_TOKENS_THINKING)
+        self.assertGreater(site_helios.MAX_TOKENS_THINKING, site_helios.MAX_TOKENS)
+
     def test_a_vllm_chat_is_a_queued_job_too(self):
         site_helios._write('helios.json', dict(site_helios.config(), kinds={'phaethon': 'vllm', 'code': 'vllm'}, served={'phaethon-code-nyx': 'phaethon-code'}))
         self.sign_in()
