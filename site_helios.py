@@ -98,6 +98,7 @@ AWAKE_FOR = 100              # seconds a worker stays up after its last job (the
 MAX_CHAT = 1024 * 1024
 MAX_RUN = 4 * 1024 * 1024
 MAX_TOKENS = 4096
+MAX_TOKENS_THINKING = 8192   # thinking takes room: with too little, a model thinks the whole time and never answers
 DEFAULTS = {'per_day': 100, 'all_per_day': 3000, 'month_cap': 30.0,
             'rates': {'phaethon': 1.99, 'code': 3.99, 'hyperion': 0.30},    # dollars an hour while each endpoint works
             'costs': {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1}}   # free credits each request uses up
@@ -839,7 +840,8 @@ def gateway(environ, start_response, rest, method):
         if not isinstance(msgs, list) or not msgs or not all(isinstance(m, dict) for m in msgs):
             return _send(start_response, '400 Bad Request', {'error': 'messages: a list like [{"role": "user", "content": "Hello"}].'})
         try:
-            most = max(1, min(int(ask.get('max_tokens') or 1500), MAX_TOKENS))
+            thinking = bool((ask.get('chat_template_kwargs') or {}).get('enable_thinking')) if isinstance(ask.get('chat_template_kwargs'), dict) else False
+            most = max(1, min(int(ask.get('max_tokens') or 1500), MAX_TOKENS_THINKING if thinking else MAX_TOKENS))
         except (TypeError, ValueError):
             return _send(start_response, '400 Bad Request', {'error': 'max_tokens: a whole number.'})
         fwd = {k: v for k, v in ask.items() if k in ('messages', 'tools', 'tool_choice', 'temperature', 'top_p', 'stop', 'seed', 'response_format',
