@@ -34,6 +34,14 @@
    "status": "later",
    "hours": null,
    "icon": "lambda"
+  },
+  {
+   "id": "ano",
+   "name": "Ano",
+   "when": "after Lambda",
+   "gpu": "to be decided",
+   "status": "later",
+   "hours": null
   }
  ],
  "families": [
@@ -87,7 +95,20 @@
      "name": "Kepler-Lambda",
      "id": "kepler-lambda",
      "size": null,
-     "new": [],
+     "new": [
+      "Math of every kind, worked out and checked by running it",
+      "Works in its own notebook, like Jupyter: you see every step it ran"
+     ],
+     "results": null,
+     "trained": false
+    },
+    "ano": {
+     "name": "Kepler-Ano",
+     "id": "kepler-ano",
+     "size": null,
+     "new": [
+      "Everything Lambda learned, for everyone, with the same workspace"
+     ],
      "results": null,
      "trained": false
     }
@@ -143,7 +164,20 @@
      "name": "Hermes-Lambda",
      "id": "hermes-lambda",
      "size": null,
-     "new": [],
+     "new": [
+      "Quick, reliable tasks of any kind: an instant answer, or think first",
+      "Its own app, showing every decision it made and why"
+     ],
+     "results": null,
+     "trained": false
+    },
+    "ano": {
+     "name": "Hermes-Ano",
+     "id": "hermes-ano",
+     "size": null,
+     "new": [
+      "Everything Lambda learned, for everyone, with the same workspace"
+     ],
      "results": null,
      "trained": false
     }
@@ -199,7 +233,20 @@
      "name": "Orion-Lambda",
      "id": "orion-lambda",
      "size": null,
-     "new": [],
+     "new": [
+      "Logistics and management: routes, schedules, people, stock and projects, solved exactly and checked",
+      "A planning board showing the plan as it builds it"
+     ],
+     "results": null,
+     "trained": false
+    },
+    "ano": {
+     "name": "Orion-Ano",
+     "id": "orion-ano",
+     "size": null,
+     "new": [
+      "Everything Lambda learned, for everyone, with the same workspace"
+     ],
      "results": null,
      "trained": false
     }
@@ -254,7 +301,20 @@
      "name": "Phaethon-Lambda",
      "id": "phaethon-lambda",
      "size": null,
-     "new": [],
+     "new": [
+      "A general chatbot with its own written character: warm, direct, honest about what it doesn't know",
+      "A whiteboard where you see what it's working through"
+     ],
+     "results": null,
+     "trained": false
+    },
+    "ano": {
+     "name": "Phaethon-Ano",
+     "id": "phaethon-ano",
+     "size": null,
+     "new": [
+      "Everything Lambda learned, for everyone, with the same workspace"
+     ],
      "results": null,
      "trained": false
     }
@@ -308,7 +368,56 @@
      "name": "Phaethon-Code-Lambda",
      "id": "phaethon-code-lambda",
      "size": null,
-     "new": [],
+     "new": [
+      "A much stronger coder, trained on real projects with real tests",
+      "Works in its own editor, like VS Code: you see every file it changed and every test it ran"
+     ],
+     "results": null,
+     "trained": false
+    },
+    "ano": {
+     "name": "Phaethon-Code-Ano",
+     "id": "phaethon-code-ano",
+     "size": null,
+     "new": [
+      "Everything Lambda learned, for everyone, with the same workspace"
+     ],
+     "results": null,
+     "trained": false
+    }
+   }
+  },
+  {
+   "slug": "euclid",
+   "name": "Euclid",
+   "repo": "https://github.com/dpatel7-dev/Euclid",
+   "try": null,
+   "colour": "teal",
+   "long": "Makes 3D models: it writes OpenSCAD, renders what it wrote, measures and checks it, and tries again until the model is right.",
+   "arty": null,
+   "local": null,
+   "id": "euclid",
+   "for": "making 3D models",
+   "does": "Makes 3D models in its own OpenSCAD workspace: it writes the model, renders it, checks it and tries again.",
+   "lines": {
+    "lambda": {
+     "name": "Euclid-Lambda",
+     "id": "euclid-lambda",
+     "size": null,
+     "new": [
+      "Makes 3D models you can print: it writes OpenSCAD, renders it, measures and checks it, and tries again",
+      "Works in its own OpenSCAD workspace: you see every version it made, and can turn each one around"
+     ],
+     "results": null,
+     "trained": false
+    },
+    "ano": {
+     "name": "Euclid-Ano",
+     "id": "euclid-ano",
+     "size": null,
+     "new": [
+      "Everything Lambda learned, for everyone, with the same workspace"
+     ],
      "results": null,
      "trained": false
     }
