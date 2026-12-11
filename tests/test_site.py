@@ -1280,8 +1280,9 @@ class Site(unittest.TestCase):
         self.assertNotIn('innerHTML', draw[2].decode())
         cat = json.loads(call('/hyperion/models/api/catalogue')[2])
         self.assertEqual([f['slug'] for f in cat['families']], ['kepler', 'hermes', 'orion', 'phaethon', 'phaethon-code'])
-        self.assertEqual([L['id'] for L in cat['lines']], ['primal', 'nyx', 'aether'])  # Aegis is hidden: never in public
-        self.assertEqual([L['status'] for L in cat['lines']], ['trained', 'trained', 'next'])
+        self.assertEqual([L['id'] for L in cat['lines']], ['primal', 'nyx', 'aether', 'lambda'])  # Aegis is hidden: never in public
+        self.assertEqual([L['status'] for L in cat['lines']], ['trained', 'trained', 'next', 'later'])
+        self.assertEqual(cat['lines'][-1]['icon'], 'lambda')                          # (its mark instead of its name in 3D)
         self.assertEqual(cat['lts'][0]['id'], 'aether-lts')
         self.assertIn('company', [x['id'] for x in cat['situations']])
         self.assertEqual(set(cat['sim']), set(site_models.LINES))
@@ -1293,11 +1294,12 @@ class Site(unittest.TestCase):
         self.assertNotRegex(page, r'\{\{\w+\}\}')
         self.assertNotIn('aegis', page.lower())                                      # (hidden: never here)
         data = json.loads(re.search(r'<script type="application/json" id="lines-data">(.*?)</script>', page, re.S).group(1))
-        self.assertEqual([L['id'] for L in data['lines']], ['primal', 'nyx', 'aether'])
+        self.assertEqual([L['id'] for L in data['lines']], ['primal', 'nyx', 'aether', 'lambda'])
+        self.assertIn('function lambdaMark()', page)
         self.assertIn('/helios/app/', page)
         self.assertIn('/helios/install.sh', page)
         for f in cat['families']:
-            self.assertEqual(set(f['lines']), {'primal', 'nyx', 'aether'})
+            self.assertEqual(set(f['lines']), {'primal', 'nyx', 'aether', 'lambda'})
             self.assertTrue(f['lines']['nyx']['new'])
             self.assertIn(f['slug'], [x['slug'] for x in data['families']])
             c, h, _ = call('/hyperion/models/' + f['slug'])

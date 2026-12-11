@@ -326,9 +326,12 @@
     return o.join('');
   }
 
+  // markup this page wrote itself -> an SVG element (parsed as SVG, so nothing in it runs)
+  function svgOf(text) { return document.importNode(new DOMParser().parseFromString(text, 'image/svg+xml').documentElement, true); }
+
   // the same λ, small, in the line's button
   function lambdaGlyph() {
-    return '<svg class="ln-glyph" viewBox="112 100 168 196" aria-hidden="true">' + Object.values(LAMBDA).map((b) => '<polygon points="' + pts(b.pts) + '"/>').join('') + '</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" class="ln-glyph" viewBox="112 100 168 196" aria-hidden="true">' + Object.values(LAMBDA).map((b) => '<polygon points="' + pts(b.pts) + '"/>').join('') + '</svg>';
   }
 
   // ---- the landscape inside the letters: one of DiceOS's worlds, the line's own ----
@@ -345,7 +348,7 @@
     art.classList.toggle('emblem', marked);
     emblem.hidden = !marked;
     cv.setAttribute('aria-hidden', String(marked));
-    if (marked && !emblem.firstChild) emblem.innerHTML = lambdaMark();      // (made here, from numbers: nothing from outside)
+    if (marked && !emblem.firstChild) emblem.append(svgOf(lambdaMark()));   // (made here, from numbers: nothing from outside)
     grid = wordGrid(line.name);
     GW = grid[0].length;
     PX = Math.max(6, Math.min(12, Math.floor(640 / GW)));      // a long name: smaller pixels, so the landscape stays quick
@@ -456,7 +459,7 @@
       const on = l === line, k = kind(l);
       const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(on), tabindex: on ? '0' : '-1', 'data-line': l.id },
         h('b', { text: l.name }), h('small', { text: k === 'newest' ? 'Newest: on Helios' : k === 'next' ? 'Next: training soon' : k === 'later' ? 'Later: a batch of its own' : l === trained[0] ? 'The first' : 'Earlier' }));
-      if (l.icon === 'lambda') b.querySelector('b').insertAdjacentHTML('afterbegin', lambdaGlyph());
+      if (l.icon === 'lambda') b.querySelector('b').prepend(svgOf(lambdaGlyph()));
       b.addEventListener('click', () => pick(l.id, 'click'));
       return b;
     }));
