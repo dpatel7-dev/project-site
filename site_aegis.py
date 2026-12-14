@@ -88,7 +88,8 @@ MODELS = {                   # what members can use, and where each one runs
     'hyperion-aegis': {'endpoint': 'hyperion', 'kind': 'run', 'name': 'Kepler-, Hermes- and Orion-Aegis', 'about': 'the quant, the pilots, the planner'},
 }
 ENDPOINTS = ('hyperion', 'phaethon', 'code')
-NYX = ('phaethon-nyx', 'phaethon-code-nyx', 'hyperion-nyx')   # Helios's own models (site_helios.py): an enterprise can have these too
+# Helios's own models (site_helios.py), on Helios's endpoints: an enterprise can have these too (Nyx's and Aether's)
+NYX = ('phaethon-nyx', 'phaethon-code-nyx', 'hyperion-nyx', 'phaethon-aether', 'phaethon-code-aether', 'hyperion-aether')
 MAX_CHAT = 2 * 1024 * 1024   # bytes in one chat request
 MAX_RUN = 12 * 1024 * 1024   # bytes in one model request (with files)
 MAX_TOKENS = 32768
@@ -108,7 +109,7 @@ def catalogue():
     out = {m: dict(v, line='aegis') for m, v in MODELS.items()}
     H = _helios()
     for m in NYX:
-        out[m] = dict(H.MODELS[m], line='nyx')
+        out[m] = dict(H.MODELS[m])
     return out
 
 
@@ -528,7 +529,7 @@ def new_key():
     return prefix, 'aeg_%s_%s' % (prefix, secrets.token_urlsafe(32))
 
 
-def add_member(name, days=None, per_day=None, models=None, note='', org=None):
+def add_member(name, days=None, per_day=None, models=None, note='', org=None, starts=None):
     """A new member and their key (returned once, kept only as a hash). With an enterprise (org), the key opens
     the enterprise's models, under its limits too."""
     prefix, key = new_key()
@@ -538,7 +539,8 @@ def add_member(name, days=None, per_day=None, models=None, note='', org=None):
     m = {'name': str(name)[:80] or 'someone', 'note': str(note)[:300], 'made': now, 'hash': sha(key),
          'until': now + int(days) * 86400 if days else None,
          'per_day': int(per_day or DEFAULT_LIMITS['per_day']),
-         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in cat}), 'off': False, 'used': None, 'org': org}
+         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in cat}), 'off': False, 'used': None, 'org': org,
+         'starts': starts}
     with _locked():
         members = _read('members.json', {})
         members[prefix] = m
@@ -547,14 +549,14 @@ def add_member(name, days=None, per_day=None, models=None, note='', org=None):
 
 
 # ── enterprises: a company, its models, its limits, and its keys ─────────────────────────────────────────
-def add_enterprise(name, days=None, per_day=None, all_per_day=None, models=None, note=''):
+def add_enterprise(name, days=None, per_day=None, all_per_day=None, models=None, note='', starts=None):
     """A new enterprise (no keys yet). Its id."""
     now = int(time.time())
     cat = catalogue()
     e = {'name': str(name)[:80] or 'a company', 'note': str(note)[:300], 'made': now,
          'until': now + int(days) * 86400 if days else None,
          'per_day': int(per_day or DEFAULT_LIMITS['per_day']), 'all_per_day': int(all_per_day) if all_per_day else None,
-         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in cat}), 'off': False}
+         'models': sorted({x for x in (models or DEFAULT_LIMITS['models']) if x in cat}), 'off': False, 'starts': starts}
     with _locked():
         es = _read('enterprises.json', {})
         eid = 'e' + secrets.token_hex(4)
@@ -571,9 +573,75 @@ def access(member):
     org = _read('enterprises.json', {}).get(member.get('org') or '') if member.get('org') else None
     cat = catalogue()
     ends = [u for u in (member.get('until'), (org or {}).get('until')) if u]
+    starts = [u for u in (member.get('starts'), (org or {}).get('starts')) if u]
     return {'models': [m for m in (org or member).get('models', []) if m in cat], 'per_day': int(member.get('per_day') or DEFAULT_LIMITS['per_day']),
             'org': org, 'org_id': member.get('org') if org else None, 'off': bool(member.get('off')), 'org_off': bool((org or {}).get('off')),
-            'until': min(ends) if ends else None}
+            'until': min(ends) if ends else None, 'starts': max(starts) if starts else None}
+
+
+def starts_of(ask, now=None):
+    """A start time from the admin page (seconds since 1970, from a date it picked), or None. Within a year."""
+    v = ask.get('starts')
+    if v in (None, '', 0, '0'):
+        return None
+    try:
+        v = int(float(v))
+    except (TypeError, ValueError):
+        raise ValueError('starts: a date')
+    now = int(now or time.time())
+    if not now - 86400 <= v <= now + 366 * 86400:
+        raise ValueError('starts: a date within the next year')
+    return v if v > now else None
+
+
+def opens_on(t):
+    return time.strftime('%A %B %d, %Y at %H:%M UTC', time.gmtime(t)).replace(' 0', ' ')
+
+
+# ── scheduled wake-ups: a model woken (and kept awake a while) at a set time, once, every day or on weekdays ───
+# The website has no clock of its own on PythonAnywhere's free plan, so a wake that's due is sent with the next request
+# the website gets (anyone's, or the admin page's own every 30 seconds while it's open), at most an hour late; later
+# than that it's skipped (a wake for a meeting that's over helps no one) and the next one is set.
+REPEATS = ('once', 'daily', 'weekdays')
+
+
+def _next_at(at, repeat):
+    while True:
+        at += 86400
+        if repeat != 'weekdays' or time.gmtime(at).tm_wday < 5:
+            return at
+
+
+def run_schedule(cfg=None, now=None):
+    """Send the wake-ups that are due. Returns what it did ([(which, minutes)])."""
+    now = int(now or time.time())
+    sched = _read('schedule.json', [])
+    if not any(not x.get('done') and x['at'] <= now for x in sched):
+        return []
+    cfg = cfg or config()
+    did = []
+    with _locked():
+        sched = _read('schedule.json', [])
+        for x in sched:
+            if x.get('done') or x['at'] > now:
+                continue
+            if now - x['at'] <= 3600:
+                k3 = cfg.get('kinds', {}).get(x['which'], 'k3') == 'k3' and x['which'] != 'hyperion'
+                cost = round(x['minutes'] / 60 * float((cfg.get('k3') or {}).get('rate') or K3_RATE), 2) if k3 else 0.0
+                cap = (cfg.get('k3') or {}).get('cap')
+                if k3 and cap and spend(now) + cost > float(cap):
+                    audit('scheduled wake of %s skipped: past this month\'s limit' % x['which'], '-')
+                else:
+                    wake(cfg, x['which'], hold=max(x['minutes'] * 60, HOLD) if k3 else 0, now=now)
+                    audit('scheduled wake: %s%s' % (x['which'], ' for %d minutes' % x['minutes'] if x['minutes'] and k3 else ''), '-')
+                    did.append((x['which'], x['minutes']))
+            if x['repeat'] == 'once':
+                x['done'] = True
+            else:
+                while x['at'] <= now:
+                    x['at'] = _next_at(x['at'], x['repeat'])
+        _write('schedule.json', [x for x in sched if not x.get('done') or now - x['at'] < 7 * 86400])
+    return did
 
 
 def org_today(eid, now=None):
@@ -748,6 +816,8 @@ def api(environ, start_response, rest, method, cfg):
         return _send(start_response, '403 Forbidden', {'error': '%s\'s access has been turned off.' % acc['org']['name']})
     if acc['until'] and acc['until'] < now:
         return _send(start_response, '403 Forbidden', {'error': 'Your Aegis access ran out. Ask for it again.'})
+    if acc.get('starts') and acc['starts'] > now:
+        return _send(start_response, '403 Forbidden', {'error': 'Your access opens on %s.' % opens_on(acc['starts']), 'starts': acc['starts']})
     allowed = acc['models']
     cat = catalogue()
     if not cfg.get('runpod_key') and not any(m in NYX for m in allowed):
@@ -851,12 +921,13 @@ def api(environ, start_response, rest, method, cfg):
         if ask is None or not isinstance(ask.get('input'), dict):
             return _send(start_response, '400 Bad Request', {'error': 'A JSON body like {"input": {"do": "plan", ...}}, at most 12 MB.'})
         mine = 'hyperion-aegis' in allowed and cfg.get('runpod_key') and cfg.get('endpoints', {}).get('hyperion')
-        model = 'hyperion-aegis' if mine or 'hyperion-nyx' not in allowed else 'hyperion-nyx'
+        theirs = [m for m in ('hyperion-' + str(ask['input'].get('line') or ''), 'hyperion-aether', 'hyperion-nyx') if m in allowed and m in NYX]
+        model = 'hyperion-aegis' if mine or not theirs else theirs[0]
         no = gate(model)
         if no:
             return no
-        if model == 'hyperion-nyx':
-            return nyx_run(start_response, prefix, ask['input'], now)
+        if model in NYX:                                       # (Helios's own Kepler, Hermes and Orion: Aether's or Nyx's)
+            return nyx_run(start_response, prefix, ask['input'], now, model)
         inp = dict(ask['input'], line='aegis')
         if inp.get('version') is None and _approved(cfg, 'hyperion-aegis'):
             inp['version'] = _approved(cfg, 'hyperion-aegis')
@@ -911,15 +982,15 @@ def nyx_chat(start_response, prefix, model, fwd, now):
     return nyx_result(start_response, jid, {'kind': 'chat', 'model': model, 'endpoint': which}, now, wait=K3_WAIT)
 
 
-def nyx_run(start_response, prefix, inp, now):
+def nyx_run(start_response, prefix, inp, now, model='hyperion-nyx'):
     H = _helios()
-    jid, which = _nyx_submit('hyperion-nyx', dict(inp, line='nyx'))
+    jid, which = _nyx_submit(model, dict(inp, line=H.MODELS[model]['line']))
     if not jid:
         return _send(start_response, '503 Service Unavailable', {'error': which})
     if str(inp.get('do')) not in H.NOT_COUNTED:
-        _used(prefix, 'hyperion-nyx', now)
-    _remember_job(jid, prefix, now, kind='run', model='hyperion-nyx', endpoint=which, nyx=True)
-    return nyx_result(start_response, jid, {'kind': 'run', 'model': 'hyperion-nyx', 'endpoint': which}, now, wait=K3_WAIT)
+        _used(prefix, model, now)
+    _remember_job(jid, prefix, now, kind='run', model=model, endpoint=which, nyx=True)
+    return nyx_result(start_response, jid, {'kind': 'run', 'model': model, 'endpoint': which}, now, wait=K3_WAIT)
 
 
 def _nyx_charge(hcfg, jid, st, now):
@@ -1210,13 +1281,13 @@ def look_for_versions(cfg):
 
 
 # ── claim links ────────────────────────────────────────────────────────────────────────────────────────
-def make_claim(name, days=None, per_day=None, models=None, note='', org=None):
+def make_claim(name, days=None, per_day=None, models=None, note='', org=None, starts=None):
     token = secrets.token_urlsafe(32)
     now = int(time.time())
     with _locked():
         claims = {k: v for k, v in _read('claims.json', {}).items() if v['until'] > now}
         claims[sha(token)] = {'name': str(name)[:80], 'days': days, 'per_day': per_day, 'models': models, 'note': str(note)[:300], 'until': now + CLAIM_FOR,
-                              'org': org}
+                              'org': org, 'starts': starts}
         _write('claims.json', claims)
     return token
 
@@ -1230,7 +1301,7 @@ def claim(token):
         _write('claims.json', claims)
     if not c:
         return None
-    prefix, key = add_member(c['name'], c['days'], c['per_day'], c['models'], c['note'], c.get('org'))
+    prefix, key = add_member(c['name'], c['days'], c['per_day'], c['models'], c['note'], c.get('org'), c.get('starts'))
     return prefix, key, c['name']
 
 
@@ -1363,6 +1434,7 @@ def admin(environ, start_response, rest, method, cfg):
             'passkeys': [{'id': p['id'][:10], 'name': p.get('name'), 'added': p.get('added'), 'used': p.get('used')} for p in cfg.get('passkeys', [])],
             'sessions': len([1 for v in cfg.get('sessions', {}).values() if v['until'] > now]),
             'candidates': versions.get('candidates', []), 'approved': versions.get('approved', {}), 'site': cfg.get('origin'),
+            'schedule': [x for x in _read('schedule.json', []) if not x.get('done')],
             'fresh': now - s.get('fresh', 0) < FRESH, 'until': s['until'],
             'k3': {'spend': round(spend(now), 2), 'cap': (cfg.get('k3') or {}).get('cap'), 'rate': (cfg.get('k3') or {}).get('rate') or K3_RATE,
                    'breaker': {k: v for k, v in _read('breaker.json', {}).items()}, 'quick': bool(cfg.get('endpoints', {}).get('quick')),
@@ -1387,6 +1459,37 @@ def admin(environ, start_response, rest, method, cfg):
         jid = wake(cfg, which, hold=max(minutes * 60, HOLD) if k3 else 0, now=now)
         audit('woke %s%s' % (which, ' for %d minutes' % minutes if minutes and k3 else ''), ip)
         return _send(start_response, '200 OK' if jid else '502 Bad Gateway', {'ok': bool(jid), 'minutes': minutes if k3 else 0, 'about': cost})
+    if rest == ['tick']:                                      # (the page, now and then: due wake-ups went out on the way in)
+        return _send(start_response, '200 OK', {'ok': True})
+    if rest == ['schedule', 'add'] and method == 'POST':
+        which, repeat = ask.get('which'), ask.get('repeat') or 'once'
+        if which not in ENDPOINTS or repeat not in REPEATS:
+            return _send(start_response, '400 Bad Request', {'error': 'which: %s; repeat: %s' % (', '.join(ENDPOINTS), ', '.join(REPEATS))})
+        try:
+            at = int(float(ask.get('at')))
+            minutes = max(0, min(int(ask.get('minutes') or 0), HOLD_MOST // 60))
+        except (TypeError, ValueError):
+            return _send(start_response, '400 Bad Request', {'error': 'at: a time; minutes: a whole number, up to %d.' % (HOLD_MOST // 60)})
+        if not now - 60 <= at <= now + 366 * 86400:
+            return _send(start_response, '400 Bad Request', {'error': 'at: a time from now to a year ahead.'})
+        with _locked():
+            sched = _read('schedule.json', [])
+            if len([x for x in sched if not x.get('done')]) >= 40:
+                return _send(start_response, '409 Conflict', {'error': 'That\'s 40 wake-ups already: remove some first.'})
+            sid = 's' + secrets.token_hex(4)
+            sched.append({'id': sid, 'which': which, 'at': at, 'minutes': minutes, 'repeat': repeat, 'made': int(now)})
+            _write('schedule.json', sched)
+        audit('wake-up scheduled: %s at %s (%s)' % (which, opens_on(at), repeat), ip)
+        return _send(start_response, '200 OK', {'id': sid})
+    if len(rest) == 3 and rest[0] == 'schedule' and rest[2] == 'delete' and method == 'POST':
+        with _locked():
+            sched = _read('schedule.json', [])
+            left = [x for x in sched if x['id'] != rest[1]]
+            if len(left) == len(sched):
+                return _missing(start_response)
+            _write('schedule.json', left)
+        audit('wake-up removed', ip)
+        return _send(start_response, '200 OK', {'ok': True})
     if rest == ['members', 'add'] and method == 'POST':
         name = str(ask.get('name') or '').strip()
         if not name:
@@ -1395,11 +1498,15 @@ def admin(environ, start_response, rest, method, cfg):
         org = str(ask.get('org') or '') or None
         if org and org not in _read('enterprises.json', {}):
             return _missing(start_response)
+        try:
+            starts = starts_of(ask, now)
+        except ValueError as e:
+            return _send(start_response, '400 Bad Request', {'error': str(e)})
         if ask.get('how') == 'key':
-            prefix, key = add_member(name, days, per_day, models, ask.get('note', ''), org)
+            prefix, key = add_member(name, days, per_day, models, ask.get('note', ''), org, starts)
             audit('member added (key shown once)', ip, member=prefix, name=name, enterprise=org or '-')
             return _send(start_response, '200 OK', {'key': key, 'id': prefix})
-        token = make_claim(name, days, per_day, models, ask.get('note', ''), org)
+        token = make_claim(name, days, per_day, models, ask.get('note', ''), org, starts)
         audit('claim link made', ip, name=name, enterprise=org or '-')
         return _send(start_response, '200 OK', {'link': '%s/aegis/claim#%s' % (cfg['origin'], token), 'hours': CLAIM_FOR // 3600})
     if len(rest) == 3 and rest[0] == 'members' and method == 'POST':
@@ -1442,7 +1549,11 @@ def admin(environ, start_response, rest, method, cfg):
         if not name:
             return _send(start_response, '400 Bad Request', {'error': 'What is the company called?'})
         days, per_day, models = _limits(ask)
-        eid = add_enterprise(name, days, per_day, _count_or_none(ask.get('all_per_day')), models, ask.get('note', ''))
+        try:
+            starts = starts_of(ask, now)
+        except ValueError as e:
+            return _send(start_response, '400 Bad Request', {'error': str(e)})
+        eid = add_enterprise(name, days, per_day, _count_or_none(ask.get('all_per_day')), models, ask.get('note', ''), starts)
         audit('enterprise added', ip, enterprise=eid, name=name, models=','.join(models))
         return _send(start_response, '200 OK', {'id': eid})
     if len(rest) == 3 and rest[0] == 'enterprises' and method == 'POST':
@@ -1464,6 +1575,11 @@ def admin(environ, start_response, rest, method, cfg):
                 days, per_day, _ = _limits(dict(ask, days=None) if keep else ask)
                 e.update(per_day=per_day, all_per_day=_count_or_none(ask.get('all_per_day')),
                          until=e.get('until') if keep else (int(now) + days * 86400) if days else None)
+                if 'starts' in ask:
+                    try:
+                        e['starts'] = starts_of(ask, now)
+                    except ValueError as err:
+                        return _send(start_response, '400 Bad Request', {'error': str(err)})
                 if ask.get('apply_per_day'):                         # (each of its keys gets the new daily number too)
                     members = _read('members.json', {})
                     for m in members.values():
@@ -1626,6 +1742,10 @@ def route(environ, start_response, path, method):
     cfg = config()
     if not cfg.get('admin_path'):
         return _missing(start_response)
+    try:
+        run_schedule(cfg)                                     # (wake-ups that are due go out with any request)
+    except Exception:                                         # (never in the way of the request itself)
+        pass
     rest = path[len(PREFIX):].split('/')
     try:
         if rest[0] == 'v1':

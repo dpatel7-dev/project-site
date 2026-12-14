@@ -32,7 +32,7 @@ address for both.
 Setting up, once, in a PythonAnywhere Bash console:
 
     cd ~/project-site
-    python3 site_helios.py setup     your RunPod key and the Nyx endpoints, and the limits
+    python3 site_helios.py setup     your RunPod key and the endpoints (Aether's and Nyx's), and the limits
     python3 site_helios.py github    Sign in with GitHub: this website's GitHub OAuth app (its Client ID and secret)
     python3 site_helios.py show      what's set up (never the key), and how much was used
     python3 site_helios.py check     can this website reach RunPod, and do the endpoints answer?
@@ -100,9 +100,17 @@ MAX_RUN = 4 * 1024 * 1024
 MAX_TOKENS = 4096
 MAX_TOKENS_THINKING = 8192   # thinking takes room: with too little, a model thinks the whole time and never answers
 DEFAULTS = {'per_day': 100, 'all_per_day': 3000, 'month_cap': 30.0,
-            'rates': {'phaethon': 1.99, 'code': 3.99, 'hyperion': 0.30},    # dollars an hour while each endpoint works
-            'costs': {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1}}   # free credits each request uses up
+            'rates': {'phaethon': 1.99, 'phaethon-aether': 1.99, 'code': 3.99, 'hyperion': 0.30},    # dollars an hour while each endpoint works
+            'costs': {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1,                   # free credits each request uses up
+                      'phaethon-aether': 2, 'phaethon-code-aether': 5, 'hyperion-aether': 1}}
 MODELS = {
+    # Aether (trained December 2026), the newest: Helios starts with it
+    'phaethon-aether': {'endpoint': 'phaethon-aether', 'kind': 'chat', 'name': 'Phaethon-Aether', 'line': 'aether',
+                        'about': 'Talks, and uses Kepler, Hermes and Orion as tools.'},
+    'phaethon-code-aether': {'endpoint': 'code', 'kind': 'chat', 'name': 'Phaethon-Code-Aether', 'line': 'aether',
+                             'about': 'The coder.'},
+    'hyperion-aether': {'endpoint': 'hyperion', 'kind': 'run', 'name': 'Kepler, Hermes and Orion', 'line': 'aether',
+                        'about': 'The exact calculator and trader, the pilots, the planner.'},
     'phaethon-nyx': {'endpoint': 'phaethon', 'kind': 'chat', 'name': 'Phaethon-Nyx', 'line': 'nyx',
                      'about': 'Talks, and uses Kepler, Hermes and Orion as tools.'},
     'phaethon-code-nyx': {'endpoint': 'code', 'kind': 'chat', 'name': 'Phaethon-Code-Nyx', 'line': 'nyx',
@@ -110,7 +118,13 @@ MODELS = {
     'hyperion-nyx': {'endpoint': 'hyperion', 'kind': 'run', 'name': 'Kepler, Hermes and Orion', 'line': 'nyx',
                      'about': 'The exact calculator and trader, the pilots, the planner.'},
 }
-ENDPOINTS = ('phaethon', 'code', 'hyperion')
+ENDPOINTS = ('phaethon', 'phaethon-aether', 'code', 'hyperion')
+# Endpoints made after the website was set up: they come along without running setup again (an endpoint's ID isn't
+# secret; the RunPod key is). Phaethon-Code-Aether is a second LoRA on the 'code' endpoint, next to Phaethon-Code-Nyx.
+DEFAULT_ENDPOINTS = {'phaethon-aether': 'rgvr5bh59pf7ji'}
+DEFAULT_KINDS = {'phaethon-aether': 'vllm'}
+RUN_LINES = {v['line']: m for m, v in MODELS.items() if v['kind'] == 'run'}       # {'aether': 'hyperion-aether', 'nyx': 'hyperion-nyx'}
+NEWEST = next(v['line'] for v in MODELS.values() if v['kind'] == 'run')
 MAIN = 'https://djp7.pythonanywhere.com'    # the main website; a copy (the backup, DiceWebWorkaround) has its own keys
 KEY = re.compile(r'hel_([a-z0-9]{8})_([A-Za-z0-9_-]{43})')
 NOT_COUNTED = ('tools', 'peachytime', 'health', 'catalogue')     # what a run can ask for without using up a request
@@ -164,7 +178,11 @@ def _locked():
 
 
 def config():
-    return _read('helios.json', {})
+    cfg = _read('helios.json', {})
+    if cfg.get('endpoints'):                         # (set up already: the newer endpoints join in)
+        cfg['endpoints'] = dict(DEFAULT_ENDPOINTS, **cfg['endpoints'])
+        cfg['kinds'] = dict(DEFAULT_KINDS, **cfg.get('kinds', {}))
+    return cfg
 
 
 def limits(cfg=None):
@@ -828,7 +846,7 @@ def gateway(environ, start_response, rest, method):
         ask = _json(environ, MAX_CHAT)
         if ask is None:
             return _send(start_response, '400 Bad Request', {'error': 'A JSON body, at most 1 MB.'})
-        model = str(ask.get('model') or 'phaethon-nyx')
+        model = str(ask.get('model') or 'phaethon-' + NEWEST)
         if MODELS.get(model, {}).get('kind') != 'chat':
             return _send(start_response, '400 Bad Request', {'error': 'model: one of %s.' % ', '.join(m for m in _models_for(cfg) if MODELS[m]['kind'] == 'chat')})
         no = gate(model)
@@ -871,16 +889,20 @@ def gateway(environ, start_response, rest, method):
         if ask is None or not isinstance(ask.get('input'), dict):
             return _send(start_response, '400 Bad Request', {'error': 'A JSON body like {"input": {"do": "plan", ...}}, at most 4 MB.'})
         free = str(ask['input'].get('do')) in NOT_COUNTED
-        no = gate('hyperion-nyx', counted=not free)
+        line = str(ask['input'].get('line') or NEWEST).lower()
+        if line not in RUN_LINES:                    # (Helios's lines only, never another: the newest if it's not one of them)
+            line = NEWEST
+        run_model = RUN_LINES[line]
+        no = gate(run_model, counted=not free)
         if no:
             return no
-        inp = dict(ask['input'], line=MODELS['hyperion-nyx']['line'])
+        inp = dict(ask['input'], line=line)
         code, out = runpod(cfg, 'POST', (API % cfg['endpoints']['hyperion']) + '/run', {'input': inp, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}},
                            timeout=30)
         if code not in (200, 201) or not out.get('id'):
             return _send(start_response, '502 Bad Gateway', {'error': 'Helios couldn\'t reach Kepler, Hermes and Orion. Try again in a minute.'})
         if not free:
-            _use(aid, now, cost(lim, 'hyperion-nyx'))
+            _use(aid, now, cost(lim, run_model))
         _remember(out['id'], aid, now, kind='run', endpoint='hyperion')
         return _job_answer(start_response, cfg, out['id'], {'kind': 'run', 'endpoint': 'hyperion'}, now, wait=WAIT)
 
@@ -969,6 +991,10 @@ def app_file(environ, start_response, name):
 def route(environ, start_response, path, method):
     """Everything under /helios/v1/, /helios/api/ and /helios/app (the rest of /helios is the site's page)."""
     try:
+        site_aegis.run_schedule()                             # (enterprise wake-ups that are due go out with any request)
+    except Exception:
+        pass
+    try:
         if path.startswith('/helios/v1/'):
             return gateway(environ, start_response, path[len('/helios/v1/'):].split('/'), method)
         if path.startswith('/helios/api/'):
@@ -1010,7 +1036,7 @@ def _ask(prompt, default=''):
 
 def setup():
     cfg = config()
-    print('Helios on this website: your RunPod key and the Nyx endpoints. Press Enter to keep what\'s there.\n')
+    print('Helios on this website: your RunPod key and the endpoints. Press Enter to keep what\'s there.\n')
     aeg = site_aegis.config().get('runpod_key')
     if aeg and not cfg.get('runpod_key') and _ask('Use the same RunPod key as Aegis? (y/n)', 'y').lower().startswith('y'):
         cfg['runpod_key'] = aeg
@@ -1020,7 +1046,8 @@ def setup():
             cfg['runpod_key'] = k
     eps = cfg.setdefault('endpoints', {})
     kinds = cfg.setdefault('kinds', {})
-    for which, what in (('phaethon', 'Phaethon-Nyx'), ('code', 'Phaethon-Code-Nyx'), ('hyperion', 'hyperion (Kepler, Hermes and Orion)')):
+    for which, what in (('phaethon-aether', 'Phaethon-Aether'), ('phaethon', 'Phaethon-Nyx'), ('code', 'Phaethon-Code (Nyx and Aether)'),
+                        ('hyperion', 'hyperion (Kepler, Hermes and Orion)')):
         got = _ask('%s endpoint ID (- for none)' % what, eps.get(which, ''))
         if got == '-':
             eps.pop(which, None)

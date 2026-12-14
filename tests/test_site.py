@@ -1281,7 +1281,10 @@ class Site(unittest.TestCase):
         cat = json.loads(call('/hyperion/models/api/catalogue')[2])
         self.assertEqual([f['slug'] for f in cat['families']], ['kepler', 'hermes', 'orion', 'phaethon', 'phaethon-code', 'euclid'])
         self.assertEqual([L['id'] for L in cat['lines']], ['primal', 'nyx', 'aether', 'lambda', 'ano'])  # Aegis is hidden: never in public
-        self.assertEqual([L['status'] for L in cat['lines']], ['trained', 'trained', 'next', 'later', 'later'])
+        self.assertEqual([L['status'] for L in cat['lines']], ['trained', 'trained', 'trained', 'next', 'later'])
+        for f in cat['families']:                                                    # (Aether's measured results, now it's trained)
+            if 'aether' in f['lines']:
+                self.assertTrue(f['lines']['aether']['trained'] and f['lines']['aether']['results'], f['slug'])
         self.assertEqual(cat['lines'][3]['icon'], 'lambda')                           # (its mark instead of its name in 3D)
         self.assertEqual(cat['lts'][0]['id'], 'aether-lts')
         self.assertIn('company', [x['id'] for x in cat['situations']])

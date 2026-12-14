@@ -98,6 +98,41 @@
     $('pw').onkeydown = function (e) { if (e.key === 'Enter') go(); };
   }
 
+  // a date picked on this page: the start of that day here, in seconds (what the website keeps); and back
+  function dayStart(v) { return v ? Math.round(new Date(v + 'T00:00').getTime() / 1000) : null; }
+  function isoDay(t) { var d = new Date(t * 1000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+
+  // ── scheduled wake-ups ──
+  var REPEAT = { once: 'once', daily: 'every day', weekdays: 'weekdays' };
+  var WHICH = { phaethon: 'Phaethon (Kimi K3)', code: 'Phaethon Code', hyperion: 'Kepler, Hermes and Orion' };
+  function drawSchedule(d) {
+    var box = $('sched'), pick = $('swhich'), was = pick.value;
+    box.textContent = '';
+    pick.textContent = '';
+    Object.keys(WHICH).forEach(function (k) { if (d.endpoints[k]) pick.appendChild(el('option', { value: k, text: WHICH[k] })); });
+    if (was) pick.value = was;
+    var list = (d.schedule || []).slice().sort(function (a, b) { return a.at - b.at; });
+    if (!list.length) box.appendChild(el('p', { 'class': 'note', text: 'Nothing scheduled.' }));
+    list.forEach(function (x) {
+      var del = el('button', { 'class': 'mini danger', text: 'Remove' });
+      del.onclick = function () { call('schedule/' + x.id + '/delete', {}).then(load); };
+      box.appendChild(el('div', { 'class': 'sched-row' }, el('b', { text: WHICH[x.which] || x.which }),
+        el('span', { text: new Date(x.at * 1000).toLocaleString() + (x.repeat !== 'once' ? ' (' + REPEAT[x.repeat] + ')' : '') }),
+        el('span', { 'class': 'note', text: x.minutes ? 'kept awake ' + x.minutes + ' min' : 'woken' }), del));
+    });
+  }
+  $('sadd').onclick = function () {
+    var v = $('sat').value;
+    if (!v) return say('ssay', 'When should it wake?', 'bad');
+    call('schedule/add', { which: $('swhich').value, at: Math.round(new Date(v).getTime() / 1000), minutes: Number($('smin').value), repeat: $('srep').value }).then(function (r) {
+      if (r._status !== 200) return say('ssay', r.error || 'That didn\'t work.', 'bad');
+      say('ssay', 'Scheduled.', 'ok');
+      $('sat').value = '';
+      load();
+    });
+  };
+  setInterval(function () { if (state) call('tick'); }, 30000);    // (wake-ups that are due go out with a request: this is one)
+
   // ── the desk ──
   var state = null;
   function load() {
@@ -106,8 +141,8 @@
       state = d;
       show('desk', true); show('who', true);
       $('until').textContent = 'until ' + new Date(d.until * 1000).toLocaleTimeString();
-      drawModelsPick(d); drawOrgPick(d); drawEnterprises(d); drawMembers(d); drawCands(d); drawPasskeys(d); drawK3(d); health(); audit();
-      $('nyxspend').textContent = d.nyx && d.nyx.spend ? 'The Nyx models, for enterprises, this month: about $' + d.nyx.spend.toFixed(2) + ' (on Helios\'s endpoints, kept apart from its free use).' : '';
+      drawModelsPick(d); drawOrgPick(d); drawEnterprises(d); drawMembers(d); drawCands(d); drawPasskeys(d); drawK3(d); drawSchedule(d); health(); audit();
+      $('nyxspend').textContent = d.nyx && d.nyx.spend ? 'Helios\'s models (Aether and Nyx), for enterprises, this month: about $' + d.nyx.spend.toFixed(2) + ' (on Helios\'s endpoints, kept apart from its free use).' : '';
     });
   }
 
@@ -158,11 +193,12 @@
     });
   }
 
-  // ── which models: a box of checkboxes, the Aegis line and the Nyx line apart ──
-  var LINES = { aegis: 'Aegis', nyx: 'Nyx' };
+  // ── which models: a box of checkboxes, each line apart (Aegis's own, and Helios's Aether and Nyx) ──
+  var LINES = { aegis: 'Aegis', aether: 'Aether', nyx: 'Nyx' };
+  var HELIOS_LINES = ['aether', 'nyx'];
   function modelBoxes(box, d, chosen, onchange) {
     box.textContent = '';
-    ['aegis', 'nyx'].forEach(function (line) {
+    ['aegis', 'aether', 'nyx'].forEach(function (line) {
       var ids = Object.keys(d.models).filter(function (m) { return (d.models[m].line || 'aegis') === line; });
       if (!ids.length) return;
       var col = el('div', null, el('div', { 'class': 'line-name', text: LINES[line] }));
@@ -179,7 +215,7 @@
   function nameOf(m) { return state && state.models[m] ? state.models[m].name : m; }
 
   function drawModelsPick(d) {
-    var aegis = Object.keys(d.models).filter(function (m) { return d.models[m].line !== 'nyx'; });
+    var aegis = Object.keys(d.models).filter(function (m) { return HELIOS_LINES.indexOf(d.models[m].line) < 0; });
     modelBoxes($('mmodels'), d, aegis);
     if (!$('emodels').childNodes.length) modelBoxes($('emodels'), d, aegis);
   }
@@ -202,12 +238,12 @@
   function addMember(how) {
     var name = $('mname').value.trim();
     if (!name) return say('msay', 'Who is it for?', 'bad');
-    call('members/add', { name: name, org: $('morg').value || null, days: $('mdays').value || null, per_day: $('mper').value,
+    call('members/add', { name: name, org: $('morg').value || null, days: $('mdays').value || null, per_day: $('mper').value, starts: dayStart($('mstarts').value),
                           models: ticked($('mmodels')), note: $('mnote').value, how: how }).then(function (d) {
       if (d._status !== 200) return say('msay', d.error || 'That didn\'t work.', 'bad');
       showSecret($('mout'), d, name);
       say('msay', d.link ? 'Send this link to ' + name + ' privately (it works once, for ' + d.hours + ' hours):' : 'Their key, shown only now. Give it to ' + name + ' privately:', 'ok');
-      $('mname').value = $('mnote').value = '';
+      $('mname').value = $('mnote').value = $('mstarts').value = '';
       load();
     });
   }
@@ -245,6 +281,7 @@
       var head = el('div', { 'class': 'ent-head' }, el('b', { text: e.name }),
         el('span', { 'class': 'pill ' + (e.off ? 'off' : 'on'), text: e.off ? 'off' : 'on' }),
         el('span', { 'class': 'note', text: keys.length + (keys.length === 1 ? ' key' : ' keys') + ' · today ' + e.today + (e.all_per_day ? ' of ' + e.all_per_day : '') +
+                                            (e.starts && e.starts * 1000 > Date.now() ? ' · opens ' + new Date(e.starts * 1000).toLocaleDateString() : '') +
                                             (e.until ? ' · until ' + new Date(e.until * 1000).toLocaleDateString() : '') }));
       var acts = el('div', { 'class': 'acts' });
       var onoff = el('button', { text: e.off ? 'Turn on' : 'Turn off', 'class': e.off ? '' : 'danger' });
@@ -275,16 +312,17 @@
       // its numbers
       var per = el('input', { type: 'number', min: '1', value: String(e.per_day) });
       var all = el('input', { type: 'number', min: '1', value: e.all_per_day ? String(e.all_per_day) : '', placeholder: 'no limit' });
+      var opens = el('input', { type: 'date', value: e.starts && e.starts * 1000 > Date.now() ? isoDay(e.starts) : '' });
       var keep = el('button', { 'class': 'mini', text: 'Save the limits' });
       var nsaved = el('div', { 'class': 'saved', role: 'status' });
       keep.onclick = function () {
-        call('enterprises/' + e.id + '/limits', { per_day: per.value, all_per_day: all.value || null, days: 'keep', apply_per_day: true }).then(function (r) {
+        call('enterprises/' + e.id + '/limits', { per_day: per.value, all_per_day: all.value || null, days: 'keep', apply_per_day: true, starts: dayStart(opens.value) }).then(function (r) {
           nsaved.textContent = r._status === 200 ? 'Saved, for every key it has.' : (r.error || 'That didn\'t save.');
           if (r._status === 200) setTimeout(load, 900);
         });
       };
       var nums = el('div', { 'class': 'nums' }, el('div', null, el('label', { text: 'Requests a day, each key' }), per),
-        el('div', null, el('label', { text: 'The whole company a day' }), all), keep);
+        el('div', null, el('label', { text: 'The whole company a day' }), all), el('div', null, el('label', { text: 'Opens on (empty: open now)' }), opens), keep);
 
       // its keys
       var tb = el('tbody');
@@ -329,11 +367,11 @@
     if (!name) return say('esay', 'What is the company called?', 'bad');
     var models = ticked($('emodels'));
     if (!models.length) return say('esay', 'Pick at least one model.', 'bad');
-    call('enterprises/add', { name: name, days: $('edays').value || null, per_day: $('eper').value, all_per_day: $('eall').value || null,
+    call('enterprises/add', { name: name, days: $('edays').value || null, per_day: $('eper').value, all_per_day: $('eall').value || null, starts: dayStart($('estarts').value),
                               models: models, note: $('enote').value }).then(function (r) {
       if (r._status !== 200) return say('esay', r.error || 'That didn\'t work.', 'bad');
       say('esay', name + ' is added. Give its people keys in its box above.', 'ok');
-      $('ename').value = $('enote').value = $('edays').value = $('eall').value = '';
+      $('ename').value = $('enote').value = $('edays').value = $('eall').value = $('estarts').value = '';
       load();
     });
   };
