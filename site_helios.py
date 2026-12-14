@@ -897,6 +897,11 @@ def gateway(environ, start_response, rest, method):
         if no:
             return no
         inp = dict(ask['input'], line=line)
+        if str(inp.get('do')) == 'computer':          # (a model's own computer: the id is made from this account's, so it's theirs alone)
+            cid = str(inp.get('computer') or '')
+            if not re.fullmatch(r'[a-z0-9-]{8,64}', cid):
+                return _send(start_response, '400 Bad Request', {'error': 'computer: the chat\'s computer id (8 to 64 lowercase letters, digits and dashes).'})
+            inp['computer'] = computer_id(aid, cid)
         code, out = runpod(cfg, 'POST', (API % cfg['endpoints']['hyperion']) + '/run', {'input': inp, 'policy': {'executionTimeout': 900000, 'ttl': 3600000}},
                            timeout=30)
         if code not in (200, 201) or not out.get('id'):
@@ -986,6 +991,12 @@ def app_file(environ, start_response, name):
         hdrs += [('Content-Security-Policy', CSP), ('X-Frame-Options', 'DENY')]
     start_response('200 OK', hdrs)
     return [data] if environ.get('REQUEST_METHOD') != 'HEAD' else [b'']
+
+
+def computer_id(aid, cid):
+    """The id a computer has on the server: made from the account and the chat's own id, so one account can never reach
+    another's computer, whatever id it sends."""
+    return 'h-' + hashlib.sha256(('helios-computer:%s:%s' % (aid, cid)).encode()).hexdigest()[:40]
 
 
 def route(environ, start_response, path, method):

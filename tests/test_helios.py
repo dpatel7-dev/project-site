@@ -539,6 +539,18 @@ class Helios(unittest.TestCase):
         self.assertEqual(self.api('/helios/v1/status/' + got['id'])[0], 200)
         self.assertEqual(self.api('/helios/v1/status/nobody-s-job-1234')[0], 404)
 
+    def test_a_computer_is_the_accounts_own_whatever_id_is_sent(self):
+        self.sign_in()
+        code, _, got = self.api('/helios/v1/run', {'input': {'do': 'computer', 'computer': 'c0123456789abcdef', 'name': 'run', 'args': {'command': 'ls'}}})
+        self.assertEqual(code, 200)
+        sent = [b for m, u, b in self.runpod.calls if u.endswith('/run')][-1]['input']
+        self.assertNotEqual(sent['computer'], 'c0123456789abcdef')
+        self.assertRegex(sent['computer'], r'^h-[0-9a-f]{40}$')
+        self.assertEqual(self.api('/helios/v1/me')[2]['today'], 1)                 # (a step counts like a model's)
+        other = site_helios.computer_id('someone-else', 'c0123456789abcdef')
+        self.assertNotEqual(other, sent['computer'])                                # (the same id from another account: another computer)
+        self.assertEqual(self.api('/helios/v1/run', {'input': {'do': 'computer', 'computer': '../../etc', 'name': 'run'}})[0], 400)
+
     def test_peachytime_wakes_only_whats_asleep(self):
         self.sign_in()
         code, _, got = self.api('/helios/v1/peachytime', {'model': 'all'})
