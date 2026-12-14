@@ -20,19 +20,19 @@
   {
    "id": "aether",
    "name": "Aether",
-   "when": "next",
+   "when": "December 2026",
    "gpu": "one H200 (141 GB)",
-   "status": "next",
-   "hours": "10-14",
+   "status": "trained",
+   "hours": 14,
    "builds_off": "nyx"
   },
   {
    "id": "lambda",
    "name": "Lambda",
-   "when": "later",
-   "gpu": "to be decided",
-   "status": "later",
-   "hours": null,
+   "when": "December 2026",
+   "gpu": "Kimi K3.1 Pro teaches on 8 B300s, then one B300 (288 GB)",
+   "status": "next",
+   "hours": "3 + 8-10",
    "icon": "lambda"
   },
   {
@@ -88,8 +88,8 @@
       "Starts from everything Kepler-Nyx learned, and learns two-thirds as long again",
       "Its trader practises on 64 markets at once (Nyx: 48)"
      ],
-     "results": null,
-     "trained": false
+     "results": "the tip question right ($33.24) and sums by region; its trader on sample prices: +21.1% a year against +19.4% buying and holding (Sharpe 1.40 against 0.98, worst drop -20% against -26%)",
+     "trained": true
     },
     "lambda": {
      "name": "Kepler-Lambda",
@@ -157,8 +157,8 @@
       "Starts from Hermes-Nyx's pilots, then flies 4,000 worlds at once on the GPU",
       "Learned on the widest worlds yet: every climate, buildings up to an office block, a stormy landing"
      ],
-     "results": null,
-     "trained": false
+     "results": "beats the ordinary rule on all 7 skills (the robot reaches its goal 94% of the time, against 14.5%; the lander lands every time, with more fuel left)",
+     "trained": true
     },
     "lambda": {
      "name": "Hermes-Lambda",
@@ -226,8 +226,8 @@
       "Starts from Orion-Nyx, then learns on company days of up to 40 people and 250 jobs",
       "Routes of up to 30 stops"
      ],
-     "results": null,
-     "trained": false
+     "results": "its crews 2.1% better than the plain rule in training; on the small examples it ties the plain rules (15 of 16 repair jobs, 123.1 km of deliveries)",
+     "trained": true
     },
     "lambda": {
      "name": "Orion-Lambda",
@@ -294,8 +294,8 @@
       "Starts from what Phaethon-Nyx learned, then learns on half as many questions again",
       "More company-sized questions, and longer answers"
      ],
-     "results": null,
-     "trained": false
+     "results": "passed its check against Phaethon-Nyx before it was saved; right on a timing question while thinking, and calls its tools",
+     "trained": true
     },
     "lambda": {
      "name": "Phaethon-Lambda",
@@ -361,8 +361,8 @@
       "Starts from what Phaethon-Code-Nyx learned",
       "Three tries at each of 974 tasks, and learns from the new fixes that passed"
      ],
-     "results": null,
-     "trained": false
+     "results": "fixed a real bug in a small project in 11 steps with the tests passing; learned from 962 of its own fixes that passed",
+     "trained": true
     },
     "lambda": {
      "name": "Phaethon-Code-Lambda",
@@ -474,7 +474,7 @@
    "name": "Aether-LTS",
    "of": "aether",
    "version": "1.0",
-   "when": "with Aether 1.0",
+   "when": "with Aether 1.0 (December 14, 2026)",
    "support": "12 months from Aether 1.0's release",
    "promise": "the same files, so the same answers, for its whole term; only fixes to how it's served"
   }

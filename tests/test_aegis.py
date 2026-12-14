@@ -523,6 +523,59 @@ class Aegis(unittest.TestCase):
         code, _, d = self.get('/aegis/v1/models', cookie='', auth=key)
         return code, (json.loads(d) if code == 200 else None)
 
+    def test_access_can_open_on_a_set_day(self):
+        self.set_up_admin()
+        self.sign_in()
+        soon = int(time.time()) + 3 * 86400
+        eid = self.post(self.a('enterprises/add'), {'name': 'Class 7B', 'models': ['phaethon-aegis'], 'starts': soon})[2]['id']
+        ana, _ = self.member(name='Ana', org=eid)
+        code, _, d = self.get('/aegis/v1/models', cookie='', auth=ana)
+        self.assertEqual(code, 403)
+        self.assertIn('opens on', json.loads(d)['error'])                                 # (and when)
+        self.assertEqual(json.loads(d)['starts'], soon)
+        # the owner moves it to now: it opens at once
+        self.assertEqual(self.post(self.a('enterprises/%s/limits' % eid), {'per_day': 50, 'days': 'keep', 'starts': None})[0], 200)
+        self.assertEqual(self.get('/aegis/v1/models', cookie='', auth=ana)[0], 200)
+        # a key of its own can wait too, and a claim link keeps the date
+        bo, _ = self.member(name='Bo', starts=soon)
+        self.assertEqual(self.get('/aegis/v1/models', cookie='', auth=bo)[0], 403)
+        self.assertEqual(self.post(self.a('members/add'), {'name': 'Cy', 'how': 'key', 'starts': 'tuesday'})[0], 400)
+        self.assertEqual(self.post(self.a('members/add'), {'name': 'Cy', 'how': 'key', 'starts': soon + 400 * 86400})[0], 400)   # (within a year)
+        link = self.post(self.a('members/add'), {'name': 'Di', 'how': 'link', 'starts': soon})[2]['link']
+        token = link.split('#', 1)[1]
+        prefix, key, _ = site_aegis.claim(token)
+        self.assertEqual(site_aegis._read('members.json', {})[prefix]['starts'], soon)
+
+    def test_wake_ups_go_out_on_time_once_daily_or_on_weekdays(self):
+        self.set_up_admin()
+        self.sign_in()
+        now = int(time.time())
+        bad = self.post(self.a('schedule/add'), {'which': 'nope', 'at': now + 60})
+        self.assertEqual(bad[0], 400)
+        self.assertEqual(self.post(self.a('schedule/add'), {'which': 'phaethon', 'at': now + 600, 'minutes': 30, 'repeat': 'weekdays'})[0], 200)
+        self.assertEqual(self.post(self.a('schedule/add'), {'which': 'hyperion', 'at': now + 600})[0], 200)
+        state = json.loads(self.get(self.a('state'))[2])
+        self.assertEqual(sorted(x['which'] for x in state['schedule']), ['hyperion', 'phaethon'])
+        woke = []
+        with mock.patch.object(site_aegis, 'wake', lambda cfg, which, hold=0, now=None: woke.append((which, hold)) or 'job'):
+            self.assertEqual(site_aegis.run_schedule(now=now + 60), [])                       # (not yet)
+            did = site_aegis.run_schedule(now=now + 700)
+            self.assertEqual(sorted(w for w, _ in did), ['hyperion', 'phaethon'])
+            self.assertEqual(dict(woke)['phaethon'], 30 * 60)                                # (kept awake its 30 minutes)
+            self.assertEqual(site_aegis.run_schedule(now=now + 800), [])                      # (not twice)
+        left = site_aegis._read('schedule.json', [])
+        weekly = [x for x in left if x['which'] == 'phaethon'][0]
+        self.assertGreater(weekly['at'], now + 700)
+        self.assertLess(time.gmtime(weekly['at']).tm_wday, 5)                                # (the next weekday)
+        self.assertTrue([x for x in left if x['which'] == 'hyperion'][0]['done'])            # (once: done)
+        # one that's over an hour late is skipped, not sent
+        sid = self.post(self.a('schedule/add'), {'which': 'code', 'at': now + 60})[2]['id']
+        with mock.patch.object(site_aegis, 'wake', lambda *a, **k: self.fail('a stale wake-up went out')):
+            self.assertEqual([w for w, _ in site_aegis.run_schedule(now=now + 60 + 4000)], [])
+        self.assertEqual(self.post(self.a('schedule/%s/delete' % sid), {})[0], 200)
+        self.assertEqual(self.post(self.a('schedule/%s/delete' % sid), {})[0], 404)
+        self.assertEqual(self.get(self.a('tick'))[0], 200)
+
     def test_an_enterprise_chooses_which_models_its_keys_open(self):
         self.set_up_admin()
         self.sign_in()

@@ -403,11 +403,12 @@ class Helios(unittest.TestCase):
         self.sign_in()
         code, _, me = self.api('/helios/v1/me')
         self.assertEqual((me['host'], me['today'], me['per_day'], me['open']), ('web', 0, 100, True))
-        self.assertEqual([m['id'] for m in me['models']], ['phaethon-nyx', 'phaethon-code-nyx', 'hyperion-nyx'])
+        self.assertEqual([m['id'] for m in me['models']], ['phaethon-aether', 'phaethon-code-aether', 'hyperion-aether',
+                                                           'phaethon-nyx', 'phaethon-code-nyx', 'hyperion-nyx'])     # (Aether first: the newest)
         self.assertEqual({m['kind'] for m in me['models']}, {'chat', 'run'})
         self.assertNotIn('rp_helios_key', json.dumps(me))
         site_helios._write('helios.json', dict(site_helios.config(), endpoints={'phaethon': 'eppha'}))
-        self.assertEqual([m['id'] for m in self.api('/helios/v1/models')[2]['data']], ['phaethon-nyx'])
+        self.assertEqual([m['id'] for m in self.api('/helios/v1/models')[2]['data']], ['phaethon-aether', 'phaethon-nyx'])  # (Aether's own endpoint joins by itself)
 
     def test_a_chat_waits_for_its_job_then_answers(self):
         self.sign_in()
@@ -465,7 +466,7 @@ class Helios(unittest.TestCase):
         site_helios._write('wakes.json', w)
         self.assertEqual(self.api('/helios/v1/peachytime', {'model': 'phaethon-code-nyx'})[2]['models']['phaethon-code-nyx']['state'], 'waking')
         wake = [b for m, u, b in self.runpod.calls if u.endswith('/run')][-1]['input']
-        self.assertEqual((wake['openai_input']['max_tokens'], wake['openai_input']['model']), (1, 'phaethon-code'))
+        self.assertEqual((wake['openai_input']['max_tokens'], wake['openai_input']['model']), (1, 'phaethon-code-aether'))   # (the endpoint's newest LoRA)
 
     def test_a_failed_job_says_so_plainly(self):
         self.sign_in()
@@ -506,7 +507,8 @@ class Helios(unittest.TestCase):
         self.sign_in()
         site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 6, 'all_per_day': 1000, 'month_cap': 30}))
         me = self.api('/helios/v1/me')[2]
-        self.assertEqual({m['id']: m['cost'] for m in me['models']}, {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1})
+        self.assertEqual({m['id']: m['cost'] for m in me['models']}, {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1,
+                                                                       'phaethon-aether': 2, 'phaethon-code-aether': 5, 'hyperion-aether': 1})
         self.assertEqual((me['unit'], me['per_day']), ('credits', 6))
         self.runpod.chat = ['COMPLETED']
         code = {'model': 'phaethon-code-nyx', 'messages': [{'role': 'user', 'content': 'hi'}]}
@@ -522,13 +524,15 @@ class Helios(unittest.TestCase):
         site_helios._write('helios.json', dict(site_helios.config(), limits={'per_day': 6, 'all_per_day': 1000, 'month_cap': 30, 'costs': {'hyperion-nyx': 0}}))
         self.assertEqual(self.api('/helios/v1/run', {'input': {'do': 'tool', 'name': 'plan_jobs', 'args': {}}})[0], 429)    # (nothing left at all)
 
-    def test_runs_go_to_nyx_and_asking_for_the_tools_is_free(self):
+    def test_runs_go_to_helios_lines_only_and_asking_for_the_tools_is_free(self):
         self.sign_in()
         code, _, got = self.api('/helios/v1/run', {'input': {'do': 'tools', 'line': 'aegis'}})
         self.assertEqual(code, 200)
         self.assertEqual(got['output'], {'text': 'Planned by Orion.'})
         sent = [b for m, u, b in self.runpod.calls if u.endswith('/run')][0]
-        self.assertEqual(sent['input']['line'], 'nyx')                    # (never another line)
+        self.assertEqual(sent['input']['line'], 'aether')                 # (never another line: the newest instead)
+        self.api('/helios/v1/run', {'input': {'do': 'tools', 'line': 'nyx'}})
+        self.assertEqual([b for m, u, b in self.runpod.calls if u.endswith('/run')][-1]['input']['line'], 'nyx')     # (Nyx, when asked)
         self.assertEqual(self.api('/helios/v1/me')[2]['today'], 0)
         code, _, got = self.api('/helios/v1/run', {'input': {'do': 'tool', 'name': 'plan_jobs', 'args': {}}})
         self.assertEqual(self.api('/helios/v1/me')[2]['today'], 1)
@@ -540,10 +544,10 @@ class Helios(unittest.TestCase):
         code, _, got = self.api('/helios/v1/peachytime', {'model': 'all'})
         self.assertEqual({v['state'] for v in got['models'].values()}, {'waking'})
         wakes = [b for m, u, b in self.runpod.calls if u.endswith('/run')]
-        self.assertEqual(len(wakes), 3)
-        self.assertEqual(wakes[0]['input'], {'do': 'peachytime', 'hold': 0})          # (free use never holds a GPU awake)
+        self.assertEqual(len(wakes), 4)                                               # (both Phaethons, the coder, the CPU worker)
+        self.assertIn({'do': 'peachytime', 'hold': 0}, [w['input'] for w in wakes])    # (free use never holds a GPU awake)
         code, _, got = self.api('/helios/v1/peachytime', {'model': 'all'})
-        self.assertEqual(len([1 for m, u, b in self.runpod.calls if u.endswith('/run')]), 3)   # not again so soon
+        self.assertEqual(len([1 for m, u, b in self.runpod.calls if u.endswith('/run')]), 4)   # not again so soon
 
     def test_an_enterprise_key_goes_to_the_enterprise_gateway(self):
         seen = []
@@ -588,16 +592,17 @@ class Helios(unittest.TestCase):
     def test_setup_never_prints_the_key(self):
         site_helios._write('helios.json', {})
         out = io.StringIO()
-        answers = iter(['ephaeth', 'llm', 'epcode', 'vllm', 'ephyp', '120', '4000', '25'])
+        answers = iter(['', 'ephaeth', 'llm', 'epcode', 'vllm', 'ephyp', '120', '4000', '25'])     # ('': Phaethon-Aether's endpoint as it comes)
         with mock.patch('builtins.input', side_effect=lambda *a: next(answers, '')), mock.patch('getpass.getpass', return_value='rp_helios_key'), \
                 contextlib.redirect_stdout(out):
             site_helios.main(['setup'])
             site_helios.main(['show'])
         cfg = site_helios.config()
-        self.assertEqual(cfg['endpoints'], {'phaethon': 'ephaeth', 'code': 'epcode', 'hyperion': 'ephyp'})
-        self.assertEqual(cfg['kinds'], {'phaethon': 'llm', 'code': 'vllm'})
+        self.assertEqual(cfg['endpoints'], {'phaethon-aether': site_helios.DEFAULT_ENDPOINTS['phaethon-aether'], 'phaethon': 'ephaeth',
+                                            'code': 'epcode', 'hyperion': 'ephyp'})
+        self.assertEqual(cfg['kinds'], {'phaethon-aether': 'vllm', 'phaethon': 'llm', 'code': 'vllm'})
         self.assertEqual(cfg['limits'], {'per_day': 120, 'all_per_day': 4000, 'month_cap': 25.0,
-                                         'costs': {'phaethon-nyx': 2, 'phaethon-code-nyx': 5, 'hyperion-nyx': 1}})
+                                         'costs': dict(site_helios.DEFAULTS['costs'])})
         self.assertIn('Phaethon-Code-Nyx 5', out.getvalue())
         self.assertNotIn('rp_helios_key', out.getvalue())
 

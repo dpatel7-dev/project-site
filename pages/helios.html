@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>helios - every Hyperion model, one place</title>
-<meta name="description" content="Talk to Helios and Phaethon-Nyx answers, calling Kepler, Hermes and Orion as it needs them: plan a crew's day and re-plan it, charge a car or a fleet, run a building, trade a market or several. Or call any one model yourself. The same models and the same power for a person or a company.">
+<meta name="description" content="Talk to Helios and Phaethon-Aether answers, calling Kepler, Hermes and Orion as it needs them: plan a crew's day and re-plan it, charge a car or a fleet, run a building, trade a market or several. Or call any one model yourself. The same models and the same power for a person or a company.">
 <style>
   /* helios: the site's plain white (or black at night), with Sol's warm yellow, and a terminal that shows each
      model it calls in that model's own colour. */
@@ -30,7 +30,7 @@
     <div>
       <h1>helios</h1>
       <p class="tagline">Every Hyperion model, one place.</p>
-      <p class="lede">Talk to Helios and <b>Phaethon-Nyx</b> answers, calling the other models as it needs them: <b>Kepler</b> for exact sums and markets, <b>Orion</b> to plan a day (and re-plan it when things change), <b>Hermes</b> to charge a car or a whole fleet and run a building. You see every call, and what came back. Or call any one model yourself. <b>The same models and the same power for a person or a company.</b> Sol the sun keeps you company.</p>
+      <p class="lede">Talk to Helios and <b>Phaethon-Aether</b> answers, calling the other models as it needs them: <b>Kepler</b> for exact sums and markets, <b>Orion</b> to plan a day (and re-plan it when things change), <b>Hermes</b> to charge a car or a whole fleet and run a building. You see every call, and what came back, and each model has its own workspace next to the chat: Phaethon's whiteboard, Kepler's notebook, Orion's planning board, Hermes's app and Phaethon Code's editor. Or call any one model yourself. <b>The same models and the same power for a person or a company.</b> Sol the sun keeps you company.</p>
       <p class="ahero-go"><a class="btn" href="/helios/app/">Open Helios in your browser</a><a class="btn" href="#get">Get helios for your computer</a><span>Free. Version {{helios_version}}.</span></p>
     </div>
     <div class="stage" id="stage" role="img" aria-label="Sol the sun" style="--c:#ffc845"><canvas class="stage-bg"></canvas><canvas class="stage-who"></canvas></div>
@@ -62,20 +62,20 @@
       <li><b>Type <code>helios login</code>, then <code>helios app</code></b><p>Login asks once for your free key (<a href="/helios/key">get one here</a>: sign in with GitHub). <code>helios app</code> opens the app in your browser; <code>helios</code> talks right in Terminal.</p></li>
     </ol>
     <div class="cmd"><code id="cmd">curl -fsSL {{origin}}/helios/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
-    <p class="note"><b>Where the models run:</b> with a free key, on this website's Nyx models (100 requests a day). Or on your own endpoints on RunPod, with no daily limit, which only run (and only cost) while you're asking something: <code>helios setup</code>, and <a href="https://github.com/dpatel7-dev/hyperion-model-training/blob/main/serve/README.md">the steps to make them</a>. On your computer, the app can also read .csv files from the folder you start it in, and use your connectors.</p>
+    <p class="note"><b>Where the models run:</b> with a free key, on this website's Aether and Nyx models (100 credits a day). Or on your own endpoints on RunPod, with no daily limit, which only run (and only cost) while you're asking something: <code>helios setup</code>, and <a href="https://github.com/dpatel7-dev/hyperion-model-training/blob/main/serve/README.md">the steps to make them</a>. On your computer, the app can also read .csv files from the folder you start it in, and use your connectors.</p>
     </div>
   </section>
 
   <section class="wrap" aria-labelledby="use-title">
     <h2 id="use-title">Using it</h2>
     <dl class="uses">
-      <dt><code>helios</code></dt><dd>talk: Phaethon-Nyx answers and calls the others as it needs them (<code>/new</code> starts again, <code>/quit</code> leaves)</dd>
+      <dt><code>helios</code></dt><dd>talk: Phaethon answers and calls the others as it needs them (<code>/new</code> starts again, <code>/quit</code> leaves)</dd>
       <dt><code>helios "What's 17% of $2,340?"</code></dt><dd>one answer</dd>
       <dt><code>helios orion replan jobs.csv people.csv --at 11:00 --add urgent.csv</code></dt><dd>Orion, re-planning the rest of a day that changed</dd>
       <dt><code>helios hermes ev --fleet 40</code></dt><dd>Hermes, charging a fleet overnight (or <code>home</code>, <code>battery</code>, <code>building</code>, <code>robot</code>, <code>sorting</code>, <code>lander</code>)</dd>
       <dt><code>helios kepler portfolio fund-a.csv fund-b.csv</code></dt><dd>Kepler, several markets in one account (or <code>ask</code>, <code>calc</code>, <code>trade</code>)</dd>
       <dt><code>helios sim company</code></dt><dd>every model in a situation, next to the ordinary rules</dd>
-      <dt><code>helios --line primal …</code></dt><dd>the first line of models instead of Nyx</dd>
+      <dt><code>helios --line primal …</code></dt><dd>another line of models (primal, nyx, aether)</dd>
     </dl>
   </section>
 
